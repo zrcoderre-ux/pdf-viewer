@@ -174,6 +174,9 @@ const applyToaEnabled = () => toaPanel.setEnabled(toaOptionOn && !linkingSuppres
 // "OCR" button); the auto-OCR option flips the default to on.
 let ocrEnabled = false;
 let ocrFailureShown = false;        // one "could not be recognized" toast per document
+let ocrFailedPages = 0;             // pages the recognizer could not read, this document
+let ocrAsked = false;               // Recognize text was clicked and its outcome is not yet said
+let ocrOutcome = "";                // what OCR last did on this document, in a sentence
 let scanHintShown = false;          // one "this page is a scan" toast per document
 const ocrProgressEl = document.getElementById("ocr-progress");
 let ocrProgressOwner = null;        // the render showing the OCR progress chip
@@ -1500,17 +1503,32 @@ providerEl.addEventListener("change", () => {
 function markOcrActive() {
   if (!ocrRunEl) return;
   ocrRunEl.setAttribute("aria-pressed", "true");
-  ocrRunEl.disabled = true;
-  ocrRunEl.title = "OCR is active for this document";
+  ocrRunEl.title = "OCR is on for this document — click to see what it did";
+}
+// What OCR did, kept for the button: it stays pressed for the document, and a
+// click on it says this again (or how far the reading has got).
+function setOcrOutcome(text) {
+  ocrOutcome = text;
+  if (ocrRunEl) ocrRunEl.title = `OCR is on: ${text.charAt(0).toLowerCase()}${text.slice(1)} — click to see this again`;
+}
+function sayOcrStatus() {
+  const chip = ocrProgressEl && !ocrProgressEl.hidden ? ocrProgressEl.querySelector(".op-text").textContent : "";
+  toast(chip || (ocrOutcome ? `${ocrOutcome}.` : "OCR is on for this document; its pages are still being prepared."), { timeout: 6000 });
 }
 
 // Manual OCR: recognize scanned pages on demand, then re-render so the text
 // layer, citation links, and Table of Authorities pick up the OCR'd text.
 if (ocrRunEl) {
   ocrRunEl.addEventListener("click", () => {
-    if (ocrEnabled) return;
+    // Already on (clicked before, the auto-OCR option, or a scan read on an
+    // earlier visit): the click says where it stands, where it said nothing.
+    if (ocrEnabled) { sayOcrStatus(); return; }
     ocrEnabled = true;
+    ocrAsked = true;
     markOcrActive();
+    // Said at once: the pages are rebuilt and each is checked for text before
+    // the first one is read, and on a long document that is seconds of nothing.
+    showOcrStage(OCR_STARTING, "Starting OCR…", 0);
     if (pdfDoc) renderAllPages();
   });
 }
@@ -1987,6 +2005,8 @@ function resetForNewDocument() {
   // the per-page OCR cache is what makes zoom cheap, so it must survive zoom.)
   resetOcr();
   ocrFailureShown = false;
+  ocrFailedPages = 0;
+  ocrOutcome = "";
   scanHintShown = false;
   // New document → forget the previous one's per-page word counts, which are
   // what auto-scroll paces itself by.
@@ -2455,6 +2475,7 @@ async function renderAllPages() {
   const ocrQueue = [];
   for (const refs of pageRefs) {
     if (signal.aborted) return;
+    if (ocrAsked) showOcrStage(signal, `Checking which pages need OCR · page ${refs.pageNumber} of ${pageRefs.length}`, (refs.pageNumber - 1) / pageRefs.length);
     refs.textContent = await refs.page.getTextContent();
     if (signal.aborted) return;
     // Which pages Recognize text reads (ocr.js): next to no text; an
@@ -2483,17 +2504,28 @@ async function renderAllPages() {
   if (signal.aborted) return;
   if (Find) Find.pagesRebuilt();
 
+  if (!ocrQueue.length && ocrEnabled) {
+    // No page is a scan: said, or the pressed button is the only sign that
+    // anything was asked. A toast only where Recognize text was clicked.
+    if (ocrAsked || ocrProgressOwner === OCR_STARTING) hideOcrProgress(ocrProgressOwner);
+    if (!ocrOutcome) setOcrOutcome("Every page already has text, so nothing was recognized");
+    if (ocrAsked) {
+      ocrAsked = false;
+      toast("Every page of this document already has text — there was nothing to recognize.", { timeout: 6000 });
+    }
+  }
   if (ocrQueue.length) {
     const total = ocrQueue.length;
+    const failedBefore = ocrFailedPages;
     try {
       while (ocrQueue.length) {
-        showOcrProgress(signal, total - ocrQueue.length, total);
         const here = visiblePageNumber();
         let pick = 0;
         for (let i = 1; i < ocrQueue.length; i++) {
           if (Math.abs(ocrQueue[i].pageNumber - here) < Math.abs(ocrQueue[pick].pageNumber - here)) pick = i;
         }
         const [refs] = ocrQueue.splice(pick, 1);
+        showOcrProgress(signal, total - ocrQueue.length - 1, total, refs.pageNumber);
         await pageTextFromOcr(refs);
         if (signal.aborted) return;
         footerPass();
@@ -2501,6 +2533,15 @@ async function renderAllPages() {
       }
     } finally {
       hideOcrProgress(signal);
+    }
+    // Every queued page was read (a render cut short returned above).
+    const failed = ocrFailedPages - failedBefore, read = total - failed;
+    setOcrOutcome(`Text recognized on ${read} of ${pageRefs.length} page${pageRefs.length === 1 ? "" : "s"}` +
+      (failed ? `; ${failed} could not be read` : "") +
+      (read + failed < pageRefs.length ? "; the rest already had text" : ""));
+    if (ocrAsked) {
+      ocrAsked = false;
+      toast(`${ocrOutcome}.`, { kind: failed ? "error" : "success", timeout: 6000 });
     }
   }
   footerPass();
@@ -3220,6 +3261,7 @@ async function pageTextFromOcr(refs) {
     if (keep) {
       try { const tl = new pdfjsLib.TextLayer({ textContentSource: keep, container: refs.textLayerDiv, viewport: refs.displayViewport }); await tl.render(); repairTextLayer(tl, keep.items); } catch { /* the page keeps no text */ }
     }
+    ocrFailedPages++;
     if (!ocrFailureShown) {
       ocrFailureShown = true;
       toast(`Text could not be recognized on page ${refs.pageNumber}.`, { kind: "error", timeout: 6000 });
@@ -3233,13 +3275,20 @@ async function pageTextFromOcr(refs) {
 // OCR progress: a chip over the page area while scanned pages are read. The
 // render that shows it owns it, so a render cut short by a zoom does not hide
 // the chip the next render has just put up.
-function showOcrProgress(owner, done, total) {
+function showOcrProgress(owner, done, total, pageNumber) {
+  showOcrStage(owner,
+    `Recognizing text (OCR) · reading page ${pageNumber} · ${done} of ${total} page${total === 1 ? "" : "s"} done`,
+    done / total);
+}
+// The chip with any line and bar: what stands before the first page is read
+// (Recognize text just clicked; the pages being checked for text).
+const OCR_STARTING = {};
+function showOcrStage(owner, text, share) {
   ocrProgressOwner = owner;
   if (!ocrProgressEl) return;
   ocrProgressEl.hidden = false;
-  ocrProgressEl.querySelector(".op-text").textContent =
-    `Recognizing text (OCR) · ${done} of ${total} page${total === 1 ? "" : "s"}`;
-  ocrProgressEl.querySelector(".op-bar > i").style.width = `${Math.round((done / total) * 100)}%`;
+  ocrProgressEl.querySelector(".op-text").textContent = text;
+  ocrProgressEl.querySelector(".op-bar > i").style.width = `${Math.round(Math.max(0, Math.min(1, share)) * 100)}%`;
 }
 function hideOcrProgress(owner) {
   if (owner !== ocrProgressOwner) return;

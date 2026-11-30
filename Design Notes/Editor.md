@@ -611,7 +611,21 @@ text (`attachPageTools`: selection handlers, comments, redaction boxes), so
 the whole document is on screen at once. Pass 1b then gives each page its
 text: PDF.js's own (`pageTextFromPdf`) where it has some, and OCR
 (`pageTextFromOcr`) where it is a scan — those queued and taken nearest to
-the page in view first, with `#ocr-progress` counting them. The linker is fed
+the page in view first, with `#ocr-progress` counting them. **Recognize text
+says what it is doing from the click to the end** (`showOcrStage`,
+`setOcrOutcome`, `sayOcrStatus`, `ocrAsked`; `test-ocr-button.mjs`; the
+owner, 2026-11-30: "it just says OCR is active on this document, with no
+other indication of whether it is working or not"). The click rebuilt every
+page and checked each for text before the chip first showed, the chip never
+named a page, a document with no scan in it answered nothing at all, and
+the button was disabled under one fixed tooltip. Now the chip is up at the
+click ("Starting OCR…"), counts the pages as they are checked, then names
+the page being read and how many are done; a toast says the outcome ("Text
+recognized on 12 of 40 pages; the rest already had text", or that every
+page already had text), once per click and never for the auto-OCR option
+or a zoom's re-render; and the button stays clickable, its tooltip carrying
+the outcome and a click saying it again, or the chip's line while pages are
+still being read. The linker is fed
 (`ingestPage`) only after every page has text, in page order, because
 `documentText` is built in call order; `pageStructures` is re-sorted by page
 for the same reason. `ocr.js` shares a recognition already running for a
