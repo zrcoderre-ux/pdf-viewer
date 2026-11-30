@@ -48,12 +48,27 @@ check("a revision folded", FT.revisionOf("CIV-110 [Rev. January 1, 2025]"), "jan
 check("…a local form's, as pdf.js spaces it", FT.revisionOf("SCLAC CIV 109 Rev. 0 4 /2 6 CIVIL CASE COVER SHEET"), "0426");
 check("the footer read bottom up: instructions naming forms above it do not win", FT.pageFormKeys("PLD-050 [Rev. January 1, 2024]\n(such as form POS-020, POS-030, or POS-040)")[0], "pid050");
 
+console.log("an agency's form number (pdf_linker.py, _AGENCY_OWN_FORM_NO_RE, _AGENCY_HEADER_FORM_NO_RE)");
+check("the footer's own, behind Form and before its revision", FT.agencyFormId("Cat. No. 10231X Form W-9 (Rev. 10-2018)"), "W-9");
+check("prose naming the form is not its id", [FT.agencyFormId("Use Form W-9 only if you are a U.S. person"), FT.agencyFormId("(Form W-9 requester) who is required")], ["", ""]);
+check("the top left's, alone on its line, with or without its revision", [FT.agencyFormId("", ["Form W-9", "(Rev. October 2018)"]), FT.agencyFormId("", ["Form W-9 (Rev. 10-2018)"])], ["W-9", "W-9"]);
+check("a letter's first line naming the form is not one", [FT.agencyFormId("", ["Re: Form W-9 for the escrow file"]), FT.agencyFormId("", ["Form W-9 enclosed"])], ["", ""]);
+check("a court id is no agency number", FT.agencyFormId("Form JUD-100 (Rev. January 1, 2024)", ["Form JUD-100"]), "");
+check("a page's keys carry it, after the court's", [FT.pageFormKeys("Form W-9 (Rev. 10-2018)"), FT.pageFormKeys("", [], ["Form W-9"])], [["w9"], ["w9"]]);
+{
+  // The W-9 with its footer lost: the id at its top left still keys it.
+  const w9 = await pageOf("W-9 Request for Taxpayer Identification Number and Certification.json", 1);
+  const items = w9.items.filter((it) => it.top + it.h / 2 < w9.height * 0.82).map((it) => ({ ...it, font: "x" }));
+  const got = await FT.recognise(library(), items, { w: w9.width, h: w9.height });
+  check("a W-9 whose footer was lost is recognised by its top left", got && [got.tpl.form, got.tpl.n], ["W-9", 1]);
+}
+
 console.log("the data");
 check("every blank in the index has a file and at least one page", files.every((f) => fs.existsSync(path.join(DATA, f))), true);
 {
   const pages = [];
   for (const f of files) pages.push(...FT.prepareFile(await readJson(f), f).pages);
-  check("106 template pages, as PDF-Linker indexes the committed blanks", pages.length, 106);
+  check("107 template pages, as PDF-Linker indexes the committed blanks", pages.length, 107);
   check("every page names its form and has label words to fit on", pages.filter((p) => !p.form || p.words.length < FT.MIN_MATCHED).map((p) => `${p.file}#${p.n}`), []);
   // Each blank, its own items handed in as a page's, is recognised as ITSELF
   // and no other page: what a born-digital copy of the form would read as.

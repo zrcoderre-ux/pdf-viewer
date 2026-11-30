@@ -1390,9 +1390,15 @@ The data is `viewer/form-templates/`: one JSON per blank (its faces, and per
 page that names its form: the form, every key it states, its revision, its
 items `[str, x, top, w, h, face, inField]`, its text fields with their /DA
 size and face, its checkboxes) and `index.json` (form key → files, and each
-blank's checksum), 700 KB for PDF-Linker's 51 blanks, 106 template pages —
+blank's checksum), 700 KB for PDF-Linker's 52 blanks, 107 template pages —
 the same pages, ids, keys and revisions PDF-Linker's `_template_library`
-indexes, checked page by page when this was built. `build-form-templates.mjs`
+indexes, checked page by page when this was built. One blank is an
+agency's, the IRS's W-9, whose number is no court form id: a page keys on an
+agency number only where it states it as its own, in the footer as "Form W-9
+(Rev. 10-2018)" or at the top left on a line of its own (`agencyFormId`, and
+the `left` lines `idBands` makes of the left half's items alone, since the
+id shares its baseline with the title beside it), as PDF-Linker's
+`_form_page_ids` does. `build-form-templates.mjs`
 makes it from `../PDF-Linker/Form Templates` (or a folder named); the reader
 fetches `index.json` once and a blank the first time a page names its form,
 and a build without the folder reads every page as before. A blank added to

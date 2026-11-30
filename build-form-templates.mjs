@@ -29,7 +29,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as pdfjs from "./pdfjs/build/pdf.mjs";
-import { formKey, footerFormId, pageFormKeys, revisionOf, idBands, itemWords, MIN_MATCHED, FORM_ID_RE } from "./viewer/form-templates.js";
+import { formKey, footerFormId, agencyFormId, pageFormKeys, revisionOf, idBands, itemWords, MIN_MATCHED, FORM_ID_RE } from "./viewer/form-templates.js";
 
 const REPO = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(process.argv[2] || path.join(REPO, "..", "PDF-Linker", "Form Templates"));
@@ -73,16 +73,17 @@ export async function indexBlank(bytes, source) {
         items.push([it.str, r2(x), r2(top), r2(w), r2(h), fontFace.has(it.fontName) ? fontFace.get(it.fontName) : null, inField ? 1 : 0]);
       }
       const reader = items.map(([str, x, top, w, h]) => ({ str, x, top, w, h }));
-      const { footer, header } = idBands(reader, W, H);
+      const { footer, header, left } = idBands(reader, W, H);
       let form = footerFormId(footer);
       if (!form) for (const line of header) {
         const m = new RegExp(FORM_ID_RE.source, "i").exec(line);
         if (m && m.index === 0 && m[1].length === line.length) { form = m[1]; break; }
       }
+      if (!form) form = agencyFormId(footer, left);
       if (!form) continue;
       const labels = itemWords(reader.map((it, i) => (items[i][6] ? { ...it, str: "" } : it)));
       if (labels.length < MIN_MATCHED) continue;
-      const keys = pageFormKeys(footer, header);
+      const keys = pageFormKeys(footer, header, left);
       if (!keys.includes(formKey(form))) keys.push(formKey(form));
       const fields = widgets.filter((a) => a.fieldType === "Tx").map((a) => {
         const da = a.defaultAppearanceData || {};
