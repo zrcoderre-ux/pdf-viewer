@@ -54,6 +54,29 @@ export const LOOSE_ID_RE = new RegExp(
   "gi");
 // The strict shape a born-digital blank prints (pdf_linker.py, `_JC_FORM_NO_RE`).
 export const FORM_ID_RE = /(?<![\w-])([A-Z]{2,4}(?:-[A-Z]{1,3})?-\d{3}(?:EX)?(?:\([A-Z0-9]{1,2}\))?(?:-INFO)?|(?:(?:SCLAC|LASC)[ \t]+CIV|LACIV)[ \t]*\d{3})(?![\w-])/gi;
+// An AGENCY's form number (the IRS's W-9, SS-4 and 1099-G, the DMV's REG 343
+// and SR-1A, the Board of Equalization's BOE-502-A), which is no court form id
+// and keys a page only where the page states it as its own: in the footer as
+// "Form W-9 (Rev. 10-2018)", or at the top LEFT on a line of its own, "Form
+// W-9", with or without its revision. pdf_linker.py, `_PN_AGENCY_FORM_ID`,
+// `_AGENCY_OWN_FORM_NO_RE`, `_AGENCY_HEADER_FORM_NO_RE`.
+const AGENCY_ID = String.raw`(?:W-\d{1,2}[A-Za-z]{0,2}|SS-\d{1,2}|1099-[A-Z]{1,4}|REG[ \t-]\d{2,4}[A-Z]?|SR-\d{1,2}[A-Z]?|BOE-\d{2,3}(?:-[A-Z]{1,3})?)`;
+const AGENCY_FOOT_RE = new RegExp(String.raw`(?<![\w-])Form[ \t]+(` + AGENCY_ID + String.raw`)[ \t]*\([ \t]*Rev\b`);
+const AGENCY_HEAD_RE = new RegExp(String.raw`^Form[ \t]+(` + AGENCY_ID + String.raw`)(?:[ \t]*\([ \t]*Rev\b[^)]*\)?)?$`);
+/**
+ * The agency form number a page states as its own, or "": the footer's, else
+ * the one among the header's left-half lines. pdf_linker.py,
+ * `_footer_agency_form_no`, `_header_agency_form_no`.
+ */
+export function agencyFormId(footer, left = []) {
+  const m = AGENCY_FOOT_RE.exec(String(footer || ""));
+  if (m) return m[1];
+  for (const line of left) {
+    const h = AGENCY_HEAD_RE.exec(String(line || "").replace(/[ \t]+/g, " "));
+    if (h) return h[1];
+  }
+  return "";
+}
 // "Instead of Form MC-350": a footer names another form in prose.
 const MENTION_RE = /\bforms?\s*$/i;
 const LASC_PREFIX_RE = /^(?:sciacciv|iascciv|iaciv)(?=\d)/;
@@ -106,11 +129,12 @@ export function footerFormId(text) {
 
 /**
  * Every form key a page states, most trusted first: the footer's own id, the
- * header's (alone on its line in the top right), then the loose shapes of both.
- * `footer` is the footer band's text, `header` the header band's right-half
+ * header's (alone on its line in the top right), then the loose shapes of both,
+ * then an agency's form number (`agencyFormId`). `footer` is the footer band's
+ * text, `header` the header band's right-half lines, `left` its left-half
  * lines. pdf_linker.py, `_form_page_ids`.
  */
-export function pageFormKeys(footer, header = []) {
+export function pageFormKeys(footer, header = [], left = []) {
   const keys = [];
   const add = (id) => { const k = id ? formKey(id) : ""; if (k && !keys.includes(k)) keys.push(k); };
   add(footerFormId(footer));
@@ -130,6 +154,7 @@ export function pageFormKeys(footer, header = []) {
     const m = new RegExp(LOOSE_ID_RE.source, "i").exec(line);
     if (m && m.index === 0 && m[0].length === line.length) { add(m[0]); break; }
   }
+  add(agencyFormId(footer, left));
   return keys;
 }
 
@@ -473,8 +498,8 @@ export function prepareFile(f, name) {
  */
 export async function recognise(library, items, size, { seq = null } = {}) {
   const H = size && size.h > 0 ? size.h : 792, W = size && size.w > 0 ? size.w : 612;
-  const { footer, header } = idBands(items, W, H);
-  const keys = pageFormKeys(footer, header);
+  const { footer, header, left } = idBands(items, W, H);
+  const keys = pageFormKeys(footer, header, left);
   const rev = revisionOf(footer);
   const sWords = itemWords(items);
   let best = null;
@@ -502,7 +527,7 @@ export async function recognise(library, items, size, { seq = null } = {}) {
 // lines, and a paragraph of instructions reaching into the band can name
 // another ("such as form POS-020, POS-030, or POS-040", on PLD-050).
 const FOOT_BAND = 0.18, HEAD_BAND = 0.10;
-/** The footer band's text (bottom line first) and the header band's right-half lines, from items. */
+/** The footer band's text (bottom line first) and the header band's right-half and left-half lines, from items. */
 export function idBands(items, W, H) {
   const lines = (sel) => {
     const its = (items || []).filter((it) => it.str && it.str.trim() && sel(it)).sort((a, b) => (a.top + a.h) - (b.top + b.h) || a.x - b.x);
@@ -518,10 +543,15 @@ export function idBands(items, W, H) {
     });
   };
   const footer = lines((it) => it.top + it.h / 2 >= H * (1 - FOOT_BAND)).map((l) => l.text).reverse().join("\n");
+  const trim = (l) => l.text.replace(/^[\s|.,:;'"`_~]+|[\s|.,:;'"`_~]+$/g, "");
   const header = lines((it) => it.top + it.h / 2 <= H * HEAD_BAND)
     .filter((l) => (l.x0 + l.x1) / 2 >= W / 2)
-    .map((l) => l.text.replace(/^[\s|.,:;'"`_~]+|[\s|.,:;'"`_~]+$/g, ""));
-  return { footer, header };
+    .map(trim);
+  // The left half's lines are made of the left half's items alone: a row runs
+  // the page's width, and an agency's id at the top left ("Form W-9") shares
+  // its baseline with the title set beside it.
+  const left = lines((it) => it.top + it.h / 2 <= H * HEAD_BAND && it.x + (it.w || 0) / 2 < W / 2).map(trim);
+  return { footer, header, left };
 }
 
 // ---- the blank's type over the scan ------------------------------------------
