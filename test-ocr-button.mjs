@@ -109,7 +109,14 @@ try {
     await viewer().waitForSelector(".page-wrapper", { timeout: 15000 });
     await page.waitForTimeout(1500);
     const before = await textOf();
-    await viewer().evaluate(() => document.getElementById("ocr-run").click());
+    // What the click says at once, and every line the chip shows after.
+    const first = await viewer().evaluate(() => {
+      window.__chip = [];
+      const c = document.getElementById("ocr-progress"), t = c.querySelector(".op-text");
+      new MutationObserver(() => { if (!c.hidden) window.__chip.push(t.textContent); }).observe(c, { subtree: true, childList: true, characterData: true, attributes: true });
+      document.getElementById("ocr-run").click();
+      return c.hidden ? "" : t.textContent;
+    });
     // Recognition takes a few seconds; wait for the progress chip to clear.
     await page.waitForTimeout(1200);
     for (let k = 0; k < 90; k++) {
@@ -118,7 +125,11 @@ try {
       await page.waitForTimeout(1000);
     }
     await page.waitForTimeout(800);
-    return { before, after: await textOf() };
+    const said = await viewer().evaluate(() => ({
+      chip: window.__chip, title: document.getElementById("ocr-run").title, disabled: document.getElementById("ocr-run").disabled,
+      toasts: [...document.querySelectorAll("#toast-host *")].map((e) => e.textContent).join(" | "),
+    }));
+    return { before, after: await textOf(), first, said };
   }
   const hasBody = (t) => /Plaintiff\s+filed\s+the\s+motion/i.test(t) && /437c/.test(t);
   const pua = (t) => /[-]/.test(t);
@@ -126,6 +137,13 @@ try {
   console.log("1. a plain scan is read");
   let r = await readWith({ scan: true });
   check("no text before, its words after", [r.before, hasBody(r.after)], ["", true]);
+  check("the click says at once that OCR is starting", r.first, "Starting OCR…");
+  check("…then that the pages are being checked, and which page is being read", [r.said.chip.some((t) => /^Checking which pages need OCR · page 1 of 1/.test(t)), r.said.chip.some((t) => /reading page 1 · 0 of 1 page done/.test(t))], [true, true]);
+  check("…and when it is done, what it did", /Text recognized on 1 of 1 page\./.test(r.said.toasts), true);
+  check("the button keeps the outcome and can be clicked", [/^OCR is on: text recognized on 1 of 1 page/.test(r.said.title), r.said.disabled], [true, false]);
+  await viewer().evaluate(() => { document.getElementById("toast-host").textContent = ""; document.getElementById("ocr-run").click(); });
+  await page.waitForTimeout(300);
+  check("a second click says it again, and reads nothing", /Text recognized on 1 of 1 page\./.test(await viewer().evaluate(() => document.getElementById("toast-host").textContent)), true);
 
   console.log("2. a scan under an e-filing stamp set as text");
   r = await readWith({ scan: true, stamp: true });
@@ -146,6 +164,7 @@ try {
   console.log("5. a page of ordinary text is left as it is");
   r = await readWith({ text: true });
   check("unchanged", [r.after === r.before, hasBody(r.after)], [true, true]);
+  check("…and the click says there was nothing to recognize", [/already has text — there was nothing to recognize/.test(r.said.toasts), /every page already has text/.test(r.said.title)], [true, true]);
 
   console.log("6. how a page is weighed");
   const weigh = await viewer().evaluate(async () => {
