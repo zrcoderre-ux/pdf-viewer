@@ -87,6 +87,15 @@ check("the worksheet and the quarantined exports are said with it",
   { leaks: true, held: 2 });
 
 console.log("2. as Home says it");
+{
+  const st = folderStatus({ files: [f("DONE 2.40PM.txt", 20 * MIN), f("Documents Not Exported.txt", 20 * MIN, 400)] }, NOW);
+  const said = statusText(st, NOW);
+  check("a document with no export is said on a finished folder, in amber", [st.notExported, said.text, said.tone, /Documents Not Exported\.txt in the folder names each document/.test(said.title)], [true, "Finished · a document was NOT exported", "warn", true]);
+  check("…and such a folder does not open in PDF mode", opensInPdfMode({ ...st, at: NOW - 30 * 3600000 }, NOW), false);
+  const going = folderStatus({ files: [f("ETA ~6.04PM (1 of 2).txt", 2 * MIN), f("Documents Not Exported.txt", 20 * MIN, 400)] }, NOW);
+  check("…not said while a run is going", /NOT exported/.test(statusText(going, NOW).text), false);
+  check("…and the notice alone marks a case folder's row for a look", signalFile("Documents Not Exported.txt"), true);
+}
 const done = folderStatus({ files: [f("DONE 2.40PM.txt", 20 * MIN), f("LEAKS.xlsx", 20 * MIN, 800)], held: 2 }, NOW);
 const doneSaid = statusText(done, NOW);
 check("finished, with what still needs a look (the LEAKS sheet has its own badge)", [/^Finished\b/.test(doneSaid.text), doneSaid.text.endsWith(" · 2 held as .LEAK"), doneSaid.tone], [true, true, "warn"]);

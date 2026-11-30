@@ -355,3 +355,17 @@ not knocked off it.
 Tests: `test-case-folders.mjs` (the rules in node; the list in the assembled
 site over an OPFS stand-in for Downloads, a folder deleted from it dropping
 out of the list).
+
+### A document PDF-Linker could not export (`NOT_EXPORTED_FILE`, `folderStatus`, `statusText`)
+
+PDF-Linker's full run leaves `Documents Not Exported.txt` in a case folder
+while a document of it has no text export (its export failed, so nothing in
+it was faked), and removes it on the run that exports them all
+(pdf_linker.py, `_NOT_EXPORTED_FILE`; the owner, 2026-11-30, after a filing
+went ten days with no export behind "Finished"). A listing carries names and
+no contents, so the file's name is the signal: `folderStatus` sets
+`notExported`, the row reads "Finished · a document was NOT exported" in
+amber with the notice named on its hover, the folder does not open in PDF
+mode (`opensInPdfMode`), and the words are held back while a run is going,
+which is the run that may export it. The name changes only in step with
+PDF-Linker. Tests: `test-case-folders.mjs`.

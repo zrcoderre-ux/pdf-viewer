@@ -86,6 +86,11 @@ export function hasShareLog(listing) {
   return !!listing && (listing.files || []).some((f) => String(f.name || "").toLowerCase() === want);
 }
 const LEAKS_FILE = "leaks.xlsx";
+// The notice PDF-Linker's full run leaves in a case folder while a document
+// of it has NO text export (its export failed, so nothing in it was faked),
+// and removes on the run that exports them all. Its name is the signal
+// (pdf_linker.py, `_NOT_EXPORTED_FILE`): a listing carries no contents.
+const NOT_EXPORTED_FILE = "documents not exported.txt";
 const RUN_RECORD_FILE = "pdf-linker run record.json";
 const isDocName = (n) => /\.(pdf|docx?)$/i.test(n);
 
@@ -96,7 +101,7 @@ const isDocName = (n) => /\.(pdf|docx?)$/i.test(n);
  */
 export function signalFile(name) {
   const low = String(name || "").toLowerCase();
-  return !!runMarker(name) || low === LOG_FILE || low === LEAKS_FILE || low === RUN_RECORD_FILE
+  return !!runMarker(name) || low === LOG_FILE || low === LEAKS_FILE || low === RUN_RECORD_FILE || low === NOT_EXPORTED_FILE
     || isKeyName(name) || isDocName(name);
 }
 
@@ -182,7 +187,7 @@ export function durationText(ms) {
  * (runMarkersIn): a file the operator named "ETA notes.txt" is not one.
  */
 export function folderStatus(listing, now) {
-  let eta = null, done = null, key = null, log = null, leaks = false;
+  let eta = null, done = null, key = null, log = null, leaks = false, notExported = false;
   for (const f of (listing && listing.files) || []) {
     const m = runMarker(f.name);
     if (m) {
@@ -194,11 +199,12 @@ export function folderStatus(listing, now) {
     }
     const low = f.name.toLowerCase();
     if (low === LEAKS_FILE) leaks = true;
+    else if (low === NOT_EXPORTED_FILE) notExported = true;
     else if (low === LOG_FILE) log = f;
     else if (isKeyName(f.name) && (!key || (f.at || 0) > (key.at || 0))) key = f;
   }
   const held = (listing && listing.held) || 0;
-  const base = { leaks, held, key: !!key };
+  const base = { leaks, held, key: !!key, ...(notExported ? { notExported: true } : {}) };
   if (eta && (!done || eta.at > done.at)) {
     const logAt = log && log.at > eta.at ? log.at : 0;
     // The start the log names, where it belongs to this run: after the last
@@ -273,7 +279,7 @@ export function finishedOvernight(at) {
  * day, are the run's that left the folder clean.
  */
 export function opensInPdfMode(st, now) {
-  return !!st && st.state === "done" && !st.leaks && !st.held && typeof st.at === "number"
+  return !!st && st.state === "done" && !st.leaks && !st.held && !st.notExported && typeof st.at === "number"
     && now - st.at > SETTLED_MS && !finishedOvernight(st.at);
 }
 
@@ -315,6 +321,10 @@ export function showsLeaks(st) {
 
 export function statusText(st, now) {
   const extras = [];
+  // A document with no export is said first: nothing in it was faked (the
+  // owner, 2026-11-30, after one went ten days unnoticed behind "Finished").
+  // Not while a run is going, which is the run that may export it.
+  if (st.notExported && st.state !== "running" && st.state !== "starting") extras.push("a document was NOT exported");
   if (st.held) extras.push(`${st.held} held as .LEAK`);
   // LEAKS.xlsx has a badge of its own on the row (app-web.js, leaksChip; the
   // owner, 2026-11-20: "show whether there is a LEAKS SHEET in the folder"),
@@ -357,7 +367,7 @@ export function statusText(st, now) {
         // pdf linker run can just show Finished with the date and time
         // viewable on hover").
         text: `Finished${tail}`,
-        title: `PDF-Linker's last run finished at ${whenText(st.at, now)} (its DONE stamp reads ${st.label}).${extras.length ? " " + extras.join("; ") + "." : ""}`,
+        title: `PDF-Linker's last run finished at ${whenText(st.at, now)} (its DONE stamp reads ${st.label}).${extras.length ? " " + extras.join("; ") + "." : ""}${st.notExported ? " Documents Not Exported.txt in the folder names each document with no text export: nothing in it was faked, and any older .txt for it is out of date. Re-run PDF-Linker tries it again." : ""}`,
         tone: extras.length ? "warn" : "ok",
       };
     case "ran":
