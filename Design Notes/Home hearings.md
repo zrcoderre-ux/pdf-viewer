@@ -966,22 +966,34 @@ wanting one PDF however many entries it brought (a brief, a declaration and a
 proof of service are three entries the owner may file as one download), the
 Opposition or Reply it brought counted once. Other hearings pending, only the
 Opposition and Reply count, since another filing may be another motion's. On a
-tie the later posting is named the short one. Answered, the moment is kept
-(`newFilingSettled`, by case number and date), so a PDF deleted later does not
-bring the flag back; a click on the tag settles it too (dismiss: "already have
-it"). Done and off rows are not flagged.
+tie the later posting is named the short one. Answered before the tag was ever
+shown, the moment is kept (`newFilingSettled`, by case number and date), so a
+PDF deleted later does not bring the flag back. Done and off rows are not
+flagged.
+
+**Shown, it stays until clicked** (the owner, 2026-12-01: "the new filing
+button should open ecourt when clicked, and only then disappear"). A flag once
+shown is kept (`newFilingShown` in the places store, by hearing, `{ at, flag }`,
+45 days), and a later look that finds it answered by the PDF count shows the
+kept flag instead, with the count now and `missing` 0. A click opens the case's
+eCourt page (`openEcourt`, the same marked link as the eCourt button, so E-Court
+Suite puts it in the case's window), settles the hearing (`newFilingSettled` =
+the click) and drops the kept flag. A hearing with no eCourt link: the click
+only clears it. A newer posting replaces the kept flag with its own.
 
 **The tag** (`newFilingChip`, `.ci-newfiling-chip`): blue, on the name's line,
 "New Opp" / "New Rep" / "New Opp, Rep" / "New filing", its hover listing what
-was posted (docket titles where the docket rose) and the PDFs then and now. It
+was posted (docket titles where the docket rose) and the PDFs then and now; a
+click opens the case in eCourt and clears it. It
 is apart from the amber Downloads marker, which shows only once a hearing is
 marked done. The summary's **with a new filing to download** filters to them.
 
 Residual: a download made before E-Court Suite first sees the paper (eCourt's
 Documents tab is a case page, which reports at once, so only a paper fetched
 some other way) is counted in the "then", and the flag stands until dismissed.
-Tests: `test-hearing-sheet.mjs` 6b (the rule) and 14d2 (the tag, cleared by a
-PDF, not back after one is removed, the broad case, dismissed by a click).
+Tests: `test-hearing-sheet.mjs` 6b (the rule) and 14d2 (the tag, kept after a
+PDF lands, a click opening eCourt and clearing it, not back after a PDF is
+removed, the broad case).
 
 **No opposition expected on a minor's compromise** (the owner, 2026-11-25).
 A petition to approve a minor's (or a person with a disability's) compromise

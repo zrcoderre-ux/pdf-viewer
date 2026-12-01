@@ -224,7 +224,8 @@ With E-Court Suite 3.49.42 or later, a blue **New Opp** (or **New Rep**, or
 **New filing**) tag by the case name means an Opposition or Reply was posted on
 eCourt after the hearing was first checked, and the case folder holds no more
 PDFs now than it did when it appeared: you have probably not downloaded it.
-Download it into the case folder and the tag goes on Home's next look. Where
+Click the tag to open the case in eCourt; the tag goes then, and only then
+(downloading a PDF into the folder no longer clears it). Where
 the hearing is the case's only motion on calendar, any later filing counts
 (an errata, a supplemental brief, a notice), not only the Opposition and
 Reply; hover the tag for what was posted and the PDF count then and now.
@@ -233,8 +234,8 @@ Each Opposition and each Reply wants a PDF of its own, so if both were posted
 and only one PDF was added, the tag stays. Any other filing wants one more PDF
 for each time eCourt was found to have new papers, however many docket entries
 came at once (a brief, its declaration and its proof of service are three).
-Click the tag to dismiss it if you already have the paper. Once answered or
-dismissed it does not come back, even if you later delete a PDF. The summary
+Once clicked it does not come back, even if you later delete a PDF. A paper
+downloaded before Home ever showed its tag raises none. The summary
 line counts these hearings (**with a new filing to download**). A paper already
 on file the first time the extension checked the hearing never raises the tag,
 and neither does one that came before the case folder was downloaded.

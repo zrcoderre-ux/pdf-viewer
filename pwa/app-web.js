@@ -1732,11 +1732,16 @@ const briefingMissing = (hg, briefing) => briefingsOf(hg, briefing).some((e) => 
 // (hearing-sheet.js, newPostings); Home keeps each case folder's PDF count
 // over time (`pdfCountLog` in the places store, by folder name) and flags a
 // hearing whose folder holds no more PDFs than it did when the paper
-// appeared (newFilingFlag). Answered (the count went up) or dismissed, the
-// moment is kept (`newFilingSettled`, by hearing), so a PDF deleted later
-// does not bring the flag back.
+// appeared (newFilingFlag). Once shown, the tag stays until it is clicked
+// (the owner, 2026-12-01: "the new filing button should open ecourt when
+// clicked, and only then disappear"): a PDF added to the folder no longer
+// clears it (`newFilingShown`, by hearing, keeps the flag shown), and a click
+// opens the case's eCourt page and settles it (`newFilingSettled`, by
+// hearing), so it does not come back. A flag answered before it was ever
+// shown settles quietly, as before.
 let pdfCountLogs = null;  // { folder name: [{ at, count }] }
 let filingSettled = null; // { hearing key: at }
+let filingShown = null;   // { hearing key: { at, flag } }: shown and not yet clicked
 const PDF_LOG_KEEP_MS = 45 * 86400000;
 const filingKey = (hg) => `${hg.caseNumber || hg.caseName}|${hg.date || hg.dateText || ""}`;
 const pdfCount = (listing) => ((listing && listing.files) || []).filter((f) => /\.pdf$/i.test(f.name)).length;
@@ -1744,8 +1749,9 @@ async function newFilingFlags(hv, now) {
   const out = new Map();
   if (!pdfCountLogs) { try { pdfCountLogs = (await foldersTx("places", "readonly", (st) => st.get("pdfCountLog"))) || {}; } catch { pdfCountLogs = {}; } }
   if (!filingSettled) { try { filingSettled = (await foldersTx("places", "readonly", (st) => st.get("newFilingSettled"))) || {}; } catch { filingSettled = {}; } }
+  if (!filingShown) { try { filingShown = (await foldersTx("places", "readonly", (st) => st.get("newFilingShown"))) || {}; } catch { filingShown = {}; } }
   briefRows = (hv.all || []).filter((h) => h.mark !== "off");
-  let logsMoved = false, settledMoved = false;
+  let logsMoved = false, settledMoved = false, shownMoved = false;
   const logged = new Set();
   for (const it of hv.items || []) {
     const { hg, r } = it;
@@ -1759,22 +1765,34 @@ async function newFilingFlags(hv, now) {
     if (hg.mark) continue;
     const key = filingKey(hg);
     const flag = hearingLib.newFilingFlag(briefingsOf(hg, hv.briefing), pdfCountLogs[r.name], filingSettled[key] || 0);
+    const shown = filingShown[key];
+    // Shown and not clicked: it stays, the folder's count now as it is.
+    if (shown && shown.flag && (!flag || flag.settled)) {
+      out.set(it, { ...shown.flag, now: pdfCount(r.listing), missing: 0 });
+      continue;
+    }
     if (!flag) continue;
     if (flag.settled) { filingSettled[key] = flag.settled; settledMoved = true; continue; }
     out.set(it, flag);
+    if (!shown || JSON.stringify(shown.flag) !== JSON.stringify(flag)) { filingShown[key] = { at: now, flag }; shownMoved = true; }
   }
   if (logsMoved) {
     for (const [k, log] of Object.entries(pdfCountLogs)) if (!log.length || now - log[log.length - 1].at > PDF_LOG_KEEP_MS) delete pdfCountLogs[k];
     try { await foldersTx("places", "readwrite", (st) => st.put(pdfCountLogs, "pdfCountLog")); } catch { /* kept for this session only */ }
   }
   if (settledMoved) await saveFilingSettled(now);
+  if (shownMoved) await saveFilingShown(now);
   return out;
+}
+async function saveFilingShown(now) {
+  for (const [k, v] of Object.entries(filingShown || {})) if (!v || now - (v.at || 0) > PDF_LOG_KEEP_MS) delete filingShown[k];
+  try { await foldersTx("places", "readwrite", (st) => st.put(filingShown, "newFilingShown")); } catch { /* kept for this session only */ }
 }
 async function saveFilingSettled(now) {
   for (const [k, at] of Object.entries(filingSettled || {})) if (now - at > PDF_LOG_KEEP_MS) delete filingSettled[k];
   try { await foldersTx("places", "readwrite", (st) => st.put(filingSettled, "newFilingSettled")); } catch { /* kept for this session only */ }
 }
-/** The flag on a hearing's name line: what was posted, the PDFs then and now; a click dismisses it. */
+/** The flag on a hearing's name line: what was posted, the PDFs then and now; a click opens the case in eCourt and clears it. */
 function newFilingChip(hg, flag, now) {
   const chip = document.createElement("span");
   chip.className = "ci-newfiling-chip";
@@ -1786,13 +1804,17 @@ function newFilingChip(hg, flag, now) {
   const list = flag.what.slice(0, 8);
   chip.title = `Posted on eCourt since ${caseLib.whenText(flag.since, now)}:\n` + list.map((w) => "• " + w).join("\n")
     + (flag.what.length > list.length ? `\n• …and ${flag.what.length - list.length} more` : "")
-    + `\n\nThe case folder held ${flag.before} PDF${flag.before === 1 ? "" : "s"} then and holds ${flag.now} now: ${flag.missing === 1 ? "one" : flag.missing} short. Download ${flag.missing === 1 ? "it" : "them"} into the case folder and this clears.`
-    + "\nClick to dismiss (already have it).";
+    + `\n\nThe case folder held ${flag.before} PDF${flag.before === 1 ? "" : "s"} then and holds ${flag.now} now`
+    + (flag.missing > 0 ? `: ${flag.missing === 1 ? "one" : flag.missing} short.` : ".")
+    + (hearingLib.ecourtUrlOf(hg) ? "\nClick to open the case in eCourt; the tag clears then." : "\nClick to clear (this hearing has no eCourt link).");
   chip.setAttribute("aria-label", "New filing to download: " + flag.what.join(", "));
   chip.addEventListener("click", async (e) => {
     e.stopPropagation();
     e.preventDefault();
-    filingSettled[filingKey(hg)] = Date.now();
+    openEcourt(hg);
+    const key = filingKey(hg);
+    filingSettled[key] = Date.now();
+    if (filingShown && filingShown[key]) { delete filingShown[key]; await saveFilingShown(Date.now()); }
     await saveFilingSettled(Date.now());
     chip.remove();
     hearingsShown = "";
@@ -2857,7 +2879,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     };
     if (notDl) pill(`${notDl} not downloaded`, "notdl", "hs-warn");
     if (counts.unbriefed) pill(`${counts.unbriefed} with briefing not filed`, "unbriefed", "hs-warn");
-    if (counts.newfiling) pill(`${counts.newfiling} with a new filing to download`, "newfiling", "hs-warn", "An Opposition or Reply (or, where it is the only motion on calendar, any filing) posted on eCourt since, and the case folder holds no more PDFs than it did then.");
+    if (counts.newfiling) pill(`${counts.newfiling} with a new filing to download`, "newfiling", "hs-warn", "An Opposition or Reply (or, where it is the only motion on calendar, any filing) posted on eCourt since, and the case folder holds no more PDFs than it did then. Each tag opens the case in eCourt when clicked, and stays until it is.");
     // The Claude runs going, the ones on no hearing of the list included.
     // Only runs moving now (isGoingNow): not a failed or paused one, nor one
     // left days ago still saying "running".

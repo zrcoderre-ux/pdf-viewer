@@ -945,9 +945,15 @@ async function browserPart() {
     check("an opposition posted since, the folder no fuller: flagged by the name", [await filingChip().textContent(), /held 1 PDF then and holds 1 now/.test(await filingChip().getAttribute("title"))], ["New Opp", true]);
     check("…and counted in the summary", /1 with a new filing to download/.test(await shell.textContent("#hearings-summary")), true);
     check("…apart from the Downloads marker", await acmeRowB.locator(".ci-dl-chip").count(), 0);
+    // The owner (2026-12-01): "the new filing button should open ecourt when
+    // clicked, and only then disappear".
     await acmePut("Opposition.pdf", "%PDF-1.4 stand-in");
+    await shell.waitForFunction(() => /holds 2 now/.test(document.querySelector("#hearing-list .ci-newfiling-chip")?.title || ""), null, { timeout: 15000 });
+    check("a PDF downloaded into the folder: the tag stays until clicked", await filingChip().textContent(), "New Opp");
+    const openedNf = await shell.evaluate(() => window.__opened.length);
+    await filingChip().click();
     await shell.waitForFunction(() => !document.querySelector("#hearing-list .ci-newfiling-chip"), null, { timeout: 15000 });
-    check("a PDF downloaded into the folder: the flag clears", await filingChip().count(), 0);
+    check("…a click opens the case in eCourt, and only then the tag goes", (await shell.evaluate(() => window.__opened)).slice(openedNf).map((u) => /^https:\/\/civil\.lacourt\.org\//.test(u)), [true]);
     await acmePut("Opposition.pdf", null);
     await shell.waitForTimeout(1500);
     check("…and does not come back when a PDF is taken out later", await filingChip().count(), 0);
@@ -955,10 +961,11 @@ async function browserPart() {
     await putBriefing([acmeEntry({ opp: { ...st("filed"), seen: later - 60000 }, reply: { ...st("filed"), seen: later }, onlyMotion: true, docket: { count: 12, adds: [{ at: later, n: 2, names: ["Reply to Opposition", "Notice of Errata"] }] } })]);
     await shell.waitForFunction(() => !!document.querySelector("#hearing-list .ci-newfiling-chip"), null, { timeout: 15000 });
     check("the only motion on calendar: a reply and another filing posted", [await filingChip().textContent(), /Notice of Errata/.test(await filingChip().getAttribute("title"))], ["New Rep", true]);
+    const openedNf2 = await shell.evaluate(() => window.__opened.length);
     await filingChip().click();
     await shell.waitForFunction(() => !document.querySelector("#hearing-list .ci-newfiling-chip"), null, { timeout: 15000 });
-    check("…a click dismisses it", await filingChip().count(), 0);
-    check("…without opening the case", await shell.evaluate(() => document.querySelectorAll("iframe.tab-view").length), 0);
+    check("…a click clears it, opening the case in eCourt", [await filingChip().count(), (await shell.evaluate(() => window.__opened)).length - openedNf2], [0, 1]);
+    check("…in Chrome, not as a tab of PDF+", await shell.evaluate(() => document.querySelectorAll("iframe.tab-view").length), 0);
     await putBriefing([acmeEntry({ opp: st("filed"), reply: st("filed") })]);
 
     console.log("14e. a Claude workflow run for the case, from PDF+");
