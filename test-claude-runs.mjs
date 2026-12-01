@@ -37,9 +37,9 @@ check("…none from an older extension", parseClaudeRuns(JSON.stringify({ runs: 
 check("going", got.runs.map(isGoing), [true, true, false]);
 
 console.log("2. a hearing's runs");
-check("by case number", runsForHearing({ caseNumber: "25STCV12345" }, got.runs).map((r) => r.id), ["a"]);
-check("by the case folder's name where the run's name has no number", runsForHearing({ caseNumber: "" }, got.runs, "Doe v. Roe papers").map((r) => r.id), ["b"]);
-check("numbers that differ never match by name", runsForHearing({ caseNumber: "26STCV00001" }, got.runs, "25STCV12345 ACME").map((r) => r.id), []);
+check("by case number", runsForHearing({ caseNumber: "25STCV12345" }, got.runs, "", NOW).map((r) => r.id), ["a"]);
+check("by the case folder's name where the run's name has no number", runsForHearing({ caseNumber: "" }, got.runs, "Doe v. Roe papers", NOW).map((r) => r.id), ["b"]);
+check("numbers that differ never match by name", runsForHearing({ caseNumber: "26STCV00001" }, got.runs, "25STCV12345 ACME", NOW).map((r) => r.id), []);
 
 console.log("3. at a glance");
 const [a, b, c] = got.runs;
