@@ -194,7 +194,11 @@ list until the hearing date has passed."
 - **The list** (`#folder-tree`, left of Home; above it under 960px) holds
   Downloads once linked and the folders added with **+ Add** (handles in
   `places` → `"treeRoots"`, write leave asked at the pick; ✕ takes one off the
-  list, nothing on disk changes). A folder opens a level at a time on a click;
+  list, nothing on disk changes). Downloads first, then the folders added by
+  name, as File Explorer sorts (the owner, 2026-12-02: "the folders in PDF+
+  should be in alaphabetical order"); `treeRoots` keeps the order added, and a
+  root's place in it (`idx`) keys its open state and is what ✕ removes.
+  Folders inside one were already by name (`subfolders`). A folder opens a level at a time on a click;
   one whose name carries a case number is a case folder and opens no further,
   and is no drop target. Held over a closed folder for `SPRING_OPEN_MS`, a drag
   opens it. Redrawn only where it changed, and never under a drag.

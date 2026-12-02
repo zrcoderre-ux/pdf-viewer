@@ -158,8 +158,9 @@ is on a hearing, the list is not shown. **Link Downloads…** is in the Hearings
 
 The **Folders** list on the left of Home shows Downloads and the folders you
 add with **+ Add** (the folders you file cases into). To add several at once,
-select them in File Explorer and drop them on the list. Click a folder to open
-it, as in File Explorer.
+select them in File Explorer and drop them on the list. Downloads stays at the
+top; the folders you added, and the folders inside each, are in alphabetical
+order. Click a folder to open it, as in File Explorer.
 
 Drag a case's row (a hearing with its folder, or a row in Case folders) onto a
 folder. Home asks "Move … into …?" and **Move** moves the whole case folder

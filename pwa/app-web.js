@@ -3464,7 +3464,14 @@ async function renderTreeNow(dl, dlState, underDrag = false) {
   if (!hearingLib) hearingLib = await import("./viewer/hearing-sheet.js");
   const roots = [];
   if (dl && dlState === "ok") roots.push({ handle: dl, fixed: true });
-  for (const h of await treeRoots()) roots.push({ handle: h, fixed: false, locked: !(await permitted(h, "read", false)) });
+  // The folders added, by name as File Explorer sorts (the owner, 2026-12-02:
+  // "the folders in PDF+ should be in alaphabetical order"); Downloads stays
+  // first. `idx` is the folder's place in `treeRoots`, which keys its open
+  // state and is what ✕ takes off.
+  const added = [];
+  for (const [idx, h] of (await treeRoots()).entries()) added.push({ handle: h, fixed: false, idx, locked: !(await permitted(h, "read", false)) });
+  added.sort((a, b) => a.handle.name.localeCompare(b.handle.name, undefined, { numeric: true, sensitivity: "base" }));
+  roots.push(...added);
   // The nodes, depth first, each opened one's folders read now.
   const nodes = [];
   const add = async (handle, depth, key, root, chain, extra = {}) => {
@@ -3478,7 +3485,7 @@ async function renderTreeNow(dl, dlState, underDrag = false) {
     for (const k of kids.slice(0, TREE_KIDS_MAX)) await add(k.handle, depth + 1, key + "/" + k.name, root, [...chain, k.name]);
     if (kids.length > TREE_KIDS_MAX) nodes.push({ more: kids.length - TREE_KIDS_MAX, depth: depth + 1, key: key + "/…" });
   };
-  for (const [i, r] of roots.entries()) await add(r.handle, 0, (r.fixed ? "dl" : "r" + i) + ":" + r.handle.name, r.handle, [], { fixed: r.fixed, locked: !!r.locked, rootIndex: r.fixed ? -1 : i - (roots[0] && roots[0].fixed ? 1 : 0) });
+  for (const r of roots) await add(r.handle, 0, (r.fixed ? "dl" : "r" + r.idx) + ":" + r.handle.name, r.handle, [], { fixed: r.fixed, locked: !!r.locked, rootIndex: r.fixed ? -1 : r.idx });
   const sig = nodes.map((n) => [n.key, n.open ? 1 : 0, n.leaf ? 1 : 0, n.locked ? 1 : 0, n.kids || 0, n.more || 0, n.unreadable ? 1 : 0].join("|")).join("\n") + "\n" + dlState;
   if (sig === treeShown) return;
   treeShown = sig;

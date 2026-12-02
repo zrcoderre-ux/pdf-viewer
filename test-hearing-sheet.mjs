@@ -1264,6 +1264,20 @@ async function browserPart() {
     check("each folder dropped is on the list, once", await shell.$$eval("#tree-list .tree-node.root .tree-name", (x) => x.map((e) => e.textContent)), ["Downloads", "Filed", "Judge A", "Judge B"]);
     check("…and it says so", await shell.textContent("#shell-toast"), "Added 2 folders: Judge A, Judge B. Filed was on the list already. 1 file left out (only folders go on the list).");
     check("…no tab opened for the file dropped with them", await shell.evaluate(() => document.querySelectorAll("iframe.tab-view").length), 0);
+    // The owner (2026-12-02): "the folders in PDF+ should be in alaphabetical order".
+    await shell.evaluate(async () => {
+      const top = await navigator.storage.getDirectory();
+      try { await top.removeEntry("Appeals", { recursive: true }); } catch { /* none */ }
+      const ap = await top.getDirectoryHandle("Appeals", { create: true });
+      const ev = new Event("drop", { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "dataTransfer", { value: { types: ["Files"], items: [{ kind: "file", getAsFileSystemHandle: async () => ap }], files: [] } });
+      document.getElementById("folder-tree").dispatchEvent(ev);
+    });
+    await shell.waitForFunction(() => document.querySelectorAll("#tree-list .tree-node.root").length === 5, null, { timeout: 10000 });
+    check("the folders added are listed by name, whenever added; Downloads first", await shell.$$eval("#tree-list .tree-node.root .tree-name", (x) => x.map((e) => e.textContent)), ["Downloads", "Appeals", "Filed", "Judge A", "Judge B"]);
+    await shell.click('#tree-list .tree-node.root:has(.tree-name:text-is("Appeals")) .tree-remove');
+    await shell.waitForFunction(() => document.querySelectorAll("#tree-list .tree-node.root").length === 4, null, { timeout: 10000 });
+    check("…and ✕ takes off the one it is on", await shell.$$eval("#tree-list .tree-node.root .tree-name", (x) => x.map((e) => e.textContent)), ["Downloads", "Filed", "Judge A", "Judge B"]);
 
     console.log("16. a move refused while a run goes in the folder");
     await shell.evaluate(async () => {
