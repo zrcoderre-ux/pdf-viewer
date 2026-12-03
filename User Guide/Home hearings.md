@@ -112,9 +112,10 @@ buttons open in a bar with their names: **Open case folder** (or **Find its
 folder…** when Home hasn't found it), **eCourt**, **Done**, **Off calendar** or
 **On calendar**, **Claude run**, **Word**, **Log to share**, and **Prioritize**
 or ▲ ▼ ✕ for PDF-Linker's line. Moving across cases on the way somewhere else
-opens nothing. If you came down the list to the case, the bar opens just above
-its line; if you came up, just below. Either way the case under the mouse stays
-where it is. A click selects a case too. Press Escape to close the bar.
+opens nothing. The bar is always under the case. Coming down the list, the case
+may slide up a little as the bar above it closes, but the mouse stays on it (and
+once the page is scrolled down, it doesn't move at all). A click selects a case
+too. Press Escape to close the bar.
 **Double-click** a case to open its folder at once. Only one case is selected
 at a time, and it stays selected when the mouse leaves the list and while Home
 refreshes.

@@ -582,15 +582,16 @@ simplier design and give me one less click". The row the mouse rests on for
 `pointermove` from a mouse that moved, so a redraw under a still pointer
 selects nothing; not during a case drag, a note being written, or with a menu
 open from the bar). A click still selects (touch, keyboard) and no longer
-closes; Escape does. The bar is in the row, so a bar closing above the row
-pointed at would pull that row up its height and put the pointer on the next
-one, which would then open and pull again. So where the case selected before
-is above the one pointed at, the new bar opens ABOVE the row's line
-(`.hearing-tools.above`, `order: -1`, the same 16 px of padding as under):
-the bar removed and the bar added are both above the line, and the row does
-not move. Otherwise it opens under the line, where nothing above changes.
-`selectedAbove` keeps the side across redraws. Test: part 8, the row's top
-measured before and after, going down and going up.
+closes; Escape does. The bar is always under its row (the owner, the same
+day: "I prefer the buttons to always be below", after a version that opened
+it above the row's line when coming down the list, which kept the row
+still). Coming down, the bar closing above the row pointed at pulls that row
+up by the bar's height. That is less than the row's own height, so the
+pointer stays on the case, in its line or its new bar, and nothing cascades.
+Where the page can scroll back by as much, `keepRowPut` does, and the row
+does not move at all; at the very top of the page it slides. Test: part 8
+(the bar under, the pointer still on the case going down, the row still going
+up, and still going down on a page scrolled).
 
 Tests: `test-hearing-sheet.mjs` parts 8 (no buttons until selected, the
 labels, Escape), 9b (one column for the status, the right margin) and every
