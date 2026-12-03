@@ -107,8 +107,10 @@ the Downloads icon, the briefing chips, PDF-Linker's status, the case's place
 in PDF-Linker's line and the Claude run. Every other case is shaded a little
 darker, starting again under each day, so a row is easy to follow across.
 
-**Point at a case to select it.** Rest the mouse on it for a moment and its
-buttons open in a bar with their names: **Open case folder** (or **Find its
+**Point at a case to select it.** Rest the mouse on it for a moment, over the
+part of the row where its buttons go (the name and motion, not the briefing
+chips or the status on the right), and its buttons open in a bar with their
+names: **Open case folder** (or **Find its
 folder…** when Home hasn't found it), **eCourt**, **Done**, **Off calendar** or
 **On calendar**, **Claude run**, **Word**, **Log to share**, and **Prioritize**
 or ▲ ▼ ✕ for PDF-Linker's line. Moving across cases on the way somewhere else

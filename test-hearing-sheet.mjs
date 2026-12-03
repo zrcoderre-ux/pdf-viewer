@@ -562,11 +562,18 @@ async function browserPart() {
     // pointer; where the page can scroll back, it does not move at all.
     {
       const nameRow = (n) => shell.locator(`#hearing-list .hearing-row:has(.ri-name:has-text("${n}"))`);
-      const at = async (n) => { const b = await nameRow(n).locator(".ci-num").boundingBox(); return { x: b.x + b.width / 2, y: b.y + 4 }; };
+      // Over the case's name, inside the strip its buttons take up.
+      const at = async (n) => { const r = await nameRow(n).boundingBox(); const b = await nameRow(n).locator(".ci-num").boundingBox(); return { x: r.x + 200, y: b.y + 4 }; };
       const top = (n) => nameRow(n).locator(".ci-num").evaluate((e) => Math.round(e.getBoundingClientRect().top));
       const sel = () => shell.$$eval("#hearing-list .hearing-row.selected .ri-name", (n) => n.map((x) => x.textContent.slice(0, 11)));
       const under = () => shell.$$eval("#hearing-list .hearing-row.selected", (rs) => rs.map((r) => r.lastElementChild.classList.contains("hearing-tools") && r.querySelector(".hearing-tools").getBoundingClientRect().top >= r.querySelector(".ci-num").getBoundingClientRect().bottom));
       const onSelected = (p) => shell.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest(".hearing-row.selected"), p);
+      // Only over the strip the buttons take up: not over the status column.
+      const st = await nameRow("24STCV00777").locator(".ci-status").boundingBox();
+      await shell.mouse.move(st.x + st.width / 2 - 20, st.y + st.height / 2, { steps: 2 });
+      await shell.mouse.move(st.x + st.width / 2, st.y + st.height / 2, { steps: 3 });
+      await shell.waitForTimeout(450);
+      check("resting over a case's status, right of where its buttons go, opens nothing", await sel(), []);
       let p = await at("24STCV00777");
       await shell.mouse.move(p.x - 30, p.y, { steps: 2 });
       await shell.mouse.move(p.x, p.y, { steps: 3 });
