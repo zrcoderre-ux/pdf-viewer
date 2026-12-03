@@ -404,9 +404,12 @@ up whatever the pill beside them. ## The background refresh, and the bar's butto
   "Briefing checked 3:05 PM", or a warning: "eCourt sign-in needed", "no eCourt
   tab open", "open the eCourt agenda once" (the extension learns the agenda's
   address from it). **Refresh briefing** in the Hearings heading opens
-  `https://civil.lacourt.org/#lac-refresh-briefing` in Chrome (REFRESH_URL):
-  the extension runs the check in that tab and closes it when done, or leaves
-  it open where eCourt wants a sign-in. The page is eCourt's front page, never
+  `https://civil.lacourt.org/#lac-refresh-briefing` in Chrome (REFRESH_URL),
+  in a Chrome window of its own in the desktop app (`NEW_WINDOW_LINK` in
+  `desktop/main.js`; the owner, 2026-12-03: "new window"), never a tab of the
+  window in front: the extension runs the check in that tab and closes it
+  (and so its window) when done, or leaves it open where eCourt wants a
+  sign-in. The page is eCourt's front page, never
   the agenda, whose own script would copy the day to the clipboard.
 - The owner: "the open a file open a case folder combine files can go ... I
   already have a file opener and a case folder buttons in the tool bar. Also
