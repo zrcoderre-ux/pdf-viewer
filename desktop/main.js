@@ -190,8 +190,10 @@ const APP_SCHEMES = ["pdf-linker:"];
 // 2026-11-20: "clicking e-court should open it in its own window, rather than
 // a new tab in the current window"): Chrome started with --new-window, which
 // a running Chrome takes into its last-used profile (E-Court Suite's).
-// Refresh from eCourt's page (a hash on the site's root) stays a tab: it
-// closes itself when done. No Chrome found: opened as any link.
+// Refresh from eCourt's page (a hash on the site's root) gets a window of its
+// own too (the owner, 2026-12-03: "new window"), rather than a tab of the
+// window in front; E-Court Suite closes the tab when done, and the window
+// with it. No Chrome found: opened as any link.
 // And a Claude chat (Home's Claude column: the chat a case's run last worked
 // in) the same way (the owner, 2026-11-21: "Do the same thing for the claude
 // runs that you did for ecourt. New window"); the Claude button's bare
@@ -202,6 +204,8 @@ const APP_SCHEMES = ["pdf-linker:"];
 // 2026-11-24: one window a case for its eCourt page and its Claude chat).
 const NEW_WINDOW_LINK = (u) => u.protocol === "https:" && (
   (/^civil\.lacourt\.org$/i.test(u.hostname) && /^\/ecourt\//i.test(u.pathname))
+  // Refresh from eCourt (pwa/app-web.js REFRESH_URL).
+  || (/^civil\.lacourt\.org$/i.test(u.hostname) && u.hash === "#lac-refresh-briefing")
   // Any claude.ai page but the root (the Claude button's marker): a run's chat
   // may sit at /chat/, /cowork/, /code/ or an address claude.ai has not used
   // yet, and one left out opened as a tab of the current window (the owner,
