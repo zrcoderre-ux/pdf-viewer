@@ -19,7 +19,7 @@ import {
   checkboxRanges, checkboxState, isFormBanner,
   noOcrLine, setNoOcr, sameNoOcr, readsDidNotOcr, headerSaysDidNotOcr, NOOCR_RE,
   ocrAgainLine, setOcrAgain, OCRAGAIN_RE,
-  textFixedLine, setTextFixed, pageTextSum, pageFurnitureLine, headerSaysTextCorrected, headerSaysCondensed, TEXTFIXED_RE,
+  textFixedLine, setTextFixed, pageTextSum, pageFurnitureLine, headerSaysTextCorrected, headerSaysCondensed, condensedPages, condensedBoxes, condensedPlan, condensedOrder, TEXTFIXED_RE,
   wordsChanged, AUTO_TEXT_FIXED_WORDS, decisionDelta, applyDecisionDelta,
   marginNumber, numberChain, misreadNumber, restoreMarginNumbers, dropDoubledNumbers, pleadingLast,
   readExport, cloneDoc, shownPages, splitFolderRows, pageScan, spotsAfterSwaps, realsLeftInExport,
@@ -2500,6 +2500,26 @@ console.log("a condensed transcript's sheet: four pages' own numbers, nothing pu
   const text = [...pleading(1), ...sheet(2, [30, 31, 32, 33]), ...sheet(3, [34, 35, 36, 37])].join("\n") + "\n";
   const doc = readExport(text);
   check("its header says so", doc.pages.map(headerSaysCondensed), [false, true, true]);
+  // The sheet set as it prints (condensedBoxes, condensedPlan, condensedOrder).
+  {
+    const pg = doc.pages[1], ls = pg.lines;
+    check("the header's pages, in the file's order", condensedPages(pg), ["30", "31", "32", "33"]);
+    check("the boxes: the caption over them, a heading and 23 lines each, the stamp under", condensedBoxes(ls), { head: 1, boxes: [0, 1, 2, 3].map((k) => ({ from: 1 + 24 * k, first: 2 + 24 * k, to: 25 + 24 * k })), tail: 97 });
+    const at = (plan, i) => [plan[i].col, plan[i].row, plan[i].kind];
+    const down = condensedPlan(ls);
+    check("down the left column, then the right", [1, 25, 49, 73].map((i) => at(down, i)), [[1, 2, "top"], [1, 26, "top"], [2, 2, "top"], [2, 26, "top"]]);
+    check("…the caption and the stamp across both", [at(down, 0), at(down, 97)], [[0, 1, "out"], [0, 50, "out"]]);
+    check("…a box's last line closes it, the lower boxes marked", [down[24].kind, down[1].low, down[25].low, down[73].low], ["bot", false, true, true]);
+    const across = condensedPlan(ls, "across");
+    check("across the top, then the bottom", [1, 25, 49, 73].map((i) => at(across, i)), [[1, 2, "top"], [2, 2, "top"], [1, 26, "top"], [2, 26, "top"]]);
+    check("one column", [1, 25].map((i) => at(condensedPlan(ls, "stack"), i)), [[1, 2, "top"], [1, 26, "top"]]);
+    // A heading the OCR misread is no heading: the box opens where the numbers start again, the line over it its own.
+    const mis = ls.map((l) => l.replace("Page 31", "Page 3l"));
+    check("a misread heading: the numbers starting again open the box", condensedBoxes(mis).boxes[1], { from: 25, first: 26, to: 49 });
+    check("one box is nothing to set side by side", condensedPlan(ls.slice(0, 25)), null);
+    check("a pleading page is no sheet", condensedPlan(doc.pages[0].lines), null);
+    check("the PDF's row of headings says the order", [condensedOrder(["cap", "Page 30 Page 32"], ["30", "31", "32", "33"]), condensedOrder(["Page 30 Page 31"], ["30", "31", "32", "33"]), condensedOrder(["Page 30", "1 Q", "Page 31"], ["30", "31"]), condensedOrder(["1 Q Page 9 of it"], ["30", "31"])], ["down", "across", "stack", null]);
+  }
   check("an ordinary header does not", headerSaysCondensed(parseExport("====== Page 2 (printed p. 9) — REVIEW: recognised at only 150 dpi, text is LOW CONFIDENCE ======\n").pages[0]), false);
   check("nothing put back on the sheets", [doc.pages[1].restored || null, doc.pages[2].restored || null], [null, null]);
   check("…which read as the file has them", serializeExport({ ...doc, pages: doc.pages.slice(1) }), [...sheet(2, [30, 31, 32, 33]), ...sheet(3, [34, 35, 36, 37])].join("\n") + "\n");

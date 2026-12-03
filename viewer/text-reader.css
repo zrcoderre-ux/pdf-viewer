@@ -924,6 +924,23 @@ body.gutter-off .page-body.numbered .gutter { font-size: calc(0.9 * var(--body-e
    column instead and is CUT at the edge of the paper (.page-inner clips) —
    one long line does not take the whole page's type down with it. */
 .page-body.numbered .line.num > .lt { white-space: pre; }
+/* A condensed transcript's sheet, set as the sheet prints it (dressQuads): its
+   boxes two to a row, each line given its column and row of the body's grid,
+   the lines over and under the boxes across both columns and centred. The
+   margin numbers are each box's own and shrink with the sheet's type. */
+.page-body.quads {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 1.4em; align-content: start;
+  padding-left: 28px; padding-right: 28px;
+  --gutter-em: var(--body-em); --gutter-w: calc(2.2 * var(--gutter-em));
+}
+.page-body.quads.stack { grid-template-columns: minmax(0, 1fr); }
+.page-body.quads > .line { min-width: 0; overflow: hidden; }
+.page-body.quads > .line.qb { border-left: 1px solid #c4c7cb; border-right: 1px solid #c4c7cb; }
+.page-body.quads > .line.qtop { border-top: 1px solid #c4c7cb; padding-top: 0.2em; }
+.page-body.quads > .line.qbot { border-bottom: 1px solid #c4c7cb; }
+.page-body.quads > .line.qlow { margin-top: 0.9em; }
+.page-body.quads > .line.qh { display: block; margin: 0.25em 0; }
+.page-body.quads > .line.qh > .lt { white-space: normal; text-align: center; }
 /* One pitch down the margin (slotLines): a number's slot is its line and the
    unnumbered lines under it, and every slot is padded to the fullest one's rows
    (--slot-rows, on #pages). Off the grid only: there the PDF places them. */

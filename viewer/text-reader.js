@@ -6029,8 +6029,80 @@ function dressBody(body) {
   dressMarkdown(body); // …and a Markdown document drawn as a Word document
   markTrailer(body);
   slotLines(body);
+  dressQuads(body);
   slotRowsSoon();
 }
+// A CONDENSED TRANSCRIPT'S SHEET LOOKS LIKE ITS SHEET. The owner: "I want it
+// to display them so that they look like the 4 quadrant pdf (the underlying
+// text file can stay the same …)". The file writes the sheet's deposition
+// pages one after another (TD.headerSaysCondensed); the page sets them as the
+// sheet prints them, two columns of boxes, the caption over them and the
+// sheet's stamp under them across both. Display only: the lines stay the
+// body's own children in the file's order, each given its place on the body's
+// grid (TD.condensedPlan), so a save, a copy, Find, the LEAKS walk and an edit
+// read the page as they did. The boxes stand down the left column and then
+// the right, the reporters' order, unless the sheet's PDF page says they read
+// across or stand in one column (quadOrderFromPdf, TD.condensedOrder). A sheet
+// with fewer than two boxes read is left a line a row.
+const QUAD_CLASSES = ["qh", "qb", "qtop", "qbot", "qlow"];
+function dressQuads(body) {
+  if (!body.classList.contains("condensed")) return;
+  const lines = [...body.querySelectorAll(":scope > .line")];
+  const order = body.__quadOrder || "down";
+  const plan = TD.condensedPlan(lines.map((l) => l.textContent), order);
+  const sec = body.closest(".tpage");
+  const stamp = plan ? order + "|" + plan.map((c) => c ? c.col + "." + c.row + c.kind[0] : "-").join(",") : "";
+  if (body.__quads === stamp) return;
+  body.__quads = stamp;
+  if (sec) sec.__shapedFor = null; // its lines stand somewhere else now: fitted again (shapePages)
+  body.classList.toggle("quads", !!plan);
+  body.classList.toggle("stack", !!plan && order === "stack");
+  lines.forEach((l, k) => {
+    const c = plan && plan[k];
+    l.classList.remove(...QUAD_CLASSES);
+    if (!c) { l.style.gridColumn = ""; l.style.gridRow = ""; return; }
+    l.style.gridColumn = c.col ? String(c.col) : "1 / -1";
+    l.style.gridRow = String(c.row);
+    if (c.kind === "out") { l.classList.add("qh"); return; }
+    l.classList.add("qb");
+    if (c.kind === "top" || c.kind === "one") l.classList.add("qtop");
+    if (c.kind === "bot" || c.kind === "one") l.classList.add("qbot");
+    if (c.low) l.classList.add("qlow");
+  });
+}
+/** The order a condensed sheet's boxes stand in on its PDF page, where that page's rows have been read. */
+function quadOrderFromPdf(sec, i) {
+  const body = sec.querySelector(".page-body");
+  const t = body && doc ? pdfTarget(i) : null;
+  const info = t ? infoFor(t.src) : null;
+  const rows = info && info.rows ? info.rows[t.page - 1] : null;
+  if (!rows || !rows.length) return;
+  const order = TD.condensedOrder(rows.map((r) => r.text), TD.condensedPages(doc.pages[i]));
+  if (!order || order === (body.__quadOrder || "down")) return;
+  body.__quadOrder = order;
+  dressQuads(body);
+}
+/**
+ * Per page body, the largest fit at which the widest line of a condensed
+ * sheet's boxes is drawn whole in its column (1 where every one is, or the
+ * page has no boxes): a box is half the paper wide, and the sheet is set
+ * small enough to hold two of them, as the reporter's is.
+ */
+function quadCaps(bodies) {
+  return bodies.map((b) => {
+    if (!b.classList.contains("quads")) return 1;
+    let cap = 1;
+    for (const l of b.querySelectorAll(":scope > .line.qb")) {
+      const lt = l.querySelector(":scope > .lt");
+      const room = l.clientWidth;
+      if (!lt || !room) continue;
+      const over = lt.scrollWidth - lt.clientWidth;
+      if (over > 0.5) cap = Math.min(cap, room / (room + over));
+    }
+    return cap < 1 ? Math.max(QUAD_MIN_FIT, Math.floor(cap * 980) / 1000) : 1;
+  });
+}
+const QUAD_MIN_FIT = 0.25;
 // ONE PITCH DOWN THE MARGIN. Off the grid a numbered page's lines flow, and a
 // line between two numbers (a caption's second line, a line the OCR read
 // between them) took a row of its own: the numbers either side of it stood
@@ -6196,6 +6268,7 @@ function afterTextChange() {
   updateCounts();
   for (const body of pageBodies()) {
     slotLines(body); // a line typed or taken out between two numbers
+    dressQuads(body); // …or a condensed sheet's box grown or cut by a line
     markOwnLines(body); // …and a line set by hand on a ✓ Use my text page
   }
   slotRows();
@@ -24545,7 +24618,7 @@ function applyMatchedLayoutNow() {
     // of it has a row of the PDF to stand on, and laid on the grid every
     // number from 1 to 25 four times over was pinned to the left column's
     // rows (TD.headerSaysCondensed).
-    if (sec.classList.contains("condensed")) { clearMatched(sec); continue; }
+    if (sec.classList.contains("condensed")) { clearMatched(sec); if (grid) quadOrderFromPdf(sec, i); continue; }
     const slot = on ? slots.get(i) || null : null;
     const t = grid && (slot || !on) ? pdfTarget(i) : null;
     if (!t) { clearMatched(sec); continue; }
@@ -25826,7 +25899,9 @@ function shapePages({ all = false } = {}) {
   // been tried, half way between the two once the guess has fallen short.
   withBaseSize(() => {
     let live = measure.filter((s) => s.target > 0);
-    for (const s of live) { s.lo = 0; s.hi = Infinity; }
+    // (A condensed sheet's floor is lower: two boxes across the paper are set
+    // as small as the reporter set them.)
+    for (const s of live) { s.lo = 0; s.hi = Infinity; s.floor = s.body.classList.contains("quads") ? QUAD_MIN_FIT : MIN_FIT; }
     const put = (s, f) => { s.fit = Number(f.toFixed(3)); s.sec.style.setProperty("--fit", s.fit.toFixed(3)); };
     // THE COLUMNS ARE A CEILING TOO. A page laid out in columns (columns.js)
     // holds them only while each of its column lines fits across the paper:
@@ -25842,8 +25917,12 @@ function shapePages({ all = false } = {}) {
     // gutter clear of the widest text to its left. Written in the body's type,
     // so the fit found below takes them with it.
     alignColumns(live.map((s) => s.body));
+    // …and so are a condensed sheet's two columns of boxes (dressQuads), which
+    // are that page's whole answer: a line of a box is never wrapped, and a
+    // column line inside one is measured against its box, not the paper.
+    const qcaps = quadCaps(live.map((s) => s.body));
     const caps = columnCaps(live.map((s) => s.body));
-    live.forEach((s, k) => { if (caps[k] < 1) put(s, caps[k]); });
+    live.forEach((s, k) => { const c = s.body.classList.contains("quads") ? qcaps[k] : caps[k]; if (c < 1) put(s, c); });
     for (let pass = 0; pass < FIT_PASSES && live.length; pass++) {
       // Too tall for the paper: the type gives. Too WIDE is not the type's
       // fault and is not paid for by the whole page — one runaway line
@@ -25861,8 +25940,8 @@ function shapePages({ all = false } = {}) {
           put(s, (s.lo + s.hi) / 2);
         } else if (!s.lo) {
           // Nothing smaller tried yet: the ratio's guess, down to the floor.
-          if (s.fit <= MIN_FIT) return; // at the floor: the page grows instead
-          put(s, Math.max(MIN_FIT, s.fit * (s.target / h)));
+          if (s.fit <= s.floor) return; // at the floor: the page grows instead
+          put(s, Math.max(s.floor, s.fit * (s.target / h)));
         } else if (s.hi - s.lo <= FIT_STEP) {
           put(s, s.lo); // as close as it comes: the size known to hold
           return;
