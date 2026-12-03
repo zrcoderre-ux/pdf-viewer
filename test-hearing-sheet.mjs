@@ -557,6 +557,37 @@ async function browserPart() {
     check("…only that row has them", await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length), 1);
     await shell.keyboard.press("Escape");
     check("…and Escape closes them", await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length), 0);
+    // The owner (2026-12-03): the buttons on hover, not a click. The row the
+    // mouse rests on opens them; going down the list, the bar opens above the
+    // row's line, so the row pointed at stays where it is.
+    {
+      const nameRow = (n) => shell.locator(`#hearing-list .hearing-row:has(.ri-name:has-text("${n}"))`);
+      const at = async (n) => { const b = await nameRow(n).locator(".ci-num").boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+      const top = (n) => nameRow(n).locator(".ci-num").evaluate((e) => Math.round(e.getBoundingClientRect().top));
+      const sel = () => shell.$$eval("#hearing-list .hearing-row.selected .ri-name", (n) => n.map((x) => x.textContent.slice(0, 11)));
+      const bar = () => shell.$$eval("#hearing-list .hearing-tools", (t) => t.map((x) => x.classList.contains("above") ? "above" : "under"));
+      let p = await at("24STCV00777");
+      await shell.mouse.move(p.x - 30, p.y, { steps: 2 });
+      await shell.mouse.move(p.x, p.y, { steps: 3 });
+      await shell.waitForTimeout(450);
+      check("resting on a case opens its buttons, without a click", [await sel(), await bar()], [["24STCV00777"], ["under"]]);
+      const before = await top("26STCV09999");
+      p = await at("26STCV09999");
+      await shell.mouse.move(p.x, p.y, { steps: 4 });
+      await shell.waitForTimeout(450);
+      check("…going down to the next, its buttons open above its line", [await sel(), await bar()], [["26STCV09999"], ["above"]]);
+      check("…and the row pointed at has not moved", await top("26STCV09999"), before);
+      if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home buttons on hover, opened above.png") });
+      const upBefore = await top("25STCV12345");
+      p = await at("25STCV12345");
+      await shell.mouse.move(p.x, p.y, { steps: 4 });
+      await shell.waitForTimeout(450);
+      check("…going up, under it, and that row has not moved either", [await sel(), await bar(), await top("25STCV12345")], [["25STCV12345"], ["under"], upBefore]);
+      await shell.mouse.move(p.x, p.y + 300, { steps: 1 });
+      check("…a sweep past rows opens none of them", await sel(), ["25STCV12345"]);
+      await shell.keyboard.press("Escape");
+      await shell.mouse.move(5, 5);
+    }
     check("…an Order Template Input sheet three days old is no sign of Doe v. Globex", got[1].status, "Not downloaded");
     check("…nor is the folder of a motion nine months back the case's: its zip is where it stands", [got[4].status, await shell.$$eval("#hearing-list .hearing-item", (bs) => /^Case folder:/m.test(bs[4].title))], ["Zip in Downloads", false]);
     // The owner (2026-11-24): the motion a tag on the name's line, the case folder's name on the hover.

@@ -575,6 +575,23 @@ icon."
   wide (`--work-max`), 2040px where the side column of case folders and Recent
   stands beside Hearings.
 
+**On hover (2026-12-03).** The owner: "What if in pdf pluss, all the buttons
+became visable on hover, rather then after a click. That would keep the
+simplier design and give me one less click". The row the mouse rests on for
+`HOVER_OPEN_MS` (200 ms) is selected (`hoverHearings` on `#hearing-list`:
+`pointermove` from a mouse that moved, so a redraw under a still pointer
+selects nothing; not during a case drag, a note being written, or with a menu
+open from the bar). A click still selects (touch, keyboard) and no longer
+closes; Escape does. The bar is in the row, so a bar closing above the row
+pointed at would pull that row up its height and put the pointer on the next
+one, which would then open and pull again. So where the case selected before
+is above the one pointed at, the new bar opens ABOVE the row's line
+(`.hearing-tools.above`, `order: -1`, the same 16 px of padding as under):
+the bar removed and the bar added are both above the line, and the row does
+not move. Otherwise it opens under the line, where nothing above changes.
+`selectedAbove` keeps the side across redraws. Test: part 8, the row's top
+measured before and after, going down and going up.
+
 Tests: `test-hearing-sheet.mjs` parts 8 (no buttons until selected, the
 labels, Escape), 9b (one column for the status, the right margin) and every
 part that presses a row's button (`pick` first).
