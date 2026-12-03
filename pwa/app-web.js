@@ -2703,7 +2703,7 @@ function caseRunChats(hg) {
 
 /**
  * The hearings on the list, each with where its case stands:
- * { items: [{ hg, place, r, controls }], all, open, downloaded, matched }.
+ * { items: [{ hg, place, r, older, controls }], all, open, downloaded, matched }.
  * `r` is the case folder's row (one of `rows`; a Downloads folder the Case
  * folders list did not hold is added to `rows` here), `controls` true on the
  * first hearing of each folder only, which carries its buttons. `matched` is
@@ -2750,31 +2750,45 @@ async function hearingItems(rows, sheet, dl, dlState, now) {
   for (const hg of list) {
     // A folder the operator pointed this hearing at (locateCase) is its own,
     // whatever its name; one gone or unreadable is no place.
-    let place = null;
+    let place = null, r = null, older = null;
     const link = links.find((l) => l.key === linkKey(hg));
+    let linked = null;
     if (link) {
       for (const p of places) {
         const h = p.handle || (p.row && p.row.handle);
         if (!h || p.name !== link.handle.name) continue;
-        try { if (await h.isSameEntry(link.handle)) { place = p; break; } } catch { /* gone */ }
+        try { if (await h.isSameEntry(link.handle)) { linked = p; break; } } catch { /* gone */ }
       }
-      if (!place && (await permitted(link.handle, "read", false)) && (await cachedListing(link.handle, now))) {
-        place = { name: link.handle.name, kind: "folder", handle: link.handle, parent: null, root: null, chain: [link.handle.name], linked: true };
-        places.push(place);
+      if (!linked && (await permitted(link.handle, "read", false)) && (await cachedListing(link.handle, now))) {
+        linked = { name: link.handle.name, kind: "folder", handle: link.handle, parent: null, root: null, chain: [link.handle.name], linked: true };
+        places.push(linked);
       }
     }
-    if (!place) place = hearingLib.findPlace(hg, places);
-    let r = place ? place.row || null : null;
-    if (!r && place && place.kind === "folder" && place.handle) {
-      const listing = await cachedListing(place.handle, now);
-      if (listing) {
+    // A folder nothing was written in for two months is an earlier motion's
+    // in the same case (hearing-sheet.js placeStale): set aside, and the next
+    // place looked for. A link made within that time stands whatever the
+    // folder's age; an older one was made for the earlier motion too.
+    const linkHolds = !!link && now - (link.at || 0) <= hearingLib.PLACE_STALE_MS;
+    const aside = new Set();
+    for (;;) {
+      place = linked && !aside.has(linked) ? linked : hearingLib.findPlace(hg, places.filter((p) => !aside.has(p)));
+      r = place ? place.row || null : null;
+      const isFolder = !!place && (place.kind === "folder" || place.kind === "opened");
+      const listing = r ? r.listing : isFolder && place.handle ? await cachedListing(place.handle, now) : null;
+      if (isFolder && listing && !(place === linked && linkHolds) && hearingLib.placeStale(hg, caseLib.lastActivity(listing), now)) {
+        if (!older) older = { name: place.name, at: caseLib.lastActivity(listing) };
+        aside.add(place);
+        continue;
+      }
+      if (!r && isFolder && place.handle && listing) {
         r = { name: place.name, handle: place.handle, listing, opened: 0, today: false, parent: place.parent || null, root: place.root || null, chain: place.chain || [place.name], inTree: !!place.inTree };
         rows.push(r);
         place.row = r;
       }
+      break;
     }
     const fh = r ? r.handle : place && (place.kind === "folder" || place.kind === "opened") ? place.handle || (place.row && place.row.handle) : null;
-    const item = { hg, place, r, controls: false, inDl: dlState === "ok" && fh ? await isInDownloads(dl, fh) : false };
+    const item = { hg, place, r, older, controls: false, inDl: dlState === "ok" && fh ? await isInDownloads(dl, fh) : false };
     if (r && !owner.has(r)) { owner.set(r, item); item.controls = true; }
     items.push(item);
   }
@@ -2820,7 +2834,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     hv.runs ? hv.runs.key : "", Math.floor(now / 120000),
     (hearingEdits || []).length, editsError ? 1 : 0, hv.briefing ? hv.briefing.key || (hv.briefing.none ? "none" : "") : "",
     Math.floor(now / 600000), canAskClaude() ? "claude" : "", hearingFilter,
-    ...items.map((it) => { const { hg, place, r, controls, inDl } = it; return [hg.sheet, hg.row, hg.date, hg.caseName, hg.motion, hg.mark, hg.waiting ? 1 : 0, hg.note, hg.noteWaiting ? 1 : 0, inDl ? 1 : 0, hearingLib.ecourtUrlOf(hg), hg.submitted, hg.submittedText,
+    ...items.map((it) => { const { hg, place, r, controls, inDl } = it; return [it.older ? it.older.name : "", hg.sheet, hg.row, hg.date, hg.caseName, hg.motion, hg.mark, hg.waiting ? 1 : 0, hg.note, hg.noteWaiting ? 1 : 0, inDl ? 1 : 0, hearingLib.ecourtUrlOf(hg), hg.submitted, hg.submittedText,
       place ? place.kind + ":" + place.name + ":" + (r && r.inTree ? r.chain.join("/") : "") : "", r ? [folderSt(r).text, folderSt(r).tone, folderSt(r).sub || ""].join("/") : "",
       controls ? folderControlsSig(r, line) : "", (() => { const f = hv.newFiling && hv.newFiling.get(it); return f ? [f.missing, f.since, f.now, f.what.join("/")].join(":") : ""; })()].join("|"); })].join("\n");
   if (sig === hearingsShown) return;
@@ -3183,7 +3197,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     statusCol.appendChild(pill);
     const said = hg.mark === "off" && moved && moved.to !== undefined ? { text: moved.to ? `Moved to ${hearingLib.shortDate(calLib.dayAt(moved.to), now)}` : "Moved", tone: "off", title: `The case's Hearings tab says “${moved.status || "continued"}”${moved.to ? `; the hearing is written into the sheet under ${new Date(calLib.dayAt(moved.to)).toLocaleDateString()}` : ""}. Marked red in the sheet.` }
         : hg.mark === "off" ? { text: "Off calendar", tone: "off", title: "Marked red in the sheet: off calendar, or nothing to work up." }
-        : st || hearingLib.placeText(place);
+        : st || hearingLib.placeText(place, it.older);
     pill.textContent = said.text;
     pill.classList.add("tone-" + said.tone);
     // A hearing done says nothing of where its case stands (the owner: "If a
@@ -3191,7 +3205,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     if (hg.mark === "done" && !st) pill.hidden = true;
     if (hg.waiting) pill.classList.add("waiting");
     pill.title = said.title || said.text;
-    const placeSaid = hearingLib.placeText(place);
+    const placeSaid = hearingLib.placeText(place, it.older);
     b.title = (folder ? `Case folder: ${folderSaid}\nClick for this case's buttons; double-click to open ${place.name}, the whole case folder.` : "Click for this case's buttons, Find its folder among them; double-click to look for it at once.")
       + `\n${placeSaid.title}` + (st && st.title ? "\n" + st.title : hg.mark ? "\n" + said.title : "") + `\nFrom the hearings sheet: ${hg.sheet}, row ${hg.row}; case number read: ${hg.caseNumber || "none"}.`
       + (hg.waiting ? `\nMarked ${hg.mark === "off" ? "off" : "on"} calendar here; not yet written into ${sheet.name} (open in Excel?).` : "");

@@ -939,8 +939,32 @@ export function findPlace(hearing, places) {
   return best;
 }
 
-/** What Home says of where the case stands: { text, tone, title }. */
-export function placeText(place) {
+// A case comes back with another motion months later, and the folder of the
+// earlier one still stands under the same case number. The owner
+// (2026-12-02), of a hearing Home called downloaded on a folder from the
+// March before: "It might not always be easy to match the motion types.
+// Maybe the safer course is to check how out of date the earlier files in
+// the existing folders are?" So a folder nothing was written in for
+// PLACE_STALE_MS before the hearing (before today, for one still to come) is
+// an earlier motion's, and no place of this hearing's.
+export const PLACE_STALE_MS = 60 * 86400000;
+
+/**
+ * Whether a case folder last written at `lastAt` (ms; 0 where no time was
+ * read, which says nothing) is too old to be this hearing's.
+ */
+export function placeStale(hearing, lastAt, now) {
+  if (!(typeof lastAt === "number" && lastAt > 0)) return false;
+  const ref = hearing && hearing.date ? Math.min(now, hearing.date) : now;
+  return ref - lastAt > PLACE_STALE_MS;
+}
+
+/**
+ * What Home says of where the case stands: { text, tone, title }. `older` is
+ * the folder set aside as an earlier motion's (placeStale), { name, at }.
+ */
+export function placeText(place, older = null) {
+  if (!place && older) return { text: "Not downloaded", tone: "warn", title: `No case folder for this hearing. ${older.name} is this case's, but nothing in it was written since ${new Date(older.at).toLocaleDateString()}: taken as an earlier motion's. Find its folder points this hearing at it all the same.` };
   if (!place) return { text: "Not downloaded", tone: "warn", title: "No case folder for this case in Downloads or among the folders opened here." };
   if (place.kind === "zip") return { text: "Zip in Downloads", tone: "warn", title: `${place.name} is in Downloads, not extracted yet.` };
   if (place.kind === "file") return { text: "Files in Downloads", tone: "warn", title: `${place.name} is loose in Downloads, in no case folder.` };

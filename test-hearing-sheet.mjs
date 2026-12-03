@@ -21,7 +21,7 @@ import { makeZip } from "./viewer/zip.js";
 import { zipEntries, readEntry } from "./viewer/xlsx-read.js";
 import {
   readHearings, parseStyles, caseNumbersIn, caseNumberOfUrl, markOfColor, serialToDate, textToDate, headerColumns,
-  hyperlinkOfFormula, dateNote, namesMatch, parseBriefing, briefingFor, briefingChips, BRIEFING_FILE, parseBriefingFile, refreshText, markHearing, looseFileCounts, placeMatches, findPlace, placeText, upcoming, dayText, daysAway, daysAwayText, shortDate, hearingForPlace, nameWords,
+  hyperlinkOfFormula, dateNote, namesMatch, parseBriefing, briefingFor, briefingChips, BRIEFING_FILE, parseBriefingFile, refreshText, markHearing, looseFileCounts, placeMatches, findPlace, placeText, placeStale, PLACE_STALE_MS, upcoming, dayText, daysAway, daysAwayText, shortDate, hearingForPlace, nameWords,
   fillEcourtLinks, ecourtUrlOf, briefingsFor, motionTag, caseWindowUrl, caseWindowKey,
   pdfCountAt, logPdfCount, newPostings, newFilingFlag,
 } from "./viewer/hearing-sheet.js";
@@ -226,6 +226,22 @@ check("a folder ahead of a zip and loose files", findPlace(h(3), places).kind, "
 check("a zip ahead of loose files", findPlace(h(3), places.slice(0, 2)).kind, "zip");
 check("none", findPlace(h(6), places), null);
 const DAY = 86400000;
+// A folder left from an earlier motion in the same case (the owner, 2026-12-02).
+{
+  const nowS = new Date(2026, 11, 2, 18).getTime();
+  const next = { caseName: "ACME v. Roe", caseNumber: "25STCV12345", date: new Date(2026, 11, 10).getTime() };
+  check("a folder last written in March is no place of a December hearing", placeStale(next, new Date(2026, 2, 12).getTime(), nowS), true);
+  check("…one written last week is", placeStale(next, nowS - 7 * DAY, nowS), false);
+  check("…59 days back still is", placeStale(next, nowS - 59 * DAY, nowS), false);
+  check("…61 days back is not", placeStale(next, nowS - 61 * DAY, nowS), true);
+  check("…no time read says nothing", placeStale(next, 0, nowS), false);
+  const past = { ...next, date: nowS - 30 * DAY };
+  check("a past hearing is measured from its own day", placeStale(past, nowS - 80 * DAY, nowS), false);
+  check("…and a folder two months before it is not its", placeStale(past, nowS - 95 * DAY, nowS), true);
+  check("the window is 60 days", PLACE_STALE_MS, 60 * DAY);
+  const said = placeText(null, { name: "ACME v Roe", at: new Date(2026, 2, 12).getTime() });
+  check("the older folder is named on the hover", said.text === "Not downloaded" && said.title.includes("ACME v Roe") && said.title.includes("earlier motion"), true);
+}
 check("an Order Template Input sheet from today counts", looseFileCounts("Order_Template_Input_25STCV12345.xlsx", NOW - 3600000, NOW), true);
 check("…one two days old still does", looseFileCounts("Order_Template_Input_25STCV12345 (1).xlsx", NOW - 2 * DAY, NOW), true);
 check("…one older is left over from an earlier motion in the case", looseFileCounts("Order_Template_Input_25STCV12345.xlsx", NOW - 2 * DAY - 60000, NOW), false);
@@ -486,8 +502,13 @@ async function browserPart() {
       const realGetFile = FileSystemFileHandle.prototype.getFile;
       FileSystemFileHandle.prototype.getFile = async function () {
         const f = await realGetFile.apply(this, arguments);
+        if (this.name === "Opposition from March.pdf") return new File([f], f.name, { lastModified: Date.now() - 270 * 86400000 });
         return this.name === "Order_Template_Input_24STCV00777.xlsx" ? new File([f], f.name, { lastModified: Date.now() - 3 * 86400000 }) : f;
       };
+      // The folder of an earlier motion in Vance v. Stark, nothing written in
+      // it for nine months: no place of this hearing, whose zip is (placeStale).
+      const vance = await dl.getDirectoryHandle("22STCV05555 Vance", { create: true });
+      await put(vance, "Opposition from March.pdf", "%PDF-1.4 stand-in");
       // A case folder no hearing on the list claims, and one whose hearing is marked done.
       const zeta = await dl.getDirectoryHandle("Case Zeta", { create: true });
       await put(zeta, "Complaint.pdf", "%PDF-1.4 stand-in");
@@ -537,6 +558,7 @@ async function browserPart() {
     await shell.keyboard.press("Escape");
     check("…and Escape closes them", await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length), 0);
     check("…an Order Template Input sheet three days old is no sign of Doe v. Globex", got[1].status, "Not downloaded");
+    check("…nor is the folder of a motion nine months back the case's: its zip is where it stands", [got[4].status, await shell.$$eval("#hearing-list .hearing-item", (bs) => /^Case folder:/m.test(bs[4].title))], ["Zip in Downloads", false]);
     // The owner (2026-11-24): the motion a tag on the name's line, the case folder's name on the hover.
     const folderOf = (i) => shell.$$eval("#hearing-list .hearing-item", (bs, i) => (bs[i].title.match(/^Case folder: (.*)$/m) || [])[1] || "", i);
     check("the motion a tag beside the name", await shell.$$eval("#hearing-list .hearing-item", (bs) => bs.map((b) => (b.querySelector(".ci-motion") || {}).textContent)), ["Demurrer", "MSJ", "Motion to Compel", "Motion to Strike", "Demurrer"]);
@@ -1216,6 +1238,8 @@ async function browserPart() {
       await new Promise((resolve) => { const tx = db.transaction("places", "readwrite"); tx.objectStore("places").put([filed], "treeRoots"); tx.oncomplete = resolve; });
       db.close();
     });
+    // Its age is this page's doing (getFile above), so it goes before a reload would make it new.
+    await shell.evaluate(async () => { await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Downloads")).removeEntry("22STCV05555 Vance", { recursive: true }); });
     await shell.reload();
     await shell.waitForFunction(() => document.querySelectorAll("#tree-list .tree-node.root").length === 2, null, { timeout: 10000 });
     check("…and a folder added beside it", await shell.$$eval("#tree-list .tree-node.root .tree-name", (x) => x.map((e) => e.textContent)), ["Downloads", "Filed"]);
