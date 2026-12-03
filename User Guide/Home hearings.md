@@ -163,7 +163,9 @@ top; the folders you added, and the folders inside each, are in alphabetical
 order. Click a folder to open it, as in File Explorer.
 
 Drag a case's row (a hearing with its folder, or a row in Case folders) onto a
-folder. Home asks "Move … into …?" and **Move** moves the whole case folder
+folder. The folder outlined is the one it goes into: the nearest row to the
+pointer, and dropping on a case folder's row files it in the folder that case
+folder is in. Hold it over a closed folder to open it. Home asks "Move … into …?" and **Move** moves the whole case folder
 there. The hearing keeps its folder, its PDF-Linker status and its buttons
 until the hearing date has passed.
 

@@ -221,9 +221,28 @@ list until the hearing date has passed."
   should be in alaphabetical order"); `treeRoots` keeps the order added, and a
   root's place in it (`idx`) keys its open state and is what ✕ removes.
   Folders inside one were already by name (`subfolders`). A folder opens a level at a time on a click;
-  one whose name carries a case number is a case folder and opens no further,
-  and is no drop target. Held over a closed folder for `SPRING_OPEN_MS`, a drag
-  opens it. Redrawn only where it changed, and never under a drag.
+  one whose name carries a case number is a case folder and opens no further;
+  a drop on its row goes to the folder it sits in. Held over a closed folder's
+  own row for `SPRING_OPEN_MS`, a drag opens it. Redrawn only where it changed,
+  and never under a drag.
+- **Aiming the drop (2026-12-03).** The owner: "It is hard to drag and drop
+  accurately the cases into the folders on PDF+". Two causes. Chrome's drag
+  picture was the whole row, as wide as Home's main column and held where it
+  was grabbed, so it lay over the folders list on the left; it is now a small
+  chip with the case's name, to the right of the pointer
+  (`caseDraggable`, `.case-drag-chip`, `setDragImage`). And only a folder's
+  own row took a drop: case folders' rows, the gaps between rows and the
+  edges missed, and the row's caret, icon and name each fired a `dragleave`
+  that took the outline off and restarted the spring timer. Now the list is
+  one target (`treeDropOn`, set on `#tree-list` once): the folder is the row
+  nearest the pointer up and down (`treeDropAt`), a case folder's row (and
+  "and N more") stands for the nearest folder row above it at a lesser depth
+  (each row's `__drop`, set in `renderTreeNow`), and the list ends
+  `TREE_DROP_REACH` (8 px) past its first and last rows. Measured in
+  Chromium with the functions as written: a drop on a folder's row, on a case
+  folder's row under it, in the gap below a row, 4 px below the last row and
+  after an 800 ms hold (spring) each went to the folder outlined; 30 px below
+  the last row went nowhere.
 - **The drag.** A row carrying a case folder (a hearing's, or one in Case
   folders) is `draggable`; dropped on a folder of the list, the move bar asks
   ("Move “…” into Filed › November?"), and **Move** moves it: the click is the

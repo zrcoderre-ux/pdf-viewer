@@ -3416,6 +3416,11 @@ let treeShown = "";
 let treeBusy = false, treeAgain = false;
 let treeIndexSeen = null;     // { at, places }
 let caseDrag = null;          // the row being dragged, while it is
+// The folders list as one drop target (treeDropOn).
+const TREE_DROP_REACH = 8;    // px beyond the first and last rows a drop still reaches
+let treeDropCtx = { dl: null, dlState: "" };
+let treeDropShown = null;     // the row outlined
+let treeSpring = { row: null, timer: 0 };
 
 async function treeRoots() {
   if (!treeRootsSeen) {
@@ -3475,6 +3480,8 @@ async function renderTreeNow(dl, dlState, underDrag = false) {
   const box = document.getElementById("tree-list");
   // Never redrawn under a drag, but for a folder the drag springs open.
   if (!box || (caseDrag && !underDrag)) return;
+  treeDropCtx = { dl, dlState };
+  treeDropOn(box);
   if (!hearingLib) hearingLib = await import("./viewer/hearing-sheet.js");
   const roots = [];
   if (dl && dlState === "ok") roots.push({ handle: dl, fixed: true });
@@ -3511,9 +3518,24 @@ async function renderTreeNow(dl, dlState, underDrag = false) {
     box.appendChild(p);
     return;
   }
+  // A drop is taken by the folder a row stands for: a folder's own row, or
+  // for a case folder's row (and "and N more") the folder it sits in, which
+  // is the nearest row above at a lesser depth (treeDropOn).
+  const opened = []; // the folder rows above, by depth
   for (const n of nodes) {
     const el = document.createElement("div");
     el.className = "tree-node" + (n.leaf ? " leaf" : "") + (n.depth === 0 ? " root" : "");
+    if (n.more || n.leaf) {
+      const up = opened[n.depth - 1];
+      el.__drop = up ? { n: up.n, row: up.el, own: false } : null;
+    } else {
+      opened.length = n.depth;
+      opened[n.depth] = { n, el };
+      // A folder still waiting for leave takes a drop too: the leave is asked
+      // on the move bar's Move (the owner found today's and tomorrow's cases
+      // would not drop).
+      el.__drop = { n, row: el, own: true };
+    }
     el.style.setProperty("--depth", n.depth);
     if (n.more) {
       el.classList.add("tree-more");
@@ -3554,15 +3576,18 @@ async function renderTreeNow(dl, dlState, underDrag = false) {
       treeShown = "";
       renderTree(dl, dlState);
     });
-    // A folder still waiting for leave takes a drop too: the leave is asked
-    // on the move bar's Move (the owner found today's and tomorrow's cases
-    // would not drop).
-    if (!n.leaf) dropTarget(el, n, dl, dlState);
     box.appendChild(el);
   }
 }
 
-/** A case folder's row may be dragged onto the folders list. */
+/**
+ * A case folder's row may be dragged onto the folders list. The picture
+ * dragged is a small chip with the case's name, beside the pointer and to its
+ * right: Chrome's own picture is the whole row, as wide as Home's main
+ * column, held where it was grabbed, so it lay over the folders list on the
+ * left and hid the folder being aimed at (the owner, 2026-12-03: "It is hard
+ * to drag and drop accurately the cases into the folders").
+ */
 function caseDraggable(row, r) {
   row.draggable = true;
   row.classList.add("draggable");
@@ -3570,35 +3595,96 @@ function caseDraggable(row, r) {
     caseDrag = r;
     document.body.classList.add("case-dragging");
     try { e.dataTransfer.setData("text/plain", r.name); e.dataTransfer.effectAllowed = "move"; } catch { /* no data */ }
+    try {
+      const chip = document.createElement("div");
+      chip.className = "case-drag-chip";
+      const pill = document.createElement("span");
+      pill.textContent = r.name;
+      chip.appendChild(pill);
+      document.body.appendChild(chip);
+      e.dataTransfer.setDragImage(chip, 0, 0);
+      setTimeout(() => chip.remove(), 0);
+    } catch { /* Chrome's own picture */ }
   });
   row.addEventListener("dragend", () => {
     caseDrag = null;
     document.body.classList.remove("case-dragging");
-    for (const x of document.querySelectorAll(".tree-node.drop-here")) x.classList.remove("drop-here");
+    treeDropShow(null);
   });
 }
-function dropTarget(el, n, dl, dlState) {
-  let spring = 0;
-  el.addEventListener("dragover", (e) => {
+
+/**
+ * The folders list takes a dragged case as one target, not row by row: the
+ * pointer's folder is the row nearest it up and down (the gaps between rows,
+ * and the row's own caret, icon and name, are no longer places a drop misses
+ * or the outline flickers off), and a case folder's row stands for the folder
+ * it is in. Beyond the first and last rows by more than TREE_DROP_REACH, or
+ * outside the list, there is none.
+ */
+function treeDropAt(box, y) {
+  const rows = box.querySelectorAll(".tree-node");
+  if (!rows.length) return null;
+  const top = rows[0].getBoundingClientRect().top, bottom = rows[rows.length - 1].getBoundingClientRect().bottom;
+  if (y < top - TREE_DROP_REACH || y > bottom + TREE_DROP_REACH) return null;
+  let best = null, bestGap = Infinity;
+  for (const el of rows) {
+    const b = el.getBoundingClientRect();
+    const gap = y < b.top ? b.top - y : y > b.bottom ? y - b.bottom : 0;
+    if (gap < bestGap) { bestGap = gap; best = el; }
+    if (!gap) break;
+  }
+  return best && best.__drop && best.__drop.row.isConnected ? best.__drop : null;
+}
+function treeDropShow(row) {
+  if (treeDropShown === row) return;
+  if (treeDropShown) treeDropShown.classList.remove("drop-here");
+  treeDropShown = row;
+  if (row) row.classList.add("drop-here");
+}
+function treeSpringStop() { clearTimeout(treeSpring.timer); treeSpring = { row: null, timer: 0 }; }
+function treeDropOn(box) {
+  if (box.__treeDrop) return;
+  box.__treeDrop = true;
+  box.addEventListener("dragover", (e) => {
     if (!caseDrag) return;
+    const t = treeDropAt(box, e.clientY);
+    if (!t) { treeDropShow(null); treeSpringStop(); return; }
     e.preventDefault();
     e.stopPropagation();
     e.dataTransfer.dropEffect = "move";
-    el.classList.add("drop-here");
-    // Held over a closed folder, it opens, as File Explorer's do.
-    if (!spring && !n.open && !n.locked) spring = setTimeout(() => { treeOpen.add(n.key); treeShown = ""; renderTree(dl, dlState, true); }, SPRING_OPEN_MS);
+    treeDropShow(t.row);
+    // Held over a closed folder's own row, it opens, as File Explorer's do.
+    const n = t.n;
+    if (!t.own || n.open || n.locked) { treeSpringStop(); return; }
+    if (treeSpring.row === t.row) return;
+    treeSpringStop();
+    treeSpring.row = t.row;
+    treeSpring.timer = setTimeout(() => {
+      treeSpring = { row: null, timer: 0 };
+      if (!caseDrag) return;
+      treeOpen.add(n.key);
+      treeShown = "";
+      treeDropShow(null);
+      renderTree(treeDropCtx.dl, treeDropCtx.dlState, true);
+    }, SPRING_OPEN_MS);
   });
-  el.addEventListener("dragleave", () => { el.classList.remove("drop-here"); clearTimeout(spring); spring = 0; });
-  el.addEventListener("drop", (e) => {
+  box.addEventListener("dragleave", (e) => {
+    if (e.relatedTarget && box.contains(e.relatedTarget)) return;
+    treeDropShow(null);
+    treeSpringStop();
+  });
+  box.addEventListener("drop", (e) => {
     if (!caseDrag) return;
+    const t = treeDropAt(box, e.clientY);
+    treeDropShow(null);
+    treeSpringStop();
+    if (!t) return;
     e.preventDefault();
     e.stopPropagation();
-    clearTimeout(spring); spring = 0;
-    el.classList.remove("drop-here");
     const r = caseDrag;
     caseDrag = null;
     document.body.classList.remove("case-dragging");
-    askMove(r, n);
+    askMove(r, t.n);
   });
 }
 
