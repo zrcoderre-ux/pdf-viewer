@@ -618,7 +618,8 @@ margin numbers, so the reader took it for pleading paper three ways:
   25 on it read as misreadings.
 
 `TD.headerSaysCondensed(page)` reads the header, and the sheet is read a line a
-row, as the file has it: `buildPages` marks its section and body `condensed`;
+row, as the file has it (since set as its boxes, the next section; still off the grid
+and unslotted): `buildPages` marks its section and body `condensed`;
 `applyMatchedLayoutNow` takes it off the grid (`clearMatched`, as a swapped page
 is), so it flows beside its PDF page and away from it; `slotLines` slots none
 of it; `readExport` puts nothing back in its margin and `pleadingLast` leaves
@@ -630,6 +631,52 @@ LEAKS walk (`locateLeak`) also weighs the "Page N" heading over a hit
 (`condensedPageOf`) against the Where cell's printed page: without it a row
 on page 32's line 5 was marked on page 30's. `test-condensed-page.mjs`
 (Chromium) and `test-textdoc.mjs` pin it.
+
+### …and is set as the sheet prints it (`dressQuads`)
+
+The owner, 2026-12-02: "PDF+ text view does not properly show 4 quadrant
+deposition pages. I want it to display them so that they look like the 4
+quadrant pdf (the underlying text file can stay the same, PDF linker
+correctly paginates them." A line a row, the sheet was one column of a hundred
+lines, four times the height of its PDF page and nothing like it.
+
+The file is not touched and neither is the DOM's order. `TD.condensedBoxes`
+reads the page's lines as PDF-Linker wrote them: the lines over the boxes, each
+box from its "Page N" heading (or, the heading misread, from where the numbers
+start again at the top, the unnumbered lines over the restart its own) to the
+next, and the lines under the last number. `TD.condensedPlan` gives each line
+a column and a row; `dressQuads` (in `dressBody`, and again in
+`afterTextChange`, so a line typed into a box moves the rest) writes them as
+`grid-column`/`grid-row` on the lines and marks the body `quads`, a two-column
+grid. The lines are still the body's own children in the file's order, so a
+save, a copy, Find, the LEAKS walk (`condensedPageOf` walks back to the
+heading), strikes and an edit read the page as they did. The lines over and
+under the boxes span both columns, centred, their padding collapsed (it
+centred them over one box's column). Line 1 of two boxes side by side stands
+on one row.
+
+**The order.** The file's order is the deposition's, and the header does not
+say where a box stands. The default is the reporters' own: down the left
+column, then the right (the owner's sheet: 30 top left, 31 under it, 32 top
+right). Where the sheet's PDF page has been read (`applyMatchedLayoutNow`,
+`quadOrderFromPdf`), `TD.condensedOrder` reads its rows: the row holding two
+headings says "down" ("Page 30 … Page 32") or "across" ("Page 30 … Page 31"),
+and headings each alone on a row say "stack" (one column). A sheet printed
+across with no PDF open, or a scan whose headings the OCR did not read, is
+set down.
+
+**The fit.** A box is half the paper wide and its numbered lines are never
+wrapped, so the sheet's type is capped where its widest box line fits its
+column (`quadCaps`, measured before `columnCaps`, which does not apply to a
+`quads` body: a column line inside a box was measured against the whole paper
+and took the sheet to the floor). The floor is `QUAD_MIN_FIT` (0.25, not
+`MIN_FIT`'s 0.5): beside the PDF the page is narrow and two boxes of sixty
+characters want the small type the reporter used. The margin numbers shrink
+with the sheet's type (`--gutter-em: var(--body-em)`), unlike a pleading
+page's. The sheet still flows off the PDF's grid; it now comes out about the
+PDF page's height. `test-condensed-page.mjs` and `test-textdoc.mjs` pin it.
+**Residual.** Six boxes to a sheet are set three to a column, never three
+columns. A sheet with fewer than two boxes read stays a line a row.
 
 ### The hold: a key value carrying a run of blank
 

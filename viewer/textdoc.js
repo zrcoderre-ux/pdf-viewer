@@ -3133,6 +3133,104 @@ export function headerSaysCondensed(page) {
   return /\bCONDENSED TRANSCRIPT\b/.test(String((page && (page.review || page.header)) || ""));
 }
 
+/**
+ * The deposition pages a condensed sheet's header names, in the order the
+ * file writes them ("(pages 30, 31, 32, 33)"), as strings; [] where the
+ * header names none.
+ */
+export function condensedPages(page) {
+  const m = String((page && (page.review || page.header)) || "").match(/\bCONDENSED TRANSCRIPT\b[^(]*\(pages ([\d, ]+)\)/);
+  return m ? m[1].split(",").map((x) => x.trim()).filter(Boolean) : [];
+}
+const CONDENSED_BOX_HEAD_RE = /^\s*Page\s+\d{1,5}\s*$/i;
+/**
+ * A condensed sheet's lines as the boxes PDF-Linker wrote one after another:
+ * { head, boxes: [{ from, first, to }], tail } — the lines before `head` stand
+ * over the boxes (the caption), each box is its lines [from, to) with its
+ * line 1 at `first` (the lines before it its "Page N" heading), and the lines
+ * from `tail` on stand under them (the reporter's mark, the sheet's stamp, an
+ * export's trailer). A box opens at a "Page N" heading, or, where the heading
+ * was not read, where the numbers start again at the top; the unnumbered
+ * lines over such a restart are the box's own. Null where the lines hold
+ * fewer than two boxes: nothing to set side by side.
+ */
+export function condensedBoxes(lines) {
+  const boxes = [];
+  let cur = null, last = -1;
+  const num = (l) => { const g = gutterPrefix(l); return g ? parseInt(g.gutter, 10) : null; };
+  let end = lines.length;
+  for (let i = 0; i < lines.length; i++) if (TRAILER_RE.test(lines[i])) { end = i; break; }
+  for (let i = 0; i < end; i++) {
+    const n = num(lines[i]);
+    if (n == null) {
+      if (CONDENSED_BOX_HEAD_RE.test(lines[i]) && (!cur || cur.n != null)) { cur = { from: i, first: -1, n: null }; boxes.push(cur); }
+      continue;
+    }
+    if (!cur) { cur = { from: i, first: i, n }; boxes.push(cur); }
+    else if (cur.n == null) cur.first = i;
+    else if (n <= 3 && cur.n >= n + 5) { cur = { from: last + 1, first: i, n }; boxes.push(cur); }
+    cur.n = n;
+    last = i;
+  }
+  const full = boxes.filter((b) => b.first >= 0);
+  if (full.length < 2) return null;
+  const tail = last + 1;
+  return { head: full[0].from, boxes: full.map((b, k) => ({ from: b.from, first: b.first, to: k + 1 < full.length ? full[k + 1].from : tail })), tail };
+}
+/**
+ * How the sheet's boxes stand on its PDF page, read off the page's printed
+ * rows (their text, left to right): "down" where the deposition reads down
+ * the left column and then the right (the row of headings reads "Page 30 …
+ * Page 32"), "across" where it reads along the top and then the bottom
+ * ("Page 30 … Page 31"), "stack" where the boxes stand one over another and
+ * no row holds two headings. Null where the rows do not say (`pages` are the
+ * sheet's, condensedPages).
+ */
+export function condensedOrder(rowTexts, pages) {
+  if (!pages || pages.length < 2) return null;
+  let alone = 0;
+  for (const t of rowTexts || []) {
+    const ns = [...String(t || "").matchAll(/\bPage\s+(\d{1,5})\b/gi)].map((m) => m[1]);
+    if (ns.length >= 2 && ns[0] === pages[0]) return ns[1] === pages[1] ? "across" : "down";
+    if (ns.length === 1 && /^\s*Page\s+\d{1,5}\s*$/i.test(String(t)) && pages.includes(ns[0])) alone++;
+  }
+  return alone >= 2 ? "stack" : null;
+}
+/**
+ * Where each line of a condensed sheet stands when its boxes are set as the
+ * sheet prints them, two columns of them: per line { col, row, kind } — `col`
+ * 0 for a line across both columns (over and under the boxes), else 1 or 2;
+ * `row` its row of the sheet from 1; `kind` "out", or in a box "top" (its
+ * first line), "bot" (its last), "one" (both) or "mid", and `low` on the
+ * first line of a box under another. The file's order is the deposition's,
+ * so `order` says where its boxes go: "down" (the reporters' own: the left
+ * column, then the right), "across", or "stack" (one column). Line 1 of two
+ * boxes side by side stands on one row. Null where condensedBoxes is.
+ */
+export function condensedPlan(lines, order = "down") {
+  const got = condensedBoxes(lines);
+  if (!got) return null;
+  const { head, boxes, tail } = got;
+  const cols = order === "stack" ? 1 : 2;
+  const per = Math.ceil(boxes.length / cols);
+  const pre = Math.max(...boxes.map((b) => b.first - b.from));
+  const tall = pre + Math.max(...boxes.map((b) => b.to - b.first));
+  const out = new Array(lines.length);
+  for (let i = 0; i < head; i++) out[i] = { col: 0, row: i + 1, kind: "out" };
+  boxes.forEach((b, k) => {
+    const col = cols === 1 ? 0 : order === "across" ? k % 2 : Math.floor(k / per);
+    const slot = cols === 1 ? k : order === "across" ? Math.floor(k / 2) : k % per;
+    const top = head + slot * tall + pre - (b.first - b.from);
+    for (let i = b.from; i < b.to; i++) {
+      const a = i === b.from, z = i === b.to - 1;
+      out[i] = { col: col + 1, row: top + (i - b.from) + 1, kind: a && z ? "one" : a ? "top" : z ? "bot" : "mid", low: a && slot > 0 };
+    }
+  });
+  const rows = cols === 1 ? boxes.length : order === "across" ? Math.ceil(boxes.length / 2) : per;
+  for (let i = tail; i < lines.length; i++) out[i] = { col: 0, row: head + rows * tall + (i - tail) + 1, kind: "out" };
+  return out;
+}
+
 /** Whether PDF-Linker wrote the page off the operator's transcription (its header says so). */
 export function headerSaysTextCorrected(page) {
   return /\bTEXT CORRECTED\b/.test(String((page && (page.review || page.header)) || ""));
