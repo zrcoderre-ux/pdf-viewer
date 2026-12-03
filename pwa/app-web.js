@@ -2661,21 +2661,40 @@ function keepRowPut(row) {
  * Pointing at a row selects it once the mouse has rested there HOVER_OPEN_MS
  * (so a sweep down the list opens nothing on the way). Only a mouse that
  * moved: a row arriving under a still pointer (a redraw) is not pointed at.
+ * And only over the strip its buttons take up, left to right (the owner,
+ * 2026-12-03: "limit the area over which hover works to the same area that
+ * the buttons take up"): the briefing chips and the status column, to the
+ * right of the buttons, open nothing (`overSpan`).
  */
-let hoverRow = null, hoverTimer = 0;
+let hoverRow = null, hoverTimer = 0, hoverX = 0;
+/**
+ * The strip a row's buttons take up, left to right from the row's edge: the
+ * bar's own indent (.hearing-tools, 76px; 16px in a window under 960px) and
+ * the width of a usual bar of five or six buttons. One for every row (the
+ * owner: "We don't need a per row measurement. Just pick a default that is
+ * roughly the dimensions of the buttons").
+ */
+const HOVER_SPAN_W = 560;
+function overSpan(row, x) {
+  const l = window.innerWidth <= 960 ? 16 : 76;
+  const at = x - row.getBoundingClientRect().left;
+  return at >= l && at <= l + HOVER_SPAN_W;
+}
 function hoverHearings(list) {
   if (!list || list.__hover) return;
   list.__hover = true;
   list.addEventListener("pointermove", (e) => {
     if (e.pointerType && e.pointerType !== "mouse") return;
     if (!e.movementX && !e.movementY) return;
-    const row = caseDrag ? null : e.target.closest?.(".hearing-row") || null;
+    hoverX = e.clientX;
+    let row = caseDrag ? null : e.target.closest?.(".hearing-row") || null;
+    if (row && (!row.__tools || row.classList.contains("selected") || !overSpan(row, e.clientX))) row = null;
     if (row === hoverRow) return;
     hoverRow = row;
     clearTimeout(hoverTimer);
-    if (!row || !row.__tools || row.classList.contains("selected")) return;
+    if (!row) return;
     hoverTimer = setTimeout(() => {
-      if (hoverRow !== row || !row.isConnected || caseDrag || !row.matches(":hover")) return;
+      if (hoverRow !== row || !row.isConnected || caseDrag || !row.matches(":hover") || !overSpan(row, hoverX)) return;
       // A note being written, or a menu open from the bar, keeps its case.
       if (noteEditing || document.querySelector(".hearing-tools [aria-expanded='true'], .hearing-tools details[open]")) return;
       selectHearing(row, row.__selKey, true);

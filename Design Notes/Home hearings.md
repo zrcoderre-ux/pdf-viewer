@@ -578,7 +578,12 @@ icon."
 **On hover (2026-12-03).** The owner: "What if in pdf pluss, all the buttons
 became visable on hover, rather then after a click. That would keep the
 simplier design and give me one less click". The row the mouse rests on for
-`HOVER_OPEN_MS` (200 ms) is selected (`hoverHearings` on `#hearing-list`:
+`HOVER_OPEN_MS` (200 ms) is selected, but only over the strip the buttons take
+up (`overSpan`: from the bar's indent, 76px, 16px under 960px, for
+`HOVER_SPAN_W` = 560px, one size for every row; the owner: "limit the area over
+which hover works to the same area that the buttons take up", and "Just pick a
+default that is roughly the dimensions of the buttons"), so the chips and the
+status column open nothing (`hoverHearings` on `#hearing-list`:
 `pointermove` from a mouse that moved, so a redraw under a still pointer
 selects nothing; not during a case drag, a note being written, or with a menu
 open from the bar). A click still selects (touch, keyboard) and no longer
