@@ -792,6 +792,9 @@ body.dragging.has-tabs:not(.home-open) #tab-views::after {
 .home-app .hearing-tools .ci-line-btn { height: 32px; min-width: 32px; border-radius: 8px; border: 1px solid var(--c-border); background: var(--c-card); color: var(--c-text-2); cursor: pointer; }
 .home-app .hearing-tools .ci-takeover { margin: 0; height: 32px; }
 .home-app .hearing-tools .tl-label { line-height: 1; }
+/* Opened from a case above it, the bar sits over the row's line, so the row
+   pointed at does not move (selectHearing). */
+.hearing-tools.above { order: -1; padding-top: 12px; padding-bottom: 4px; }
 @media (max-width: 960px) { .hearing-tools { padding-left: 16px; } }
 
 /* The Claude column (app-web.js, runCell): a case's newest Claude run as a

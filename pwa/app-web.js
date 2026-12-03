@@ -2601,11 +2601,30 @@ const notesOpen = new Set();
 let noteEditing = ""; // the note being written: the list is not redrawn under it
 const noteKey = (hg) => `${hg.sheet}|${hg.row}|${hg.caseName}`;
 
-// The case selected on the Hearings list (its buttons open under it), by
-// noteKey; kept across redraws, cleared by Escape or a second click.
+// The case selected on the Hearings list (its buttons open with it), by
+// noteKey; kept across redraws, cleared by Escape.
+//
+// Selected by pointing at it (the owner, 2026-12-03: "What if in pdf pluss,
+// all the buttons became visable on hover, rather then after a click ... one
+// less click"): the row the mouse rests on for HOVER_OPEN_MS opens its
+// buttons, and a click still does (touch, the keyboard). A click no longer
+// closes them, since by the time it lands the pointer has opened them.
+//
+// The bar is in the row, so opening one and closing another changes the
+// list's height. Rows must not move under the pointer: with the bar always
+// under its row, the bar closing above the row pointed at would pull that
+// row up a bar's height, and the pointer onto the next one. So the bar opens
+// ABOVE the row's line where the case selected before is above it — the bar
+// taken away and the one added are both above the line, and the row stays
+// where it is — and under it otherwise, where nothing above it changes
+// (`selectedAbove`, the bar's `above` class, kept across redraws).
 let selectedHearing = "";
+let selectedAbove = false;
+const HOVER_OPEN_MS = 200;
 function selectHearing(row, key, on) {
   const list = document.getElementById("hearing-list");
+  const prev = list ? list.querySelector(".hearing-row.selected") : null;
+  const above = !!(on && row && prev && prev !== row && (prev.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING));
   for (const r of list ? list.querySelectorAll(".hearing-row.selected") : []) {
     if (r === row && on) continue;
     r.classList.remove("selected");
@@ -2614,10 +2633,43 @@ function selectHearing(row, key, on) {
   }
   selectedHearing = on ? key : "";
   if (on && row && !row.classList.contains("selected")) {
+    selectedAbove = above;
     row.classList.add("selected");
-    if (row.__tools) row.appendChild(row.__tools());
+    if (row.__tools) row.appendChild(toolsBar(row));
     row.querySelector(".hearing-item")?.setAttribute("aria-expanded", "true");
   }
+}
+/** The selected row's bar, above or under its line (see selectHearing). */
+function toolsBar(row) {
+  const bar = row.__tools();
+  if (selectedAbove) bar.classList.add("above");
+  return bar;
+}
+/**
+ * Pointing at a row selects it once the mouse has rested there HOVER_OPEN_MS
+ * (so a sweep down the list opens nothing on the way). Only a mouse that
+ * moved: a row arriving under a still pointer (a redraw) is not pointed at.
+ */
+let hoverRow = null, hoverTimer = 0;
+function hoverHearings(list) {
+  if (!list || list.__hover) return;
+  list.__hover = true;
+  list.addEventListener("pointermove", (e) => {
+    if (e.pointerType && e.pointerType !== "mouse") return;
+    if (!e.movementX && !e.movementY) return;
+    const row = caseDrag ? null : e.target.closest?.(".hearing-row") || null;
+    if (row === hoverRow) return;
+    hoverRow = row;
+    clearTimeout(hoverTimer);
+    if (!row || !row.__tools || row.classList.contains("selected")) return;
+    hoverTimer = setTimeout(() => {
+      if (hoverRow !== row || !row.isConnected || caseDrag || !row.matches(":hover")) return;
+      // A note being written, or a menu open from the bar, keeps its case.
+      if (noteEditing || document.querySelector(".hearing-tools [aria-expanded='true'], .hearing-tools details[open]")) return;
+      selectHearing(row, row.__selKey, true);
+    }, HOVER_OPEN_MS);
+  });
+  list.addEventListener("pointerleave", () => { hoverRow = null; clearTimeout(hoverTimer); });
 }
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !selectedHearing) return;
@@ -2821,6 +2873,7 @@ const LOCKED_STATUS = { text: "Click to allow", title: "The browser wants your l
 async function renderHearings(sheet, hv, dlState, now, line) {
   const section = document.getElementById("hearings");
   const listEl = document.getElementById("hearing-list");
+  hoverHearings(listEl);
   const sumEl = document.getElementById("hearings-summary");
   if (!section || !listEl) return;
   section.hidden = false;
@@ -3206,7 +3259,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     if (hg.waiting) pill.classList.add("waiting");
     pill.title = said.title || said.text;
     const placeSaid = hearingLib.placeText(place, it.older);
-    b.title = (folder ? `Case folder: ${folderSaid}\nClick for this case's buttons; double-click to open ${place.name}, the whole case folder.` : "Click for this case's buttons, Find its folder among them; double-click to look for it at once.")
+    b.title = (folder ? `Case folder: ${folderSaid}\nPoint at the case for its buttons; double-click to open ${place.name}, the whole case folder.` : "Point at the case for its buttons, Find its folder among them; double-click to look for it at once.")
       + `\n${placeSaid.title}` + (st && st.title ? "\n" + st.title : hg.mark ? "\n" + said.title : "") + `\nFrom the hearings sheet: ${hg.sheet}, row ${hg.row}; case number read: ${hg.caseNumber || "none"}.`
       + (hg.waiting ? `\nMarked ${hg.mark === "off" ? "off" : "on"} calendar here; not yet written into ${sheet.name} (open in Excel?).` : "");
     const openIt = async () => {
@@ -3216,15 +3269,16 @@ async function renderHearings(sheet, hv, dlState, now, line) {
         catch { shellToast(`“${place.name}” could not be opened — it may have been moved or deleted.`, 5000); renderCaseFolders(); }
       } else locateCase(hg);
     };
-    // A click selects the case and opens its buttons under it; a second click
-    // closes them; a double click opens the case folder (the owner: "I could
-    // click on the case first to select it, and only then would all the
-    // buttons appear").
+    // Pointing at the case opens its buttons (hoverHearings), and so does a
+    // click, which no longer closes them (Escape does); a double click opens
+    // the case folder (the owner: "I could click on the case first to select
+    // it, and only then would all the buttons appear"; then, 2026-12-03, on
+    // hover instead).
     const selKey = noteKey(hg);
     b.setAttribute("aria-expanded", selectedHearing === selKey ? "true" : "false");
     b.addEventListener("click", (e) => {
-      if (e.detail >= 2) { selectHearing(row, selKey, true); openIt(); return; }
-      selectHearing(row, selKey, selectedHearing !== selKey);
+      selectHearing(row, selKey, true);
+      if (e.detail >= 2) openIt();
     });
     row.appendChild(b);
     if (r) caseDraggable(row, r);
@@ -3263,7 +3317,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       bar.addEventListener("click", (e) => e.stopPropagation());
       return bar;
     };
-    if (selectedHearing === selKey) { row.classList.add("selected"); row.appendChild(row.__tools()); }
+    if (selectedHearing === selKey) { row.classList.add("selected"); row.appendChild(toolsBar(row)); }
     listEl.appendChild(row);
     // The note's panel is in the list only while it is open.
     if (noteEl && !noteEl.hidden) listEl.appendChild(noteEl);
