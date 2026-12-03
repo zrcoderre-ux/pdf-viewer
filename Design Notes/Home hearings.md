@@ -73,6 +73,28 @@ Downloads**, **Files in Downloads**, or **Not downloaded**. A click opens the ca
 reader, or, not downloaded, the case in eCourt; the **eCourt** button opens it
 either way.
 
+**A folder long out of date is an earlier motion's (2026-12-02).** A case comes
+back with another motion months later, and the folder of the earlier one still
+stands under the same case number. The owner, of a hearing Home called
+downloaded ("Open case folder", "Not run yet") on a folder from the March
+before: "It might not always be easy to match the motion types. Maybe the
+safer course is to check how out of date the earlier files in the existing
+folders are?" `placeStale` (`PLACE_STALE_MS`, 60 days): a folder in which no
+file Home reads the time of (`lastActivity`: the documents, PDF-Linker's log,
+key, worksheet and markers) was written in the 60 days before today, or before
+the hearing's own day for one already past, is no place of that hearing.
+`hearingItems` sets it aside and looks for the next place (a newer folder, a
+zip, loose files), else the hearing is **Not downloaded** with **Find its
+folder…**, and the pill's hover names the folder set aside and its date
+(`placeText`'s `older`). Sixty days because a hearing continued a month or so
+keeps its folder, and anything written in it (a re-run, a draft saved there)
+makes it current again. A folder whose times could not be read is never set
+aside. **Find its folder** overrides it: a link made in the last 60 days
+stands whatever the folder's age; an older link was made for the earlier
+motion, so its folder is judged like any other. Zips and loose files are not
+aged (the Order Template Input sheet's two days aside). Tests:
+`test-hearing-sheet.mjs` part 5 and, in the browser, part 8.
+
 ## The list
 
 From today on, unmarked, by date, grouped under their days, at most
