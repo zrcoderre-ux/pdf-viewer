@@ -2610,21 +2610,18 @@ const noteKey = (hg) => `${hg.sheet}|${hg.row}|${hg.caseName}`;
 // buttons, and a click still does (touch, the keyboard). A click no longer
 // closes them, since by the time it lands the pointer has opened them.
 //
-// The bar is in the row, so opening one and closing another changes the
-// list's height. Rows must not move under the pointer: with the bar always
-// under its row, the bar closing above the row pointed at would pull that
-// row up a bar's height, and the pointer onto the next one. So the bar opens
-// ABOVE the row's line where the case selected before is above it — the bar
-// taken away and the one added are both above the line, and the row stays
-// where it is — and under it otherwise, where nothing above it changes
-// (`selectedAbove`, the bar's `above` class, kept across redraws).
+// The bar is always under its row (the owner, 2026-12-03: "I prefer the
+// buttons to always be below"; a bar opened above the line, which kept the
+// row still, was tried first). So going down the list, the bar closing
+// above the row pointed at pulls that row up by the bar's height. That is
+// less than the row's own, so the pointer stays on the case (in its line or
+// its new bar); and where the page can scroll back by as much, it does
+// (`keepRowPut`), and the row does not move at all.
 let selectedHearing = "";
-let selectedAbove = false;
 const HOVER_OPEN_MS = 200;
 function selectHearing(row, key, on) {
   const list = document.getElementById("hearing-list");
-  const prev = list ? list.querySelector(".hearing-row.selected") : null;
-  const above = !!(on && row && prev && prev !== row && (prev.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const keep = on && row ? keepRowPut(row) : () => {};
   for (const r of list ? list.querySelectorAll(".hearing-row.selected") : []) {
     if (r === row && on) continue;
     r.classList.remove("selected");
@@ -2633,17 +2630,32 @@ function selectHearing(row, key, on) {
   }
   selectedHearing = on ? key : "";
   if (on && row && !row.classList.contains("selected")) {
-    selectedAbove = above;
     row.classList.add("selected");
-    if (row.__tools) row.appendChild(toolsBar(row));
+    if (row.__tools) row.appendChild(row.__tools());
     row.querySelector(".hearing-item")?.setAttribute("aria-expanded", "true");
   }
+  keep();
 }
-/** The selected row's bar, above or under its line (see selectHearing). */
-function toolsBar(row) {
-  const bar = row.__tools();
-  if (selectedAbove) bar.classList.add("above");
-  return bar;
+/**
+ * Where `row` stands on screen now; the function returned scrolls the page
+ * (the list's nearest scrolling box) back by however far the row has moved
+ * since, as far as the page can scroll.
+ */
+function keepRowPut(row) {
+  const top = row.getBoundingClientRect().top;
+  return () => {
+    if (!row.isConnected) return;
+    const moved = row.getBoundingClientRect().top - top;
+    if (Math.abs(moved) < 1) return;
+    let box = row.parentElement;
+    while (box && box !== document.body) {
+      const oy = getComputedStyle(box).overflowY;
+      if ((oy === "auto" || oy === "scroll") && box.scrollHeight > box.clientHeight) break;
+      box = box.parentElement;
+    }
+    if (!box || box === document.body) box = document.scrollingElement || document.documentElement;
+    box.scrollTop += moved;
+  };
 }
 /**
  * Pointing at a row selects it once the mouse has rested there HOVER_OPEN_MS
@@ -3317,7 +3329,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       bar.addEventListener("click", (e) => e.stopPropagation());
       return bar;
     };
-    if (selectedHearing === selKey) { row.classList.add("selected"); row.appendChild(toolsBar(row)); }
+    if (selectedHearing === selKey) { row.classList.add("selected"); row.appendChild(row.__tools()); }
     listEl.appendChild(row);
     // The note's panel is in the list only while it is open.
     if (noteEl && !noteEl.hidden) listEl.appendChild(noteEl);

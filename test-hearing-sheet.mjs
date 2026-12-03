@@ -557,34 +557,44 @@ async function browserPart() {
     check("…only that row has them", await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length), 1);
     await shell.keyboard.press("Escape");
     check("…and Escape closes them", await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length), 0);
-    // The owner (2026-12-03): the buttons on hover, not a click. The row the
-    // mouse rests on opens them; going down the list, the bar opens above the
-    // row's line, so the row pointed at stays where it is.
+    // The owner (2026-12-03): the buttons on hover, not a click, and always
+    // under the case. Going down the list, the case pointed at stays under the
+    // pointer; where the page can scroll back, it does not move at all.
     {
       const nameRow = (n) => shell.locator(`#hearing-list .hearing-row:has(.ri-name:has-text("${n}"))`);
-      const at = async (n) => { const b = await nameRow(n).locator(".ci-num").boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+      const at = async (n) => { const b = await nameRow(n).locator(".ci-num").boundingBox(); return { x: b.x + b.width / 2, y: b.y + 4 }; };
       const top = (n) => nameRow(n).locator(".ci-num").evaluate((e) => Math.round(e.getBoundingClientRect().top));
       const sel = () => shell.$$eval("#hearing-list .hearing-row.selected .ri-name", (n) => n.map((x) => x.textContent.slice(0, 11)));
-      const bar = () => shell.$$eval("#hearing-list .hearing-tools", (t) => t.map((x) => x.classList.contains("above") ? "above" : "under"));
+      const under = () => shell.$$eval("#hearing-list .hearing-row.selected", (rs) => rs.map((r) => r.lastElementChild.classList.contains("hearing-tools") && r.querySelector(".hearing-tools").getBoundingClientRect().top >= r.querySelector(".ci-num").getBoundingClientRect().bottom));
+      const onSelected = (p) => shell.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest(".hearing-row.selected"), p);
       let p = await at("24STCV00777");
       await shell.mouse.move(p.x - 30, p.y, { steps: 2 });
       await shell.mouse.move(p.x, p.y, { steps: 3 });
       await shell.waitForTimeout(450);
-      check("resting on a case opens its buttons, without a click", [await sel(), await bar()], [["24STCV00777"], ["under"]]);
-      const before = await top("26STCV09999");
+      check("resting on a case opens its buttons, without a click, under it", [await sel(), await under()], [["24STCV00777"], [true]]);
       p = await at("26STCV09999");
       await shell.mouse.move(p.x, p.y, { steps: 4 });
       await shell.waitForTimeout(450);
-      check("…going down to the next, its buttons open above its line", [await sel(), await bar()], [["26STCV09999"], ["above"]]);
-      check("…and the row pointed at has not moved", await top("26STCV09999"), before);
-      if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home buttons on hover, opened above.png") });
+      check("…going down to the next, under it too", [await sel(), await under()], [["26STCV09999"], [true]]);
+      check("…and the pointer is still on that case", await onSelected(p), true);
       const upBefore = await top("25STCV12345");
       p = await at("25STCV12345");
       await shell.mouse.move(p.x, p.y, { steps: 4 });
       await shell.waitForTimeout(450);
-      check("…going up, under it, and that row has not moved either", [await sel(), await bar(), await top("25STCV12345")], [["25STCV12345"], ["under"], upBefore]);
+      check("…going up, under it, and that row has not moved", [await sel(), await under(), await top("25STCV12345")], [["25STCV12345"], [true], upBefore]);
       await shell.mouse.move(p.x, p.y + 300, { steps: 1 });
       check("…a sweep past rows opens none of them", await sel(), ["25STCV12345"]);
+      // A page scrolled down: the row going down to does not move at all.
+      const vp = shell.viewportSize();
+      await shell.setViewportSize({ width: vp.width, height: 460 });
+      await nameRow("23STCV04444").scrollIntoViewIfNeeded();
+      await shell.evaluate(() => { const r = document.querySelector("#hearing-list .hearing-row"); let b = r.parentElement; while (b && !(/(auto|scroll)/.test(getComputedStyle(b).overflowY) && b.scrollHeight > b.clientHeight)) b = b.parentElement; (b || document.scrollingElement).scrollTop += 120; });
+      const scrolledBefore = await top("24STCV00777");
+      p = await at("24STCV00777");
+      await shell.mouse.move(p.x, p.y, { steps: 4 });
+      await shell.waitForTimeout(450);
+      check("…scrolled, the case gone down to stays where it was", [await sel(), await top("24STCV00777")], [["24STCV00777"], scrolledBefore]);
+      await shell.setViewportSize(vp);
       await shell.keyboard.press("Escape");
       await shell.mouse.move(5, 5);
     }
