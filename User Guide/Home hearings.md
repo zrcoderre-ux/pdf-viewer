@@ -107,17 +107,15 @@ the Downloads icon, the briefing chips, PDF-Linker's status, the case's place
 in PDF-Linker's line and the Claude run. Every other case is shaded a little
 darker, starting again under each day, so a row is easy to follow across.
 
-**Point at a case to select it.** Rest the mouse on it for a moment, over the
-part of the row where its buttons go (the name and motion, not the briefing
-chips or the status on the right), and its buttons open in a bar with their
+**Click a case to select it.** Its buttons open in a bar under it, with their
 names: **Open case folder** (or **Find its
 folder…** when Home hasn't found it), **eCourt**, **Done**, **Off calendar** or
 **On calendar**, **Claude run**, **Word**, **Log to share**, and **Prioritize**
-or ▲ ▼ ✕ for PDF-Linker's line. Moving across cases on the way somewhere else
-opens nothing. The bar is always under the case. Coming down the list, the case
-may slide up a little as the bar above it closes, but the mouse stays on it (and
-once the page is scrolled down, it doesn't move at all). A click selects a case
-too. Press Escape to close the bar.
+or ▲ ▼ ✕ for PDF-Linker's line. Click it again or press Escape to close the bar.
+**Hearings in the next three court days keep their buttons open** without a
+click (today through the third weekday ahead; court holidays aren't known), until
+you mark them Done or Off calendar. After that they close, and open on a click
+like any other case.
 **Double-click** a case to open its folder at once. Only one case is selected
 at a time, and it stays selected when the mouse leaves the list and while Home
 refreshes.

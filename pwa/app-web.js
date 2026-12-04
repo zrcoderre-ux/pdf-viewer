@@ -2602,23 +2602,22 @@ let noteEditing = ""; // the note being written: the list is not redrawn under i
 const noteKey = (hg) => `${hg.sheet}|${hg.row}|${hg.caseName}`;
 
 // The case selected on the Hearings list (its buttons open with it), by
-// noteKey; kept across redraws, cleared by Escape.
+// noteKey; kept across redraws, cleared by Escape or a second click.
 //
-// Selected by pointing at it (the owner, 2026-12-03: "What if in pdf pluss,
-// all the buttons became visable on hover, rather then after a click ... one
-// less click"): the row the mouse rests on for HOVER_OPEN_MS opens its
-// buttons, and a click still does (touch, the keyboard). A click no longer
-// closes them, since by the time it lands the pointer has opened them.
+// Opened by a click (the owner, 2026-12-04: "lets switch back to defualt off,
+// on on click"; for a while, 2026-12-03, they opened on hover instead). A
+// hearing within the next PINNED_COURT_DAYS court days keeps its buttons
+// showing without one until it is marked done (hearing-sheet.js,
+// buttonsPinned: "For the cases 3 days ahead keep the buttons on, until they
+// are marked done, then hid them unless clicked"); such a row is `.pinned`,
+// carries its bar from the redraw, and a click leaves it as it is.
 //
-// The bar is always under its row (the owner, 2026-12-03: "I prefer the
-// buttons to always be below"; a bar opened above the line, which kept the
-// row still, was tried first). So going down the list, the bar closing
-// above the row pointed at pulls that row up by the bar's height. That is
-// less than the row's own, so the pointer stays on the case (in its line or
-// its new bar); and where the page can scroll back by as much, it does
-// (`keepRowPut`), and the row does not move at all.
+// The bar is always under its row. Opening a case below an open one closes
+// the bar above it and pulls the row up; where the page can scroll back by
+// as much, it does (`keepRowPut`), and the row stays under the pointer.
 let selectedHearing = "";
-const HOVER_OPEN_MS = 200;
+// How many court days ahead keep their buttons open (a test sets its own).
+const pinnedCourtDays = () => (typeof window.__pinnedCourtDays === "number" ? window.__pinnedCourtDays : hearingLib.PINNED_COURT_DAYS);
 function selectHearing(row, key, on) {
   const list = document.getElementById("hearing-list");
   const keep = on && row ? keepRowPut(row) : () => {};
@@ -2629,7 +2628,7 @@ function selectHearing(row, key, on) {
     r.querySelector(".hearing-item")?.setAttribute("aria-expanded", "false");
   }
   selectedHearing = on ? key : "";
-  if (on && row && !row.classList.contains("selected")) {
+  if (on && row && !row.classList.contains("selected") && !row.classList.contains("pinned")) {
     row.classList.add("selected");
     if (row.__tools) row.appendChild(row.__tools());
     row.querySelector(".hearing-item")?.setAttribute("aria-expanded", "true");
@@ -2656,51 +2655,6 @@ function keepRowPut(row) {
     if (!box || box === document.body) box = document.scrollingElement || document.documentElement;
     box.scrollTop += moved;
   };
-}
-/**
- * Pointing at a row selects it once the mouse has rested there HOVER_OPEN_MS
- * (so a sweep down the list opens nothing on the way). Only a mouse that
- * moved: a row arriving under a still pointer (a redraw) is not pointed at.
- * And only over the strip its buttons take up, left to right (the owner,
- * 2026-12-03: "limit the area over which hover works to the same area that
- * the buttons take up"): the briefing chips and the status column, to the
- * right of the buttons, open nothing (`overSpan`).
- */
-let hoverRow = null, hoverTimer = 0, hoverX = 0;
-/**
- * The strip a row's buttons take up, left to right from the row's edge: the
- * bar's own indent (.hearing-tools, 76px; 16px in a window under 960px) and
- * the width of a usual bar of five or six buttons. One for every row (the
- * owner: "We don't need a per row measurement. Just pick a default that is
- * roughly the dimensions of the buttons").
- */
-const HOVER_SPAN_W = 560;
-function overSpan(row, x) {
-  const l = window.innerWidth <= 960 ? 16 : 76;
-  const at = x - row.getBoundingClientRect().left;
-  return at >= l && at <= l + HOVER_SPAN_W;
-}
-function hoverHearings(list) {
-  if (!list || list.__hover) return;
-  list.__hover = true;
-  list.addEventListener("pointermove", (e) => {
-    if (e.pointerType && e.pointerType !== "mouse") return;
-    if (!e.movementX && !e.movementY) return;
-    hoverX = e.clientX;
-    let row = caseDrag ? null : e.target.closest?.(".hearing-row") || null;
-    if (row && (!row.__tools || row.classList.contains("selected") || !overSpan(row, e.clientX))) row = null;
-    if (row === hoverRow) return;
-    hoverRow = row;
-    clearTimeout(hoverTimer);
-    if (!row) return;
-    hoverTimer = setTimeout(() => {
-      if (hoverRow !== row || !row.isConnected || caseDrag || !row.matches(":hover") || !overSpan(row, hoverX)) return;
-      // A note being written, or a menu open from the bar, keeps its case.
-      if (noteEditing || document.querySelector(".hearing-tools [aria-expanded='true'], .hearing-tools details[open]")) return;
-      selectHearing(row, row.__selKey, true);
-    }, HOVER_OPEN_MS);
-  });
-  list.addEventListener("pointerleave", () => { hoverRow = null; clearTimeout(hoverTimer); });
 }
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !selectedHearing) return;
@@ -2904,7 +2858,6 @@ const LOCKED_STATUS = { text: "Click to allow", title: "The browser wants your l
 async function renderHearings(sheet, hv, dlState, now, line) {
   const section = document.getElementById("hearings");
   const listEl = document.getElementById("hearing-list");
-  hoverHearings(listEl);
   const sumEl = document.getElementById("hearings-summary");
   if (!section || !listEl) return;
   section.hidden = false;
@@ -2917,7 +2870,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     (calLog || []).map((e) => e.id + (e.undone ? "u" : "") + (e.cleared ? "c" : "") + (e.resolved ? "r" : "")).join(","), calState.waiting, calState.why, calState.refused.length,
     hv.runs ? hv.runs.key : "", Math.floor(now / 120000),
     (hearingEdits || []).length, editsError ? 1 : 0, hv.briefing ? hv.briefing.key || (hv.briefing.none ? "none" : "") : "",
-    Math.floor(now / 600000), canAskClaude() ? "claude" : "", hearingFilter,
+    Math.floor(now / 600000), canAskClaude() ? "claude" : "", hearingFilter, pinnedCourtDays(),
     ...items.map((it) => { const { hg, place, r, controls, inDl } = it; return [it.older ? it.older.name : "", hg.sheet, hg.row, hg.date, hg.caseName, hg.motion, hg.mark, hg.waiting ? 1 : 0, hg.note, hg.noteWaiting ? 1 : 0, inDl ? 1 : 0, hearingLib.ecourtUrlOf(hg), hg.submitted, hg.submittedText,
       place ? place.kind + ":" + place.name + ":" + (r && r.inTree ? r.chain.join("/") : "") : "", r ? [folderSt(r).text, folderSt(r).tone, folderSt(r).sub || ""].join("/") : "",
       controls ? folderControlsSig(r, line) : "", (() => { const f = hv.newFiling && hv.newFiling.get(it); return f ? [f.missing, f.since, f.now, f.what.join("/")].join(":") : ""; })()].join("|"); })].join("\n");
@@ -3290,7 +3243,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     if (hg.waiting) pill.classList.add("waiting");
     pill.title = said.title || said.text;
     const placeSaid = hearingLib.placeText(place, it.older);
-    b.title = (folder ? `Case folder: ${folderSaid}\nPoint at the case for its buttons; double-click to open ${place.name}, the whole case folder.` : "Point at the case for its buttons, Find its folder among them; double-click to look for it at once.")
+    b.title = (folder ? `Case folder: ${folderSaid}\nClick the case for its buttons; double-click to open ${place.name}, the whole case folder.` : "Click the case for its buttons, Find its folder among them; double-click to look for it at once.")
       + `\n${placeSaid.title}` + (st && st.title ? "\n" + st.title : hg.mark ? "\n" + said.title : "") + `\nFrom the hearings sheet: ${hg.sheet}, row ${hg.row}; case number read: ${hg.caseNumber || "none"}.`
       + (hg.waiting ? `\nMarked ${hg.mark === "off" ? "off" : "on"} calendar here; not yet written into ${sheet.name} (open in Excel?).` : "");
     const openIt = async () => {
@@ -3300,16 +3253,17 @@ async function renderHearings(sheet, hv, dlState, now, line) {
         catch { shellToast(`“${place.name}” could not be opened — it may have been moved or deleted.`, 5000); renderCaseFolders(); }
       } else locateCase(hg);
     };
-    // Pointing at the case opens its buttons (hoverHearings), and so does a
-    // click, which no longer closes them (Escape does); a double click opens
-    // the case folder (the owner: "I could click on the case first to select
-    // it, and only then would all the buttons appear"; then, 2026-12-03, on
-    // hover instead).
+    // A click opens the case's buttons and a second closes them; a double
+    // click opens the case folder (the owner: "I could click on the case
+    // first to select it, and only then would all the buttons appear").
+    // A hearing in the next few court days, not yet done, has them open
+    // already (buttonsPinned), and a click leaves them.
     const selKey = noteKey(hg);
-    b.setAttribute("aria-expanded", selectedHearing === selKey ? "true" : "false");
+    const pinned = hearingLib.buttonsPinned(hg, now, pinnedCourtDays());
+    b.setAttribute("aria-expanded", pinned || selectedHearing === selKey ? "true" : "false");
     b.addEventListener("click", (e) => {
-      selectHearing(row, selKey, true);
-      if (e.detail >= 2) openIt();
+      if (e.detail >= 2) { if (!pinned) selectHearing(row, selKey, true); openIt(); return; }
+      if (!pinned) selectHearing(row, selKey, selectedHearing !== selKey);
     });
     row.appendChild(b);
     if (r) caseDraggable(row, r);
@@ -3348,7 +3302,8 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       bar.addEventListener("click", (e) => e.stopPropagation());
       return bar;
     };
-    if (selectedHearing === selKey) { row.classList.add("selected"); row.appendChild(row.__tools()); }
+    if (pinned) { row.classList.add("pinned"); row.appendChild(row.__tools()); }
+    else if (selectedHearing === selKey) { row.classList.add("selected"); row.appendChild(row.__tools()); }
     listEl.appendChild(row);
     // The note's panel is in the list only while it is open.
     if (noteEl && !noteEl.hidden) listEl.appendChild(noteEl);
