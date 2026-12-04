@@ -21,7 +21,7 @@ import { makeZip } from "./viewer/zip.js";
 import { zipEntries, readEntry } from "./viewer/xlsx-read.js";
 import {
   readHearings, parseStyles, caseNumbersIn, caseNumberOfUrl, markOfColor, serialToDate, textToDate, headerColumns,
-  hyperlinkOfFormula, dateNote, namesMatch, parseBriefing, briefingFor, briefingChips, BRIEFING_FILE, parseBriefingFile, refreshText, markHearing, looseFileCounts, placeMatches, findPlace, placeText, placeStale, PLACE_STALE_MS, upcoming, dayText, daysAway, daysAwayText, pinnedDays, buttonsPinned, PINNED_DAYS, shortDate, hearingForPlace, nameWords,
+  hyperlinkOfFormula, dateNote, namesMatch, parseBriefing, briefingFor, briefingChips, BRIEFING_FILE, parseBriefingFile, refreshText, markHearing, looseFileCounts, placeMatches, findPlace, placeText, placeStale, PLACE_STALE_MS, upcoming, dayText, daysAway, daysAwayText, buttonsPinned, shortDate, hearingForPlace, nameWords,
   fillEcourtLinks, ecourtUrlOf, briefingsFor, motionTag, caseWindowUrl, caseWindowKey,
   pdfCountAt, logPdfCount, newPostings, newFilingFlag,
 } from "./viewer/hearing-sheet.js";
@@ -375,18 +375,8 @@ check("upcoming, unmarked, by date", upcoming(hearings, NOW).map((x) => x.row), 
 check("every one from today on", upcoming(hearings, NOW, { all: true }).map((x) => x.row), [3, 4, 5, 6, 7, 10]);
 check("days said", [dayText(day(2026, 11, 18), NOW), dayText(day(2026, 11, 19), NOW), dayText(day(2027, 1, 8), NOW).includes("2027")], ["Today", "Tomorrow", true]);
 check("how far off a day is, for its heading", [daysAwayText(day(2026, 11, 18), NOW), daysAwayText(day(2026, 11, 19), NOW), daysAwayText(day(2026, 11, 20), NOW), daysAwayText(day(2026, 11, 17), NOW), daysAwayText(day(2026, 11, 15), NOW), daysAway(day(2026, 12, 18), NOW)], ["", "", "in 2 days", "yesterday", "3 days ago", 30]);
-// The owner (2026-12-04): the buttons stay open on the cases 3 days ahead
-// until marked done; "don't count today"; "Don't count any days that have
-// nothing scheduled on them". NOW is Wednesday the 18th.
-{
-  const H = [day(2026, 11, 18), day(2026, 11, 19), day(2026, 11, 19), day(2026, 11, 23), day(2026, 11, 25), day(2026, 11, 30), day(2026, 11, 17)].map((date) => ({ date }));
-  const near = pinnedDays(H, NOW);
-  check("the next three days with hearings, not today, the empty days between skipped", [...near], [1, 5, 7]);
-  check("buttons kept open on those days, not today nor after", [day(2026, 11, 18), day(2026, 11, 19), day(2026, 11, 25), day(2026, 11, 30)].map((d) => buttonsPinned({ date: d }, NOW, near)), [false, true, true, false]);
-  check("…nor on one done, off calendar or undated", [buttonsPinned({ date: day(2026, 11, 19), mark: "done" }, NOW, near), buttonsPinned({ date: day(2026, 11, 19), mark: "off" }, NOW, near), buttonsPinned({ note: "Check POS" }, NOW, near), PINNED_DAYS], [false, false, false, 3]);
-  const offOnly = pinnedDays([...H, { date: day(2026, 11, 20), mark: "off" }, { date: day(2026, 11, 24), mark: "done" }], NOW);
-  check("a day with only hearings off calendar is not counted; one with only done hearings is", [...offOnly], [1, 5, 6]);
-}
+// The owner (2026-12-04): "show them on all cases except those that are marked done".
+check("buttons open on every hearing but one done", [buttonsPinned({ date: day(2026, 11, 19) }), buttonsPinned({ date: day(2026, 12, 30) }), buttonsPinned({ note: "Check POS" }), buttonsPinned({ date: day(2026, 11, 19), mark: "off" }), buttonsPinned({ date: day(2026, 11, 19), mark: "done" })], [true, true, true, true, false]);
 check("Date Submitted said short", [shortDate(day(2026, 11, 12), NOW), shortDate(day(2025, 11, 12), NOW)], ["11/12", "11/12/25"]);
 check("a folder's hearing: the next one for its case", hearingForPlace(hearings, { name: "Jane Doe Initech", numbers: ["26STCV09999"] }, NOW).row, 5);
 check("…else the latest past one", hearingForPlace(hearings, { name: "Doe Initech", numbers: ["99STCV99999"] }, NOW).row, 8);
@@ -548,9 +538,9 @@ async function browserPart() {
       db.close();
       window.__opened = [];
       window.open = (url) => { window.__opened.push(url); return null; };
-      // No row keeps its buttons open by date here (part 8 turns that on and
-      // off), so these hearings, dated from today, read the same any weekday.
-      window.__pinnedDays = 0;
+      // No row keeps its buttons open here (part 8 turns that on and off), so
+      // the click is tried on every row.
+      window.__noPin = true;
       window.dispatchEvent(new Event("focus"));
     }, { sheetBytes });
     await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-item").length === 5, null, { timeout: 10000 });
@@ -584,12 +574,11 @@ async function browserPart() {
       await shell.mouse.move(st.x - 200, st.y + st.height / 2, { steps: 3 });
       await shell.waitForTimeout(450);
       check("resting the pointer on a case opens nothing: a click does", await sel(), []);
-      await shell.evaluate(() => { window.__pinnedDays = 30; window.dispatchEvent(new Event("focus")); });
+      await shell.evaluate(() => { window.__noPin = false; window.dispatchEvent(new Event("focus")); });
       await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-row.pinned").length > 0, null, { timeout: 10000 });
-      // Every day ahead with a hearing is near here (30 of them); the done
-      // one never, the note row on the day above it.
+      // Every hearing but the done one.
       const near = ["25STCV12345", "24STCV00777", "26STCV09999", "22STCV05555"];
-      check("a hearing coming up keeps its buttons open without a click (a note row takes the day above it); not one done",
+      check("a hearing coming up keeps its buttons open without a click ; not the one done",
         await pinnedNames(), near.map((n) => [n, true]));
       if (near.length) {
         await nameRow(near[0]).locator(".ci-num").click();
@@ -601,10 +590,10 @@ async function browserPart() {
       check("…and closes on another", [await sel(), await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length)], [[], near.length]);
       await nameRow("23STCV04444").locator(".ci-num").click();
       await shell.keyboard.press("Escape");
-      check("…Escape closes the one clicked open, not the ones coming up", [await sel(), await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length)], [[], near.length]);
-      await shell.evaluate(() => { window.__pinnedDays = 0; window.dispatchEvent(new Event("focus")); });
+      check("…Escape closes the one clicked open, not the ones always open", [await sel(), await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length)], [[], near.length]);
+      await shell.evaluate(() => { window.__noPin = true; window.dispatchEvent(new Event("focus")); });
       await shell.waitForFunction(() => !document.querySelector("#hearing-list .hearing-row.pinned"), null, { timeout: 10000 });
-      check("…and with none coming up, none open", await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length), 0);
+      check("…and with the open bars turned off, none open", await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length), 0);
       await shell.mouse.move(5, 5);
     }
     check("…an Order Template Input sheet three days old is no sign of Doe v. Globex", got[1].status, "Not downloaded");

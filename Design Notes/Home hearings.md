@@ -598,31 +598,26 @@ does not move at all; at the very top of the page it slides. Test: part 8
 (the bar under, the pointer still on the case going down, the row still going
 up, and still going down on a page scrolled).
 
-**Back to a click; the next three court days kept open (2026-12-04).** The
-owner: "lets switch back to defualt off, on on click. For the cases 3 days
-ahead keep the buttons on, until they are marked done, then hid them unless
-clicked". Hover is gone (`hoverHearings`, `HOVER_OPEN_MS`, `overSpan` and
-`HOVER_SPAN_W` removed): a click selects a case and opens its bar, a second
-click or Escape closes it, a double click opens the folder. A hearing from
-the next three days with hearings on the sheet, today not counted
-(`pinnedDays` in `viewer/hearing-sheet.js`, read over every hearing, not only
-those a pill shows; `buttonsPinned`; the owner, the same day: "don't count
-today", "three days ahead", "Don't count any days that have nothing scheduled
-on them") carries its bar
-from the start, as a `.pinned` row: a click does not close it, Escape leaves it,
-and `selectHearing` never selects it. Marked done (or off calendar) it is no
-longer pinned, so the redraw that follows the mark closes the bar, and from
-then on the row opens on a click like any other. A note row takes the date of
-the row above it (`readHearings`), so it is pinned with that day. A day
-with only done hearings still counts (they are scheduled); one with only
-hearings off calendar does not. `PINNED_DAYS` (3) is the reach;
-`window.__pinnedDays` overrides it for tests (0: none pinned), and it is part
-of the list's redraw key.
+**Open on every case but the done ones (2026-12-04).** The owner: "lets
+switch back to defualt off, on on click. For the cases 3 days ahead keep the
+buttons on, until they are marked done, then hid them unless clicked". Hover
+is gone (`hoverHearings`, `HOVER_OPEN_MS`, `overSpan` and `HOVER_SPAN_W`
+removed). The days kept open went from the next three court days to the next
+three days after today with hearings on the sheet, and then, the same day:
+"Let's simplify, show them on all cases except those that are marked done".
+So every hearing not marked done (`buttonsPinned` in `viewer/hearing-sheet.js`)
+carries its bar from the start, as a `.pinned` row: a click does not close it,
+Escape leaves it, and `selectHearing` never selects it. Marked done, the
+redraw that follows closes the bar, and from then on the row opens on a click
+(a second click or Escape closes it); a double click opens the folder on any
+row. Off-calendar hearings, when listed, keep theirs (On calendar is on it).
+`window.__noPin = true` turns the open bars off for tests, and is part of the
+list's redraw key.
 
-Tests: `test-hearing-sheet.mjs` parts 8 (no buttons until clicked, pinned rows
-and the done one, the labels, Escape), 9b (one column for the status, the right
+Tests: `test-hearing-sheet.mjs` parts 8 (no buttons until clicked with the open
+bars off, the open bars and the done one, the labels, Escape), 9b (one column for the status, the right
 margin) and every part that presses a row's button (`pick` first); the unit
-checks of `pinnedDays` and `buttonsPinned` sit with `daysAwayText`'s.
+check of `buttonsPinned` sit with `daysAwayText`'s.
 
 ## Claude runs on Home (2026-11-19)
 

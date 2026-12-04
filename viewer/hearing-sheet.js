@@ -1006,33 +1006,14 @@ export function daysAway(at, now) {
 }
 
 /**
- * The days whose hearings keep their buttons showing without a click on Home
- * (the owner, 2026-12-04: "For the cases 3 days ahead keep the buttons on,
- * until they are marked done, then hide them unless clicked"; "don't count
- * today", "three days ahead", "Don't count any days that have nothing
- * scheduled on them"): the next PINNED_DAYS days after today that have a
- * hearing on the sheet, as `daysAway` numbers. A day counts whatever its
- * hearings' marks, done ones too (they are still scheduled), but not one
- * with only hearings off calendar.
+ * Whether a hearing's buttons show without a click on Home: every hearing
+ * not marked done (the owner, 2026-12-04, after a version that kept them
+ * open only on the next few days with hearings: "Let's simplify, show them
+ * on all cases except those that are marked done"). A done one opens on a
+ * click.
  */
-export const PINNED_DAYS = 3;
-export function pinnedDays(hearings, now, n = PINNED_DAYS) {
-  const ahead = new Set();
-  for (const h of hearings || []) {
-    if (!h || !h.date || h.mark === "off") continue;
-    const d = daysAway(h.date, now);
-    if (d >= 1) ahead.add(d);
-  }
-  return new Set([...ahead].sort((x, y) => x - y).slice(0, Math.max(0, n)));
-}
-
-/**
- * Whether `hg`'s buttons stay showing: on one of `days` (from `pinnedDays`)
- * and not yet marked done (nor off calendar, which leaves nothing to work up).
- */
-export function buttonsPinned(hg, now, days) {
-  if (!hg || !hg.date || hg.mark === "done" || hg.mark === "off" || !days) return false;
-  return days.has(daysAway(hg.date, now));
+export function buttonsPinned(hg) {
+  return !!hg && hg.mark !== "done";
 }
 
 /** "in 2 days", "3 days ago"; "" for today and tomorrow, which dayText names. */
