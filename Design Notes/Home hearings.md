@@ -604,22 +604,25 @@ ahead keep the buttons on, until they are marked done, then hid them unless
 clicked". Hover is gone (`hoverHearings`, `HOVER_OPEN_MS`, `overSpan` and
 `HOVER_SPAN_W` removed): a click selects a case and opens its bar, a second
 click or Escape closes it, a double click opens the folder. A hearing from
-the next three court days, today not counted (`buttonsPinned` in
-`viewer/hearing-sheet.js`: `courtDaysAway` counts weekdays after today, so on a
-Wednesday that is Thursday, Friday and Monday; court holidays are not known;
-the owner, the same day: "don't count today", "three days ahead") carries its bar
+the next three days with hearings on the sheet, today not counted
+(`pinnedDays` in `viewer/hearing-sheet.js`, read over every hearing, not only
+those a pill shows; `buttonsPinned`; the owner, the same day: "don't count
+today", "three days ahead", "Don't count any days that have nothing scheduled
+on them") carries its bar
 from the start, as a `.pinned` row: a click does not close it, Escape leaves it,
 and `selectHearing` never selects it. Marked done (or off calendar) it is no
 longer pinned, so the redraw that follows the mark closes the bar, and from
 then on the row opens on a click like any other. A note row takes the date of
-the row above it (`readHearings`), so it is pinned with that day.
-`PINNED_COURT_DAYS` (3) is the reach; `window.__pinnedCourtDays` overrides it
-for tests (-1: none pinned), and it is part of the list's redraw key.
+the row above it (`readHearings`), so it is pinned with that day. A day
+with only done hearings still counts (they are scheduled); one with only
+hearings off calendar does not. `PINNED_DAYS` (3) is the reach;
+`window.__pinnedDays` overrides it for tests (0: none pinned), and it is part
+of the list's redraw key.
 
 Tests: `test-hearing-sheet.mjs` parts 8 (no buttons until clicked, pinned rows
 and the done one, the labels, Escape), 9b (one column for the status, the right
 margin) and every part that presses a row's button (`pick` first); the unit
-checks of `courtDaysAway` and `buttonsPinned` sit with `daysAwayText`'s.
+checks of `pinnedDays` and `buttonsPinned` sit with `daysAwayText`'s.
 
 ## Claude runs on Home (2026-11-19)
 

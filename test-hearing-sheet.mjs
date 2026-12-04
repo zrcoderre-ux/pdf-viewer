@@ -21,7 +21,7 @@ import { makeZip } from "./viewer/zip.js";
 import { zipEntries, readEntry } from "./viewer/xlsx-read.js";
 import {
   readHearings, parseStyles, caseNumbersIn, caseNumberOfUrl, markOfColor, serialToDate, textToDate, headerColumns,
-  hyperlinkOfFormula, dateNote, namesMatch, parseBriefing, briefingFor, briefingChips, BRIEFING_FILE, parseBriefingFile, refreshText, markHearing, looseFileCounts, placeMatches, findPlace, placeText, placeStale, PLACE_STALE_MS, upcoming, dayText, daysAway, daysAwayText, courtDaysAway, buttonsPinned, PINNED_COURT_DAYS, shortDate, hearingForPlace, nameWords,
+  hyperlinkOfFormula, dateNote, namesMatch, parseBriefing, briefingFor, briefingChips, BRIEFING_FILE, parseBriefingFile, refreshText, markHearing, looseFileCounts, placeMatches, findPlace, placeText, placeStale, PLACE_STALE_MS, upcoming, dayText, daysAway, daysAwayText, pinnedDays, buttonsPinned, PINNED_DAYS, shortDate, hearingForPlace, nameWords,
   fillEcourtLinks, ecourtUrlOf, briefingsFor, motionTag, caseWindowUrl, caseWindowKey,
   pdfCountAt, logPdfCount, newPostings, newFilingFlag,
 } from "./viewer/hearing-sheet.js";
@@ -376,11 +376,17 @@ check("every one from today on", upcoming(hearings, NOW, { all: true }).map((x) 
 check("days said", [dayText(day(2026, 11, 18), NOW), dayText(day(2026, 11, 19), NOW), dayText(day(2027, 1, 8), NOW).includes("2027")], ["Today", "Tomorrow", true]);
 check("how far off a day is, for its heading", [daysAwayText(day(2026, 11, 18), NOW), daysAwayText(day(2026, 11, 19), NOW), daysAwayText(day(2026, 11, 20), NOW), daysAwayText(day(2026, 11, 17), NOW), daysAwayText(day(2026, 11, 15), NOW), daysAway(day(2026, 12, 18), NOW)], ["", "", "in 2 days", "yesterday", "3 days ago", 30]);
 // The owner (2026-12-04): the buttons stay open on the cases 3 days ahead
-// until marked done. Court days: NOW is a Wednesday, so Monday is the third.
-check("court days ahead: weekends not counted", [courtDaysAway(day(2026, 11, 18), NOW), courtDaysAway(day(2026, 11, 20), NOW), courtDaysAway(day(2026, 11, 21), NOW), courtDaysAway(day(2026, 11, 23), NOW), courtDaysAway(day(2026, 11, 17), NOW)], [0, 2, 2, 3, -1]);
-// "don't count today", "three days ahead": Thursday, Friday and Monday.
-check("buttons kept open the next three court days, not today nor after", [day(2026, 11, 18), day(2026, 11, 19), day(2026, 11, 23), day(2026, 11, 24)].map((d) => buttonsPinned({ date: d }, NOW)), [false, true, true, false]);
-check("…nor on one done, off calendar, undated or past", [buttonsPinned({ date: day(2026, 11, 19), mark: "done" }, NOW), buttonsPinned({ date: day(2026, 11, 19), mark: "off" }, NOW), buttonsPinned({ note: "Check POS" }, NOW), buttonsPinned({ date: day(2026, 11, 17) }, NOW), PINNED_COURT_DAYS], [false, false, false, false, 3]);
+// until marked done; "don't count today"; "Don't count any days that have
+// nothing scheduled on them". NOW is Wednesday the 18th.
+{
+  const H = [day(2026, 11, 18), day(2026, 11, 19), day(2026, 11, 19), day(2026, 11, 23), day(2026, 11, 25), day(2026, 11, 30), day(2026, 11, 17)].map((date) => ({ date }));
+  const near = pinnedDays(H, NOW);
+  check("the next three days with hearings, not today, the empty days between skipped", [...near], [1, 5, 7]);
+  check("buttons kept open on those days, not today nor after", [day(2026, 11, 18), day(2026, 11, 19), day(2026, 11, 25), day(2026, 11, 30)].map((d) => buttonsPinned({ date: d }, NOW, near)), [false, true, true, false]);
+  check("…nor on one done, off calendar or undated", [buttonsPinned({ date: day(2026, 11, 19), mark: "done" }, NOW, near), buttonsPinned({ date: day(2026, 11, 19), mark: "off" }, NOW, near), buttonsPinned({ note: "Check POS" }, NOW, near), PINNED_DAYS], [false, false, false, 3]);
+  const offOnly = pinnedDays([...H, { date: day(2026, 11, 20), mark: "off" }, { date: day(2026, 11, 24), mark: "done" }], NOW);
+  check("a day with only hearings off calendar is not counted; one with only done hearings is", [...offOnly], [1, 5, 6]);
+}
 check("Date Submitted said short", [shortDate(day(2026, 11, 12), NOW), shortDate(day(2025, 11, 12), NOW)], ["11/12", "11/12/25"]);
 check("a folder's hearing: the next one for its case", hearingForPlace(hearings, { name: "Jane Doe Initech", numbers: ["26STCV09999"] }, NOW).row, 5);
 check("…else the latest past one", hearingForPlace(hearings, { name: "Doe Initech", numbers: ["99STCV99999"] }, NOW).row, 8);
@@ -544,7 +550,7 @@ async function browserPart() {
       window.open = (url) => { window.__opened.push(url); return null; };
       // No row keeps its buttons open by date here (part 8 turns that on and
       // off), so these hearings, dated from today, read the same any weekday.
-      window.__pinnedCourtDays = -1;
+      window.__pinnedDays = 0;
       window.dispatchEvent(new Event("focus"));
     }, { sheetBytes });
     await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-item").length === 5, null, { timeout: 10000 });
@@ -578,13 +584,11 @@ async function browserPart() {
       await shell.mouse.move(st.x - 200, st.y + st.height / 2, { steps: 3 });
       await shell.waitForTimeout(450);
       check("resting the pointer on a case opens nothing: a click does", await sel(), []);
-      await shell.evaluate(() => { window.__pinnedCourtDays = 30; window.dispatchEvent(new Event("focus")); });
+      await shell.evaluate(() => { window.__pinnedDays = 30; window.dispatchEvent(new Event("focus")); });
       await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-row.pinned").length > 0, null, { timeout: 10000 });
-      // Which are near depends on the weekday (a hearing dated on a weekend is
-      // no court day off): worked out from the same dates, the note row on the
-      // day above it, the done one never.
-      const near = [["25STCV12345", inDays(2)], ["24STCV00777", inDays(2)], ["26STCV09999", inDays(3)], ["22STCV05555", inDays(5)]]
-        .filter(([, at]) => buttonsPinned({ date: at }, Date.now(), 30)).map(([n]) => n);
+      // Every day ahead with a hearing is near here (30 of them); the done
+      // one never, the note row on the day above it.
+      const near = ["25STCV12345", "24STCV00777", "26STCV09999", "22STCV05555"];
       check("a hearing coming up keeps its buttons open without a click (a note row takes the day above it); not one done",
         await pinnedNames(), near.map((n) => [n, true]));
       if (near.length) {
@@ -598,7 +602,7 @@ async function browserPart() {
       await nameRow("23STCV04444").locator(".ci-num").click();
       await shell.keyboard.press("Escape");
       check("…Escape closes the one clicked open, not the ones coming up", [await sel(), await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length)], [[], near.length]);
-      await shell.evaluate(() => { window.__pinnedCourtDays = -1; window.dispatchEvent(new Event("focus")); });
+      await shell.evaluate(() => { window.__pinnedDays = 0; window.dispatchEvent(new Event("focus")); });
       await shell.waitForFunction(() => !document.querySelector("#hearing-list .hearing-row.pinned"), null, { timeout: 10000 });
       check("…and with none coming up, none open", await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length), 0);
       await shell.mouse.move(5, 5);

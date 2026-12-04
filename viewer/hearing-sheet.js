@@ -1006,37 +1006,33 @@ export function daysAway(at, now) {
 }
 
 /**
- * Court days from today to `at`: 0 today, 1 the next weekday, and so on;
- * -1 for a day already past. Weekends are skipped; court holidays are not
- * known here, so one counts as a court day.
+ * The days whose hearings keep their buttons showing without a click on Home
+ * (the owner, 2026-12-04: "For the cases 3 days ahead keep the buttons on,
+ * until they are marked done, then hide them unless clicked"; "don't count
+ * today", "three days ahead", "Don't count any days that have nothing
+ * scheduled on them"): the next PINNED_DAYS days after today that have a
+ * hearing on the sheet, as `daysAway` numbers. A day counts whatever its
+ * hearings' marks, done ones too (they are still scheduled), but not one
+ * with only hearings off calendar.
  */
-export function courtDaysAway(at, now) {
-  if (!at) return -1;
-  const n = daysAway(at, now);
-  if (n < 0) return -1;
-  let count = 0;
-  const d = new Date(now); d.setHours(12, 0, 0, 0);
-  for (let i = 1; i <= n; i++) {
-    d.setDate(d.getDate() + 1);
-    const wd = d.getDay();
-    if (wd !== 0 && wd !== 6) count++;
+export const PINNED_DAYS = 3;
+export function pinnedDays(hearings, now, n = PINNED_DAYS) {
+  const ahead = new Set();
+  for (const h of hearings || []) {
+    if (!h || !h.date || h.mark === "off") continue;
+    const d = daysAway(h.date, now);
+    if (d >= 1) ahead.add(d);
   }
-  return count;
+  return new Set([...ahead].sort((x, y) => x - y).slice(0, Math.max(0, n)));
 }
 
 /**
- * Whether a hearing's buttons stay showing without a click on Home (the
- * owner, 2026-12-04: "For the cases 3 days ahead keep the buttons on, until
- * they are marked done, then hide them unless clicked"; "don't count today",
- * "three days ahead"): a hearing on one of the next PINNED_COURT_DAYS court
- * days after today (not today's), not yet marked
- * done (nor off calendar, which leaves nothing to work up).
+ * Whether `hg`'s buttons stay showing: on one of `days` (from `pinnedDays`)
+ * and not yet marked done (nor off calendar, which leaves nothing to work up).
  */
-export const PINNED_COURT_DAYS = 3;
-export function buttonsPinned(hg, now, days = PINNED_COURT_DAYS) {
-  if (!hg || !hg.date || hg.mark === "done" || hg.mark === "off") return false;
-  const d = courtDaysAway(hg.date, now);
-  return d >= 1 && d <= days;
+export function buttonsPinned(hg, now, days) {
+  if (!hg || !hg.date || hg.mark === "done" || hg.mark === "off" || !days) return false;
+  return days.has(daysAway(hg.date, now));
 }
 
 /** "in 2 days", "3 days ago"; "" for today and tomorrow, which dayText names. */

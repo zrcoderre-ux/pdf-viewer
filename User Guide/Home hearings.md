@@ -112,8 +112,8 @@ names: **Open case folder** (or **Find its
 folder…** when Home hasn't found it), **eCourt**, **Done**, **Off calendar** or
 **On calendar**, **Claude run**, **Word**, **Log to share**, and **Prioritize**
 or ▲ ▼ ✕ for PDF-Linker's line. Click it again or press Escape to close the bar.
-**Hearings in the next three court days keep their buttons open** without a
-click (the next three weekdays, not today; court holidays aren't known), until
+**Hearings on the next three days with hearings keep their buttons open**
+without a click (not today, and days with nothing on the sheet aren't counted), until
 you mark them Done or Off calendar. After that they close, and open on a click
 like any other case.
 **Double-click** a case to open its folder at once. Only one case is selected

@@ -2606,7 +2606,7 @@ const noteKey = (hg) => `${hg.sheet}|${hg.row}|${hg.caseName}`;
 //
 // Opened by a click (the owner, 2026-12-04: "lets switch back to defualt off,
 // on on click"; for a while, 2026-12-03, they opened on hover instead). A
-// hearing within the next PINNED_COURT_DAYS court days keeps its buttons
+// hearing on one of the next PINNED_DAYS days with hearings keeps its buttons
 // showing without one until it is marked done (hearing-sheet.js,
 // buttonsPinned: "For the cases 3 days ahead keep the buttons on, until they
 // are marked done, then hid them unless clicked"); such a row is `.pinned`,
@@ -2616,8 +2616,8 @@ const noteKey = (hg) => `${hg.sheet}|${hg.row}|${hg.caseName}`;
 // the bar above it and pulls the row up; where the page can scroll back by
 // as much, it does (`keepRowPut`), and the row stays under the pointer.
 let selectedHearing = "";
-// How many court days ahead keep their buttons open (a test sets its own).
-const pinnedCourtDays = () => (typeof window.__pinnedCourtDays === "number" ? window.__pinnedCourtDays : hearingLib.PINNED_COURT_DAYS);
+// How many days with hearings ahead keep their buttons open (a test sets its own).
+const pinnedDayCount = () => (typeof window.__pinnedDays === "number" ? window.__pinnedDays : hearingLib.PINNED_DAYS);
 function selectHearing(row, key, on) {
   const list = document.getElementById("hearing-list");
   const keep = on && row ? keepRowPut(row) : () => {};
@@ -2870,12 +2870,14 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     (calLog || []).map((e) => e.id + (e.undone ? "u" : "") + (e.cleared ? "c" : "") + (e.resolved ? "r" : "")).join(","), calState.waiting, calState.why, calState.refused.length,
     hv.runs ? hv.runs.key : "", Math.floor(now / 120000),
     (hearingEdits || []).length, editsError ? 1 : 0, hv.briefing ? hv.briefing.key || (hv.briefing.none ? "none" : "") : "",
-    Math.floor(now / 600000), canAskClaude() ? "claude" : "", hearingFilter, pinnedCourtDays(),
+    Math.floor(now / 600000), canAskClaude() ? "claude" : "", hearingFilter, pinnedDayCount(),
     ...items.map((it) => { const { hg, place, r, controls, inDl } = it; return [it.older ? it.older.name : "", hg.sheet, hg.row, hg.date, hg.caseName, hg.motion, hg.mark, hg.waiting ? 1 : 0, hg.note, hg.noteWaiting ? 1 : 0, inDl ? 1 : 0, hearingLib.ecourtUrlOf(hg), hg.submitted, hg.submittedText,
       place ? place.kind + ":" + place.name + ":" + (r && r.inTree ? r.chain.join("/") : "") : "", r ? [folderSt(r).text, folderSt(r).tone, folderSt(r).sub || ""].join("/") : "",
       controls ? folderControlsSig(r, line) : "", (() => { const f = hv.newFiling && hv.newFiling.get(it); return f ? [f.missing, f.since, f.now, f.what.join("/")].join(":") : ""; })()].join("|"); })].join("\n");
   if (sig === hearingsShown) return;
   hearingsShown = sig;
+  // The next few days with something on the sheet, every hearing counted (not only those a pill shows).
+  const nearDays = hearingLib.pinnedDays(all, now, pinnedDayCount());
 
   const linkBtn = document.getElementById("hearings-link");
   linkBtn.textContent = sheet.state === "none" ? "Link hearings sheet…" : sheet.state === "locked" ? "Allow hearings sheet" : "Change sheet…";
@@ -3256,10 +3258,10 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     // A click opens the case's buttons and a second closes them; a double
     // click opens the case folder (the owner: "I could click on the case
     // first to select it, and only then would all the buttons appear").
-    // A hearing in the next few court days, not yet done, has them open
+    // A hearing on one of the next few days with hearings, not yet done, has them open
     // already (buttonsPinned), and a click leaves them.
     const selKey = noteKey(hg);
-    const pinned = hearingLib.buttonsPinned(hg, now, pinnedCourtDays());
+    const pinned = hearingLib.buttonsPinned(hg, now, nearDays);
     b.setAttribute("aria-expanded", pinned || selectedHearing === selKey ? "true" : "false");
     b.addEventListener("click", (e) => {
       if (e.detail >= 2) { if (!pinned) selectHearing(row, selKey, true); openIt(); return; }
