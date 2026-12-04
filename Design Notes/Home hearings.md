@@ -604,9 +604,10 @@ ahead keep the buttons on, until they are marked done, then hid them unless
 clicked". Hover is gone (`hoverHearings`, `HOVER_OPEN_MS`, `overSpan` and
 `HOVER_SPAN_W` removed): a click selects a case and opens its bar, a second
 click or Escape closes it, a double click opens the folder. A hearing from
-today through the third court day ahead (`buttonsPinned` in
+the next three court days, today not counted (`buttonsPinned` in
 `viewer/hearing-sheet.js`: `courtDaysAway` counts weekdays after today, so on a
-Wednesday that is through Monday; court holidays are not known) carries its bar
+Wednesday that is Thursday, Friday and Monday; court holidays are not known;
+the owner, the same day: "don't count today", "three days ahead") carries its bar
 from the start, as a `.pinned` row: a click does not close it, Escape leaves it,
 and `selectHearing` never selects it. Marked done (or off calendar) it is no
 longer pinned, so the redraw that follows the mark closes the bar, and from

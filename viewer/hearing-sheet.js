@@ -1027,15 +1027,16 @@ export function courtDaysAway(at, now) {
 /**
  * Whether a hearing's buttons stay showing without a click on Home (the
  * owner, 2026-12-04: "For the cases 3 days ahead keep the buttons on, until
- * they are marked done, then hide them unless clicked"): a hearing from
- * today through the PINNED_COURT_DAYS-th court day after it, not yet marked
+ * they are marked done, then hide them unless clicked"; "don't count today",
+ * "three days ahead"): a hearing on one of the next PINNED_COURT_DAYS court
+ * days after today (not today's), not yet marked
  * done (nor off calendar, which leaves nothing to work up).
  */
 export const PINNED_COURT_DAYS = 3;
 export function buttonsPinned(hg, now, days = PINNED_COURT_DAYS) {
   if (!hg || !hg.date || hg.mark === "done" || hg.mark === "off") return false;
   const d = courtDaysAway(hg.date, now);
-  return d >= 0 && d <= days;
+  return d >= 1 && d <= days;
 }
 
 /** "in 2 days", "3 days ago"; "" for today and tomorrow, which dayText names. */

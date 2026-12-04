@@ -378,7 +378,8 @@ check("how far off a day is, for its heading", [daysAwayText(day(2026, 11, 18), 
 // The owner (2026-12-04): the buttons stay open on the cases 3 days ahead
 // until marked done. Court days: NOW is a Wednesday, so Monday is the third.
 check("court days ahead: weekends not counted", [courtDaysAway(day(2026, 11, 18), NOW), courtDaysAway(day(2026, 11, 20), NOW), courtDaysAway(day(2026, 11, 21), NOW), courtDaysAway(day(2026, 11, 23), NOW), courtDaysAway(day(2026, 11, 17), NOW)], [0, 2, 2, 3, -1]);
-check("buttons kept open from today through the third court day, not after", [day(2026, 11, 18), day(2026, 11, 23), day(2026, 11, 24)].map((d) => buttonsPinned({ date: d }, NOW)), [true, true, false]);
+// "don't count today", "three days ahead": Thursday, Friday and Monday.
+check("buttons kept open the next three court days, not today nor after", [day(2026, 11, 18), day(2026, 11, 19), day(2026, 11, 23), day(2026, 11, 24)].map((d) => buttonsPinned({ date: d }, NOW)), [false, true, true, false]);
 check("…nor on one done, off calendar, undated or past", [buttonsPinned({ date: day(2026, 11, 19), mark: "done" }, NOW), buttonsPinned({ date: day(2026, 11, 19), mark: "off" }, NOW), buttonsPinned({ note: "Check POS" }, NOW), buttonsPinned({ date: day(2026, 11, 17) }, NOW), PINNED_COURT_DAYS], [false, false, false, false, 3]);
 check("Date Submitted said short", [shortDate(day(2026, 11, 12), NOW), shortDate(day(2025, 11, 12), NOW)], ["11/12", "11/12/25"]);
 check("a folder's hearing: the next one for its case", hearingForPlace(hearings, { name: "Jane Doe Initech", numbers: ["26STCV09999"] }, NOW).row, 5);
@@ -579,17 +580,24 @@ async function browserPart() {
       check("resting the pointer on a case opens nothing: a click does", await sel(), []);
       await shell.evaluate(() => { window.__pinnedCourtDays = 30; window.dispatchEvent(new Event("focus")); });
       await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-row.pinned").length > 0, null, { timeout: 10000 });
+      // Which are near depends on the weekday (a hearing dated on a weekend is
+      // no court day off): worked out from the same dates, the note row on the
+      // day above it, the done one never.
+      const near = [["25STCV12345", inDays(2)], ["24STCV00777", inDays(2)], ["26STCV09999", inDays(3)], ["22STCV05555", inDays(5)]]
+        .filter(([, at]) => buttonsPinned({ date: at }, Date.now(), 30)).map(([n]) => n);
       check("a hearing coming up keeps its buttons open without a click (a note row takes the day above it); not one done",
-        await pinnedNames(), [["25STCV12345", true], ["24STCV00777", true], ["26STCV09999", true], ["22STCV05555", true]]);
-      await nameRow("26STCV09999").locator(".ci-num").click();
-      check("…a click does not close them", [await nameRow("26STCV09999").locator(".hearing-tools").count(), await sel()], [1, []]);
+        await pinnedNames(), near.map((n) => [n, true]));
+      if (near.length) {
+        await nameRow(near[0]).locator(".ci-num").click();
+        check("…a click does not close them", [await nameRow(near[0]).locator(".hearing-tools").count(), await sel()], [1, []]);
+      }
       await nameRow("23STCV04444").locator(".ci-num").click();
-      check("…the one done opens on a click, beside them", [await sel(), await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length)], [["23STCV04444"], 5]);
+      check("…the one done opens on a click, beside them", [await sel(), await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length)], [["23STCV04444"], near.length + 1]);
       await nameRow("23STCV04444").locator(".ci-num").click();
-      check("…and closes on another", [await sel(), await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length)], [[], 4]);
+      check("…and closes on another", [await sel(), await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length)], [[], near.length]);
       await nameRow("23STCV04444").locator(".ci-num").click();
       await shell.keyboard.press("Escape");
-      check("…Escape closes the one clicked open, not the ones coming up", [await sel(), await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length)], [[], 4]);
+      check("…Escape closes the one clicked open, not the ones coming up", [await sel(), await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length)], [[], near.length]);
       await shell.evaluate(() => { window.__pinnedCourtDays = -1; window.dispatchEvent(new Event("focus")); });
       await shell.waitForFunction(() => !document.querySelector("#hearing-list .hearing-row.pinned"), null, { timeout: 10000 });
       check("…and with none coming up, none open", await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length), 0);

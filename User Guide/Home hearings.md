@@ -113,7 +113,7 @@ folder…** when Home hasn't found it), **eCourt**, **Done**, **Off calendar** o
 **On calendar**, **Claude run**, **Word**, **Log to share**, and **Prioritize**
 or ▲ ▼ ✕ for PDF-Linker's line. Click it again or press Escape to close the bar.
 **Hearings in the next three court days keep their buttons open** without a
-click (today through the third weekday ahead; court holidays aren't known), until
+click (the next three weekdays, not today; court holidays aren't known), until
 you mark them Done or Off calendar. After that they close, and open on a click
 like any other case.
 **Double-click** a case to open its folder at once. Only one case is selected
