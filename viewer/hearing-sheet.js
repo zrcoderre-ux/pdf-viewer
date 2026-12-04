@@ -1005,6 +1005,39 @@ export function daysAway(at, now) {
   return Math.round((a.getTime() - d.getTime()) / 86400000);
 }
 
+/**
+ * Court days from today to `at`: 0 today, 1 the next weekday, and so on;
+ * -1 for a day already past. Weekends are skipped; court holidays are not
+ * known here, so one counts as a court day.
+ */
+export function courtDaysAway(at, now) {
+  if (!at) return -1;
+  const n = daysAway(at, now);
+  if (n < 0) return -1;
+  let count = 0;
+  const d = new Date(now); d.setHours(12, 0, 0, 0);
+  for (let i = 1; i <= n; i++) {
+    d.setDate(d.getDate() + 1);
+    const wd = d.getDay();
+    if (wd !== 0 && wd !== 6) count++;
+  }
+  return count;
+}
+
+/**
+ * Whether a hearing's buttons stay showing without a click on Home (the
+ * owner, 2026-12-04: "For the cases 3 days ahead keep the buttons on, until
+ * they are marked done, then hide them unless clicked"): a hearing from
+ * today through the PINNED_COURT_DAYS-th court day after it, not yet marked
+ * done (nor off calendar, which leaves nothing to work up).
+ */
+export const PINNED_COURT_DAYS = 3;
+export function buttonsPinned(hg, now, days = PINNED_COURT_DAYS) {
+  if (!hg || !hg.date || hg.mark === "done" || hg.mark === "off") return false;
+  const d = courtDaysAway(hg.date, now);
+  return d >= 0 && d <= days;
+}
+
 /** "in 2 days", "3 days ago"; "" for today and tomorrow, which dayText names. */
 export function daysAwayText(at, now) {
   if (!at) return "";

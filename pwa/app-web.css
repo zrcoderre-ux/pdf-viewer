@@ -899,7 +899,7 @@ body.dragging.has-tabs:not(.home-open) #tab-views::after {
 
 /* The note: shown where there is one; an empty one on hover or selection. */
 .home-app .hearing-row .ci-note:not(.has):not(.open):not(.waiting) { opacity: 0; transition: opacity 0.12s; }
-.home-app .hearing-row:hover .ci-note, .home-app .hearing-row.selected .ci-note, .home-app .hearing-row .ci-note:focus-visible { opacity: 1; }
+.home-app .hearing-row:hover .ci-note, .home-app .hearing-row.selected .ci-note, .home-app .hearing-row.pinned .ci-note, .home-app .hearing-row .ci-note:focus-visible { opacity: 1; }
 
 /* Day headings: the day, how far off, how many; today and tomorrow lit. */
 .home-app .hearing-day { display: flex; align-items: baseline; gap: 0; font-size: var(--fs-meta, 12.5px); padding: 9px 16px; }

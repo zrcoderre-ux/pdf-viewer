@@ -21,7 +21,7 @@ import { makeZip } from "./viewer/zip.js";
 import { zipEntries, readEntry } from "./viewer/xlsx-read.js";
 import {
   readHearings, parseStyles, caseNumbersIn, caseNumberOfUrl, markOfColor, serialToDate, textToDate, headerColumns,
-  hyperlinkOfFormula, dateNote, namesMatch, parseBriefing, briefingFor, briefingChips, BRIEFING_FILE, parseBriefingFile, refreshText, markHearing, looseFileCounts, placeMatches, findPlace, placeText, placeStale, PLACE_STALE_MS, upcoming, dayText, daysAway, daysAwayText, shortDate, hearingForPlace, nameWords,
+  hyperlinkOfFormula, dateNote, namesMatch, parseBriefing, briefingFor, briefingChips, BRIEFING_FILE, parseBriefingFile, refreshText, markHearing, looseFileCounts, placeMatches, findPlace, placeText, placeStale, PLACE_STALE_MS, upcoming, dayText, daysAway, daysAwayText, courtDaysAway, buttonsPinned, PINNED_COURT_DAYS, shortDate, hearingForPlace, nameWords,
   fillEcourtLinks, ecourtUrlOf, briefingsFor, motionTag, caseWindowUrl, caseWindowKey,
   pdfCountAt, logPdfCount, newPostings, newFilingFlag,
 } from "./viewer/hearing-sheet.js";
@@ -375,6 +375,11 @@ check("upcoming, unmarked, by date", upcoming(hearings, NOW).map((x) => x.row), 
 check("every one from today on", upcoming(hearings, NOW, { all: true }).map((x) => x.row), [3, 4, 5, 6, 7, 10]);
 check("days said", [dayText(day(2026, 11, 18), NOW), dayText(day(2026, 11, 19), NOW), dayText(day(2027, 1, 8), NOW).includes("2027")], ["Today", "Tomorrow", true]);
 check("how far off a day is, for its heading", [daysAwayText(day(2026, 11, 18), NOW), daysAwayText(day(2026, 11, 19), NOW), daysAwayText(day(2026, 11, 20), NOW), daysAwayText(day(2026, 11, 17), NOW), daysAwayText(day(2026, 11, 15), NOW), daysAway(day(2026, 12, 18), NOW)], ["", "", "in 2 days", "yesterday", "3 days ago", 30]);
+// The owner (2026-12-04): the buttons stay open on the cases 3 days ahead
+// until marked done. Court days: NOW is a Wednesday, so Monday is the third.
+check("court days ahead: weekends not counted", [courtDaysAway(day(2026, 11, 18), NOW), courtDaysAway(day(2026, 11, 20), NOW), courtDaysAway(day(2026, 11, 21), NOW), courtDaysAway(day(2026, 11, 23), NOW), courtDaysAway(day(2026, 11, 17), NOW)], [0, 2, 2, 3, -1]);
+check("buttons kept open from today through the third court day, not after", [day(2026, 11, 18), day(2026, 11, 23), day(2026, 11, 24)].map((d) => buttonsPinned({ date: d }, NOW)), [true, true, false]);
+check("…nor on one done, off calendar, undated or past", [buttonsPinned({ date: day(2026, 11, 19), mark: "done" }, NOW), buttonsPinned({ date: day(2026, 11, 19), mark: "off" }, NOW), buttonsPinned({ note: "Check POS" }, NOW), buttonsPinned({ date: day(2026, 11, 17) }, NOW), PINNED_COURT_DAYS], [false, false, false, false, 3]);
 check("Date Submitted said short", [shortDate(day(2026, 11, 12), NOW), shortDate(day(2025, 11, 12), NOW)], ["11/12", "11/12/25"]);
 check("a folder's hearing: the next one for its case", hearingForPlace(hearings, { name: "Jane Doe Initech", numbers: ["26STCV09999"] }, NOW).row, 5);
 check("…else the latest past one", hearingForPlace(hearings, { name: "Doe Initech", numbers: ["99STCV99999"] }, NOW).row, 8);
@@ -536,6 +541,9 @@ async function browserPart() {
       db.close();
       window.__opened = [];
       window.open = (url) => { window.__opened.push(url); return null; };
+      // No row keeps its buttons open by date here (part 8 turns that on and
+      // off), so these hearings, dated from today, read the same any weekday.
+      window.__pinnedCourtDays = -1;
       window.dispatchEvent(new Event("focus"));
     }, { sheetBytes });
     await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-item").length === 5, null, { timeout: 10000 });
@@ -557,52 +565,34 @@ async function browserPart() {
     check("…only that row has them", await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length), 1);
     await shell.keyboard.press("Escape");
     check("…and Escape closes them", await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length), 0);
-    // The owner (2026-12-03): the buttons on hover, not a click, and always
-    // under the case. Going down the list, the case pointed at stays under the
-    // pointer; where the page can scroll back, it does not move at all.
+    // The owner (2026-12-04): "lets switch back to defualt off, on on click.
+    // For the cases 3 days ahead keep the buttons on, until they are marked
+    // done, then hid them unless clicked". Here every dated hearing is near.
     {
       const nameRow = (n) => shell.locator(`#hearing-list .hearing-row:has(.ri-name:has-text("${n}"))`);
-      // Over the case's name, inside the strip its buttons take up.
-      const at = async (n) => { const r = await nameRow(n).boundingBox(); const b = await nameRow(n).locator(".ci-num").boundingBox(); return { x: r.x + 200, y: b.y + 4 }; };
-      const top = (n) => nameRow(n).locator(".ci-num").evaluate((e) => Math.round(e.getBoundingClientRect().top));
+      const pinnedNames = () => shell.$$eval("#hearing-list .hearing-row.pinned", (rs) => rs.map((r) => [r.querySelector(".ri-name").textContent.slice(0, 11), !!r.querySelector(".hearing-tools")]));
       const sel = () => shell.$$eval("#hearing-list .hearing-row.selected .ri-name", (n) => n.map((x) => x.textContent.slice(0, 11)));
-      const under = () => shell.$$eval("#hearing-list .hearing-row.selected", (rs) => rs.map((r) => r.lastElementChild.classList.contains("hearing-tools") && r.querySelector(".hearing-tools").getBoundingClientRect().top >= r.querySelector(".ci-num").getBoundingClientRect().bottom));
-      const onSelected = (p) => shell.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest(".hearing-row.selected"), p);
-      // Only over the strip the buttons take up: not over the status column.
-      const st = await nameRow("24STCV00777").locator(".ci-status").boundingBox();
-      await shell.mouse.move(st.x + st.width / 2 - 20, st.y + st.height / 2, { steps: 2 });
-      await shell.mouse.move(st.x + st.width / 2, st.y + st.height / 2, { steps: 3 });
+      const st = await nameRow("22STCV05555").locator(".ci-status").boundingBox();
+      await shell.mouse.move(st.x + 10, st.y + st.height / 2, { steps: 3 });
+      await shell.mouse.move(st.x - 200, st.y + st.height / 2, { steps: 3 });
       await shell.waitForTimeout(450);
-      check("resting over a case's status, right of where its buttons go, opens nothing", await sel(), []);
-      let p = await at("24STCV00777");
-      await shell.mouse.move(p.x - 30, p.y, { steps: 2 });
-      await shell.mouse.move(p.x, p.y, { steps: 3 });
-      await shell.waitForTimeout(450);
-      check("resting on a case opens its buttons, without a click, under it", [await sel(), await under()], [["24STCV00777"], [true]]);
-      p = await at("26STCV09999");
-      await shell.mouse.move(p.x, p.y, { steps: 4 });
-      await shell.waitForTimeout(450);
-      check("…going down to the next, under it too", [await sel(), await under()], [["26STCV09999"], [true]]);
-      check("…and the pointer is still on that case", await onSelected(p), true);
-      const upBefore = await top("25STCV12345");
-      p = await at("25STCV12345");
-      await shell.mouse.move(p.x, p.y, { steps: 4 });
-      await shell.waitForTimeout(450);
-      check("…going up, under it, and that row has not moved", [await sel(), await under(), await top("25STCV12345")], [["25STCV12345"], [true], upBefore]);
-      await shell.mouse.move(p.x, p.y + 300, { steps: 1 });
-      check("…a sweep past rows opens none of them", await sel(), ["25STCV12345"]);
-      // A page scrolled down: the row going down to does not move at all.
-      const vp = shell.viewportSize();
-      await shell.setViewportSize({ width: vp.width, height: 460 });
-      await nameRow("23STCV04444").scrollIntoViewIfNeeded();
-      await shell.evaluate(() => { const r = document.querySelector("#hearing-list .hearing-row"); let b = r.parentElement; while (b && !(/(auto|scroll)/.test(getComputedStyle(b).overflowY) && b.scrollHeight > b.clientHeight)) b = b.parentElement; (b || document.scrollingElement).scrollTop += 120; });
-      const scrolledBefore = await top("24STCV00777");
-      p = await at("24STCV00777");
-      await shell.mouse.move(p.x, p.y, { steps: 4 });
-      await shell.waitForTimeout(450);
-      check("…scrolled, the case gone down to stays where it was", [await sel(), await top("24STCV00777")], [["24STCV00777"], scrolledBefore]);
-      await shell.setViewportSize(vp);
+      check("resting the pointer on a case opens nothing: a click does", await sel(), []);
+      await shell.evaluate(() => { window.__pinnedCourtDays = 30; window.dispatchEvent(new Event("focus")); });
+      await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-row.pinned").length > 0, null, { timeout: 10000 });
+      check("a hearing coming up keeps its buttons open without a click (a note row takes the day above it); not one done",
+        await pinnedNames(), [["25STCV12345", true], ["24STCV00777", true], ["26STCV09999", true], ["22STCV05555", true]]);
+      await nameRow("26STCV09999").locator(".ci-num").click();
+      check("…a click does not close them", [await nameRow("26STCV09999").locator(".hearing-tools").count(), await sel()], [1, []]);
+      await nameRow("23STCV04444").locator(".ci-num").click();
+      check("…the one done opens on a click, beside them", [await sel(), await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length)], [["23STCV04444"], 5]);
+      await nameRow("23STCV04444").locator(".ci-num").click();
+      check("…and closes on another", [await sel(), await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length)], [[], 4]);
+      await nameRow("23STCV04444").locator(".ci-num").click();
       await shell.keyboard.press("Escape");
+      check("…Escape closes the one clicked open, not the ones coming up", [await sel(), await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length)], [[], 4]);
+      await shell.evaluate(() => { window.__pinnedCourtDays = -1; window.dispatchEvent(new Event("focus")); });
+      await shell.waitForFunction(() => !document.querySelector("#hearing-list .hearing-row.pinned"), null, { timeout: 10000 });
+      check("…and with none coming up, none open", await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length), 0);
       await shell.mouse.move(5, 5);
     }
     check("…an Order Template Input sheet three days old is no sign of Doe v. Globex", got[1].status, "Not downloaded");
