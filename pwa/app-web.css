@@ -898,8 +898,13 @@ body.dragging.has-tabs:not(.home-open) #tab-views::after {
 .home-app .hearing-row.alt:not(.selected):not(:hover) { background: var(--c-row-alt); }
 
 /* The note: shown where there is one; an empty one on hover or selection. */
-.home-app .hearing-row .ci-note:not(.has):not(.open):not(.waiting) { opacity: 0; transition: opacity 0.12s; }
-.home-app .hearing-row:hover .ci-note, .home-app .hearing-row.selected .ci-note, .home-app .hearing-row.pinned .ci-note, .home-app .hearing-row .ci-note:focus-visible { opacity: 1; }
+/* (The hiding rule once outranked the one that showed it, so an empty note
+   never appeared at all: the row states are now in the hiding rule itself.) */
+.home-app .hearing-row .ci-note { transition: opacity 0.12s; }
+.home-app .hearing-row:not(:hover):not(.selected):not(.pinned) .ci-note:not(.has):not(.open):not(.waiting):not(:focus-visible) { opacity: 0; }
+.home-app .hearing-row:hover .ci-note:not(.has), .home-app .hearing-row.selected .ci-note:not(.has), .home-app .hearing-row.pinned .ci-note:not(.has) { opacity: 0.7; }
+.home-app .hearing-row .ci-note:not(.has):hover, .home-app .hearing-row .ci-note.open { opacity: 1; }
+.home-app .hearing-tools button.ci-ico.ci-note-btn.on, .home-app .hearing-tools button.ci-ico.ci-note-btn.on:hover { color: var(--c-warn); }
 
 /* Day headings: the day, how far off, how many; today and tomorrow lit. */
 .home-app .hearing-day { display: flex; align-items: baseline; gap: 0; font-size: var(--fs-meta, 12.5px); padding: 9px 16px; }

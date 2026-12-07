@@ -1102,3 +1102,26 @@ not yet due keeps its plain chip, a reply actually filed still shows, and the
 Opp chip keeps its own late or missing state. E-Court Suite 3.49.47 sends such
 an entry with `reply` null once the opposition's date passes, as its widget
 already drops the reply (`oppAbsent`); the check here covers older entries.
+
+## Notes findable again (2026-12-07)
+
+The owner: "add back the ability to add notes to cases". Nothing had been
+taken out: the sticky note, its panel and `setHearingNote` were all there and
+tested (Playwright clicks an element at opacity 0). But the rule that hides an
+empty note (`.ci-note:not(.has):not(.open):not(.waiting)`, three `:not`s)
+outranked the rule meant to show it on a hovered, selected or pinned row, so
+an empty note was never drawn and nothing on the screen said one could be
+added. Two changes:
+
+- The row states are now inside the hiding rule itself
+  (`.hearing-row:not(:hover):not(.selected):not(.pinned) .ci-note…`), so an
+  empty note shows (0.7, 1 under the pointer) on a row hovered, selected or
+  with its buttons kept open.
+- The row's labelled buttons carry **Add note** / **Edit note**
+  (`.ci-note-btn`, after Off calendar, where the sheet can be written); it
+  clicks the row's own sticky note, so there is one panel and one way a note
+  is written.
+
+Tests: `test-hearing-sheet.mjs` part 13 (an empty note not drawn at rest,
+drawn under the pointer; the button's two labels; it opens and closes the
+note).
