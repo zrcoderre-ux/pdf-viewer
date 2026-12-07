@@ -1312,12 +1312,16 @@ body.flag-mode .page-body ::selection { background-color: rgba(244, 67, 54, 0.38
   position: fixed; z-index: 36; display: flex; flex-direction: column; gap: 6px; width: 420px; max-width: calc(100vw - 8px);
   background: var(--chrome); border: 1px solid var(--btn-border); border-radius: 6px; padding: 10px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); font-size: 12px;
+  /* Never taller than the window: the report takes what is left and scrolls,
+     and the buttons under it stay on screen (placeDiagPop sets the top). */
+  max-height: calc(100vh - 8px); box-sizing: border-box; overflow: auto;
 }
+#diag-pop > * { flex: none; }
 #diag-pop[hidden], #diag-pop [hidden] { display: none; }
 #diag-pop .dg-head { line-height: 1.4; word-break: break-word; }
 #diag-pop .dg-label { color: var(--text-muted); line-height: 1.4; }
 #diag-pop textarea { font: inherit; font-size: 12px; resize: vertical; min-height: 44px; background: var(--btn); color: var(--text); border: 1px solid var(--btn-border); border-radius: 4px; padding: 5px; }
-#diag-pop pre { margin: 0; max-height: 45vh; overflow: auto; white-space: pre; font-size: 11px; line-height: 1.35; background: var(--inset); color: var(--text); border: 1px solid var(--btn-border); border-radius: 4px; padding: 6px; }
+#diag-pop pre { margin: 0; max-height: 45vh; flex: 0 1 auto; min-height: 48px; overflow: auto; white-space: pre; font-size: 11px; line-height: 1.35; background: var(--inset); color: var(--text); border: 1px solid var(--btn-border); border-radius: 4px; padding: 6px; }
 #diag-pop .dg-note { margin: 0; color: var(--text-muted); line-height: 1.4; word-break: break-word; }
 #diag-pop .dg-note:empty { display: none; }
 #diag-pop .dg-note.error { color: #e53935; }

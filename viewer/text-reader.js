@@ -26897,21 +26897,38 @@ function openDiagPop(i, anchor) {
   setDiagNote("");
   diagPop.hidden = false;
   const r = anchor.getBoundingClientRect();
-  const w = diagPop.offsetWidth, h = diagPop.offsetHeight;
-  diagPop.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, r.right - w)) + "px";
-  diagPop.style.top = Math.max(toolbar.offsetHeight + 4, Math.min(window.innerHeight - h - 4, r.bottom + 6)) + "px";
+  diagPop.style.left = Math.max(4, Math.min(window.innerWidth - diagPop.offsetWidth - 4, r.right - diagPop.offsetWidth)) + "px";
+  diagWantTop = r.bottom + 6;
+  placeDiagPop();
 }
+let diagWantTop = 0;      // where the pop-up was opened: under its button
+/**
+ * Keep the whole pop-up in the window. It opens small and grows when the
+ * report and its note arrive (the owner: "the copy report and close buttons
+ * going off the bottom of the screen"), so it is placed again whenever what
+ * it holds changes or the window is resized: no taller than the room under
+ * the toolbar (the report scrolls), and moved up until its bottom fits.
+ */
+function placeDiagPop() {
+  if (diagPop.hidden) return;
+  const min = toolbar.offsetHeight + 4;
+  diagPop.style.maxHeight = Math.max(120, window.innerHeight - min - 4) + "px";
+  diagPop.style.top = Math.max(min, Math.min(window.innerHeight - diagPop.offsetHeight - 4, diagWantTop)) + "px";
+}
+window.addEventListener("resize", placeDiagPop);
 function closeDiagPop() { diagPop.hidden = true; }
 function setDiagNote(text, error = false) {
   const n = $("diag-note");
   n.textContent = text;
   n.classList.toggle("error", !!error);
+  placeDiagPop();
 }
 function setDiagOut(report) {
   const out = $("diag-out");
   out.textContent = report || "";
   out.hidden = !report;
   $("diag-copy-report").hidden = !report;
+  placeDiagPop();
 }
 function setDiagBusy(on) {
   diagBusy = on;
