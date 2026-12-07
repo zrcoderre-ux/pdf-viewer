@@ -243,7 +243,9 @@ Once clicked it does not come back, even if you later delete a PDF. A paper
 downloaded before Home ever showed its tag raises none. The summary
 line counts these hearings (**with a new filing to download**). A paper already
 on file the first time the extension checked the hearing never raises the tag,
-and neither does one that came before the case folder was downloaded.
+and neither does one that came before the case folder was downloaded. Nor
+does a paper that appeared before the newest PDF in the folder was saved: the
+tag is only for a paper that appeared after every PDF already there.
 
 After pulling E-Court Suite, reload the extension. Its native host writes the
 status to **E-Court Briefing Status.json** in Downloads, which Home reads (so

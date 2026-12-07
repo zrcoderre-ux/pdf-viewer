@@ -1732,7 +1732,8 @@ const briefingMissing = (hg, briefing) => briefingsOf(hg, briefing).some((e) => 
 // (hearing-sheet.js, newPostings); Home keeps each case folder's PDF count
 // over time (`pdfCountLog` in the places store, by folder name) and flags a
 // hearing whose folder holds no more PDFs than it did when the paper
-// appeared (newFilingFlag). Once shown, the tag stays until it is clicked
+// appeared (newFilingFlag), and only where the paper appeared after the
+// folder's newest PDF (the owner, 2026-12-07). Once shown, the tag stays until it is clicked
 // (the owner, 2026-12-01: "the new filing button should open ecourt when
 // clicked, and only then disappear"): a PDF added to the folder no longer
 // clears it (`newFilingShown`, by hearing, keeps the flag shown), and a click
@@ -1745,6 +1746,20 @@ let filingShown = null;   // { hearing key: { at, flag } }: shown and not yet cl
 const PDF_LOG_KEEP_MS = 45 * 86400000;
 const filingKey = (hg) => `${hg.caseNumber || hg.caseName}|${hg.date || hg.dateText || ""}`;
 const pdfCount = (listing) => ((listing && listing.files) || []).filter((f) => /\.pdf$/i.test(f.name)).length;
+// The time of the folder's newest PDF. The owner (2026-12-07): the flag "should
+// only happen if the new oppostion appeared more recently than the files
+// already in that cases folder". Asked only for a folder with a flag to decide: the listing carries a time
+// for its first few documents alone (DOC_STATS_MAX).
+async function newestPdf(r) {
+  let newest = 0;
+  for (const f of (r.listing && r.listing.files) || []) {
+    if (!/\.pdf$/i.test(f.name)) continue;
+    let at = f.at;
+    if (typeof at !== "number" && r.handle) { try { at = (await (await r.handle.getFileHandle(f.name)).getFile()).lastModified; } catch { at = 0; } }
+    if (at > newest) newest = at;
+  }
+  return newest;
+}
 async function newFilingFlags(hv, now) {
   const out = new Map();
   if (!pdfCountLogs) { try { pdfCountLogs = (await foldersTx("places", "readonly", (st) => st.get("pdfCountLog"))) || {}; } catch { pdfCountLogs = {}; } }
@@ -1764,8 +1779,23 @@ async function newFilingFlags(hv, now) {
     }
     if (hg.mark) continue;
     const key = filingKey(hg);
-    const flag = hearingLib.newFilingFlag(briefingsOf(hg, hv.briefing), pdfCountLogs[r.name], filingSettled[key] || 0);
-    const shown = filingShown[key];
+    let flag = hearingLib.newFilingFlag(briefingsOf(hg, hv.briefing), pdfCountLogs[r.name], filingSettled[key] || 0);
+    let shown = filingShown[key];
+    let newest = 0;
+    if ((shown && shown.flag) || (flag && !flag.settled)) {
+      newest = await newestPdf(r);
+      if (flag && !flag.settled) {
+        flag = hearingLib.newFilingFlag(briefingsOf(hg, hv.briefing), pdfCountLogs[r.name], filingSettled[key] || 0, newest);
+        // Every posting no later than the newest PDF: answered, and kept so.
+        if (!flag) { filingSettled[key] = Math.max(filingSettled[key] || 0, newest); settledMoved = true; }
+      }
+    }
+    // A flag kept from before this rule, over a PDF that was already in the
+    // folder, newer than the posting, when the flag was first shown: dropped.
+    if (shown && shown.flag && newest >= shown.flag.since && newest < shown.at) {
+      delete filingShown[key]; shownMoved = true; shown = null;
+      filingSettled[key] = Math.max(filingSettled[key] || 0, newest); settledMoved = true;
+    }
     // Shown and not clicked: it stays, the folder's count now as it is.
     if (shown && shown.flag && (!flag || flag.settled)) {
       out.set(it, { ...shown.flag, now: pdfCount(r.listing), missing: 0 });
