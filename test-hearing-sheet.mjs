@@ -398,13 +398,17 @@ console.log("6b. a new filing posted, and the case folder's PDFs not up");
   check("the docket's rises count only where the hearing is the only motion on calendar", newPostings([ent({ docket })]), []);
   check("…there, each rise is a posting wanting one PDF, the opposition it brought counted once", newPostings([ent({ docket, onlyMotion: true, opp: slot(T - 5 * H) })]).map((p) => [p.want, p.what, p.short]),
     [[1, ["Opposition", "Declaration of J. Doe", "Proof of Service"], ["Opp"]], [1, ["Notice of Errata"], ["filing"]]]);
-  const flagOf = (entries, lg, since) => { const f = newFilingFlag(entries, lg, since); return f && (f.missing ? [f.missing, f.before, f.now, f.short] : ["settled", f.settled]); };
+  const flagOf = (entries, lg, since, newest) => { const f = newFilingFlag(entries, lg, since, newest); return f && (f.missing ? [f.missing, f.before, f.now, f.short] : ["settled", f.settled]); };
   check("an opposition posted, the folder no fuller since: flagged", flagOf([ent({ opp: slot(T - H) })], log), [1, 5, 5, ["Opp"]]);
   check("…downloaded (the count went up): settled at the posting", flagOf([ent({ opp: slot(T - 5 * H) })], log), ["settled", T - 5 * H]);
   check("…opposition downloaded, reply posted since and not: one short", flagOf([ent({ opp: slot(T - 5 * H), reply: slot(T - H) })], log), [1, 5, 5, ["Rep"]]);
   check("…both posted, one PDF since: one short", flagOf([ent({ opp: slot(T - 12 * H + H * 3), reply: slot(T - 12 * H + H * 3) })], log), [1, 4, 5, ["Opp", "Rep"]]);
   check("…a posting before Home knew the folder: the folder came with it", flagOf([ent({ opp: slot(T - 20 * H) })], log), ["settled", T - 20 * H]);
   check("…no folder count at all: nothing", newFilingFlag([ent({ opp: slot(T - H) })], []), null);
+  // The owner (2026-12-07): only where the opposition "appeared more recently than the files already in that cases folder".
+  check("…a PDF in the folder newer than the opposition's appearing: no flag", newFilingFlag([ent({ opp: slot(T - H) })], log, 0, T - H / 2), null);
+  check("…the folder's newest PDF older than it: flagged", flagOf([ent({ opp: slot(T - H) })], log, 0, T - 2 * H), [1, 5, 5, ["Opp"]]);
+  check("…a PDF newer than the opposition, older than the reply: the reply alone", flagOf([ent({ opp: slot(T - 2 * H), reply: slot(T - H) })], log, 0, T - 1.5 * H), [1, 5, 5, ["Rep"]]);
 }
 
 // ---- the list on Home -----------------------------------------------------------
@@ -1037,6 +1041,20 @@ async function browserPart() {
     await acmePut("Opposition.pdf", null);
     await shell.waitForTimeout(1500);
     check("…and does not come back when a PDF is taken out later", await filingChip().count(), 0);
+    // The owner (2026-12-07): only where the paper "appeared more recently
+    // than the files already in that cases folder".
+    // The count as it was when the reply appeared, but one PDF newer than it.
+    await acmePut("Saved before.pdf", "%PDF-1.4 stand-in");
+    await shell.waitForTimeout(1500);
+    const seenOld = Date.now();
+    await shell.waitForTimeout(50);
+    await acmePut("Saved before.pdf", null);
+    await acmePut("Fresh download.pdf", "%PDF-1.4 stand-in");
+    await putBriefing([acmeEntry({ reply: { ...st("filed"), seen: seenOld } })]);
+    await shell.waitForTimeout(2500);
+    check("a reply that appeared before the folder's newest PDF: no flag", await filingChip().count(), 0);
+    await acmePut("Fresh download.pdf", null);
+    await shell.waitForTimeout(1200);
     const later = Date.now();
     await putBriefing([acmeEntry({ opp: { ...st("filed"), seen: later - 60000 }, reply: { ...st("filed"), seen: later }, onlyMotion: true, docket: { count: 12, adds: [{ at: later, n: 2, names: ["Reply to Opposition", "Notice of Errata"] }] } })]);
     await shell.waitForFunction(() => !!document.querySelector("#hearing-list .ci-newfiling-chip"), null, { timeout: 15000 });

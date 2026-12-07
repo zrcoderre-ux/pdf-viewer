@@ -1340,6 +1340,11 @@ function ownBriefingChips(entry) {
 // lib/briefing-news.js. Home keeps each case folder's PDF count over time
 // (`log`: [{ at, count }], oldest first). A posting at `at` wants the folder
 // to hold more PDFs now than it did then.
+//
+// The owner (2026-12-07): "The New Opposition flag should only happen if the
+// new oppostion appeared more recently than the files already in that cases
+// folder." So a posting no later than the folder's newest PDF (`newest`, the
+// file's own time) is no posting to flag: that PDF came in after it appeared.
 
 /** The folder's PDF count at `at`: the last logged at or before it, or null where Home did not know the folder yet. */
 export function pdfCountAt(log, at) {
@@ -1414,9 +1419,11 @@ export function newPostings(entries, since = 0) {
  * folder is left out: the folder was downloaded with it. `settled` is the
  * moment every posting is answered (null while one is not), which the caller
  * keeps, so a PDF deleted later does not bring an answered flag back.
+ * `newest` is the time of the folder's newest PDF (0 where unknown): only a
+ * posting that appeared after it is flagged.
  */
-export function newFilingFlag(entries, log, since = 0) {
-  const posts = newPostings(entries, since).filter((p) => p.want > 0);
+export function newFilingFlag(entries, log, since = 0, newest = 0) {
+  const posts = newPostings(entries, Math.max(since, newest || 0)).filter((p) => p.want > 0);
   if (!posts.length || !log || !log.length) return null;
   const nowCount = log[log.length - 1].count;
   let worst = null;

@@ -1076,6 +1076,23 @@ click opens the case in eCourt and clears it. It
 is apart from the amber Downloads marker, which shows only once a hearing is
 marked done. The summary's **with a new filing to download** filters to them.
 
+**Only a paper that appeared after the folder's newest PDF** (the owner,
+2026-12-07: "The New Opposition flag should only happen if the new oppostion
+appeared more recently than the files already in that cases folder").
+`newFilingFlag` takes `newest`, the time of the folder's newest top-level PDF
+(the file's own modified time), and leaves out every posting no later than it:
+that PDF came into the folder after the paper appeared. It is one more
+condition; the count rule stands. `newestPdf` in app-web.js reads the times,
+only for a hearing the count rule would flag or whose flag is being kept (the
+listing carries a time for its first `DOC_STATS_MAX` documents alone), and a
+hearing answered this way is settled at that PDF's time, so the files are not
+read again. A flag kept from before this rule (`newFilingShown`) over a PDF
+newer than its posting and older than the moment it was first shown is dropped
+and settled; a PDF saved after a flag was shown still leaves it until clicked.
+Residual: PDF-Linker's full run replaces each PDF with its linked copy, a new
+file time, so a run made after a paper appeared and before Home looked answers
+its flag though the paper was not downloaded. Tests: 6b and 14d2.
+
 Residual: a download made before E-Court Suite first sees the paper (eCourt's
 Documents tab is a case page, which reports at once, so only a paper fetched
 some other way) is counted in the "then", and the flag stands until dismissed.
