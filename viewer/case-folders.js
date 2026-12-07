@@ -162,6 +162,14 @@ export function lastRunStart(text) {
   return at;
 }
 
+/** The local time (ms) of the first "Run started for folder:" line in `text`, or 0. */
+export function firstRunStart(text) {
+  for (const m of String(text || "").matchAll(RUN_START_RE)) {
+    return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], +m[7]).getTime();
+  }
+  return 0;
+}
+
 /** A duration as the row says it: "45m", "3h 12m", "under a minute". */
 export function durationText(ms) {
   const min = Math.floor(Math.max(0, ms) / 60000);

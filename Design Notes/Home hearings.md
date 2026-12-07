@@ -1076,22 +1076,29 @@ click opens the case in eCourt and clears it. It
 is apart from the amber Downloads marker, which shows only once a hearing is
 marked done. The summary's **with a new filing to download** filters to them.
 
-**Only a paper that appeared after the folder's newest PDF** (the owner,
-2026-12-07: "The New Opposition flag should only happen if the new oppostion
-appeared more recently than the files already in that cases folder").
-`newFilingFlag` takes `newest`, the time of the folder's newest top-level PDF
-(the file's own modified time), and leaves out every posting no later than it:
-that PDF came into the folder after the paper appeared. It is one more
-condition; the count rule stands. `newestPdf` in app-web.js reads the times,
-only for a hearing the count rule would flag or whose flag is being kept (the
-listing carries a time for its first `DOC_STATS_MAX` documents alone), and a
-hearing answered this way is settled at that PDF's time, so the files are not
-read again. A flag kept from before this rule (`newFilingShown`) over a PDF
-newer than its posting and older than the moment it was first shown is dropped
-and settled; a PDF saved after a flag was shown still leaves it until clicked.
-Residual: PDF-Linker's full run replaces each PDF with its linked copy, a new
-file time, so a run made after a paper appeared and before Home looked answers
-its flag though the paper was not downloaded. Tests: 6b and 14d2.
+**Only a paper that appeared after the folder's first run** (the owner,
+2026-12-07). First: "The New Opposition flag should only happen if the new
+oppostion appeared more recently than the files already in that cases
+folder", landed as a comparison with the folder's newest PDF (#105). Then, the
+same day: "Maybe instead base it on when the first run ran. I don't want an
+update that there is a new document Dince december 1st when I just downloaded
+the documents today (and thus had already seen that new update) that is the
+scenario I am concerned with, but better to over warn than under warn." The
+newest-PDF comparison is gone: it under-warned (any PDF saved later, and
+PDF-Linker's full run, which replaces each PDF with its linked copy, answered
+a paper never downloaded). `newFilingFlag` takes `firstRun` and leaves out
+every posting no later than it; the count rule stands. `firstRunOf` in
+app-web.js reads it: the first "Run started for folder:" line of the folder's
+`pdf_linker.log` (`firstRunStart` in case-folders.js, the pattern `lastRunStart`
+reads), looked for in the log's first 256 KB, which PDF-Linker opens in append
+mode so the first line is the first run's. It is read only for a hearing the
+count rule would flag or whose flag is being kept, remembered by folder, and a
+hearing answered this way is settled at that time. No log, or no such line:
+nothing is left out (over-warn). A flag kept from before this rule
+(`newFilingShown`) for a paper that appeared before the first run is dropped
+and settled. Residual: a log deleted and started again dates the first run to
+the later one, so a paper that appeared between is not flagged. Tests: 6b and
+14d2.
 
 Residual: a download made before E-Court Suite first sees the paper (eCourt's
 Documents tab is a case page, which reports at once, so only a paper fetched

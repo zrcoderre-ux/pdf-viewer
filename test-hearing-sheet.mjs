@@ -17,6 +17,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import * as caseLib from "./viewer/case-folders.js";
 import { makeZip } from "./viewer/zip.js";
 import { zipEntries, readEntry } from "./viewer/xlsx-read.js";
 import {
@@ -405,10 +406,13 @@ console.log("6b. a new filing posted, and the case folder's PDFs not up");
   check("…both posted, one PDF since: one short", flagOf([ent({ opp: slot(T - 12 * H + H * 3), reply: slot(T - 12 * H + H * 3) })], log), [1, 4, 5, ["Opp", "Rep"]]);
   check("…a posting before Home knew the folder: the folder came with it", flagOf([ent({ opp: slot(T - 20 * H) })], log), ["settled", T - 20 * H]);
   check("…no folder count at all: nothing", newFilingFlag([ent({ opp: slot(T - H) })], []), null);
-  // The owner (2026-12-07): only where the opposition "appeared more recently than the files already in that cases folder".
-  check("…a PDF in the folder newer than the opposition's appearing: no flag", newFilingFlag([ent({ opp: slot(T - H) })], log, 0, T - H / 2), null);
-  check("…the folder's newest PDF older than it: flagged", flagOf([ent({ opp: slot(T - H) })], log, 0, T - 2 * H), [1, 5, 5, ["Opp"]]);
-  check("…a PDF newer than the opposition, older than the reply: the reply alone", flagOf([ent({ opp: slot(T - 2 * H), reply: slot(T - H) })], log, 0, T - 1.5 * H), [1, 5, 5, ["Rep"]]);
+  // The owner (2026-12-07): "base it on when the first run ran. I don't want an update that there is a new document Dince december 1st when I just downloaded the documents today".
+  check("…an opposition that appeared before the folder's first run: no flag", newFilingFlag([ent({ opp: slot(T - H) })], log, 0, T - H / 2), null);
+  check("…one that appeared after the first run: flagged", flagOf([ent({ opp: slot(T - H) })], log, 0, T - 2 * H), [1, 5, 5, ["Opp"]]);
+  check("…the first run after the opposition, before the reply: the reply alone", flagOf([ent({ opp: slot(T - 2 * H), reply: slot(T - H) })], log, 0, T - 1.5 * H), [1, 5, 5, ["Rep"]]);
+  check("…no run yet: nothing left out", flagOf([ent({ opp: slot(T - H) })], log, 0, 0), [1, 5, 5, ["Opp"]]);
+  const stamp = "2026-12-07 09:15:02,120 [INFO] Run started for folder: C:\\Downloads\\25STCV12345 ACME (provider=westlaw)\n";
+  check("the first run is the log's first Run started line", [caseLib.firstRunStart("2026-12-07 09:15:01,000 [INFO] something\n" + stamp + stamp.replace("2026-12-07 09", "2026-12-08 11")), caseLib.firstRunStart("no such line")], [new Date(2026, 11, 7, 9, 15, 2, 120).getTime(), 0]);
 }
 
 // ---- the list on Home -----------------------------------------------------------
@@ -1041,19 +1045,16 @@ async function browserPart() {
     await acmePut("Opposition.pdf", null);
     await shell.waitForTimeout(1500);
     check("…and does not come back when a PDF is taken out later", await filingChip().count(), 0);
-    // The owner (2026-12-07): only where the paper "appeared more recently
-    // than the files already in that cases folder".
-    // The count as it was when the reply appeared, but one PDF newer than it.
-    await acmePut("Saved before.pdf", "%PDF-1.4 stand-in");
+    // The owner (2026-12-07): "base it on when the first run ran".
+    const seenOld = Date.now() - 5000;
+    const p2 = (n, w = 2) => String(n).padStart(w, "0");
+    const d0 = new Date();
+    await acmePut("pdf_linker.log", `${d0.getFullYear()}-${p2(d0.getMonth() + 1)}-${p2(d0.getDate())} ${p2(d0.getHours())}:${p2(d0.getMinutes())}:${p2(d0.getSeconds())},${p2(d0.getMilliseconds(), 3)} [INFO] Run started for folder: Downloads/25STCV12345 ACME (provider=westlaw)\n`);
     await shell.waitForTimeout(1500);
-    const seenOld = Date.now();
-    await shell.waitForTimeout(50);
-    await acmePut("Saved before.pdf", null);
-    await acmePut("Fresh download.pdf", "%PDF-1.4 stand-in");
     await putBriefing([acmeEntry({ reply: { ...st("filed"), seen: seenOld } })]);
     await shell.waitForTimeout(2500);
-    check("a reply that appeared before the folder's newest PDF: no flag", await filingChip().count(), 0);
-    await acmePut("Fresh download.pdf", null);
+    check("a reply that appeared before the folder's first run: no flag", await filingChip().count(), 0);
+    await acmePut("pdf_linker.log", null);
     await shell.waitForTimeout(1200);
     const later = Date.now();
     await putBriefing([acmeEntry({ opp: { ...st("filed"), seen: later - 60000 }, reply: { ...st("filed"), seen: later }, onlyMotion: true, docket: { count: 12, adds: [{ at: later, n: 2, names: ["Reply to Opposition", "Notice of Errata"] }] } })]);
