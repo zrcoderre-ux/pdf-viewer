@@ -244,8 +244,9 @@ downloaded before Home ever showed its tag raises none. The summary
 line counts these hearings (**with a new filing to download**). A paper already
 on file the first time the extension checked the hearing never raises the tag,
 and neither does one that came before the case folder was downloaded. Nor
-does a paper that appeared before the newest PDF in the folder was saved: the
-tag is only for a paper that appeared after every PDF already there.
+does a paper that appeared before PDF-Linker's first run in the case folder:
+the tag is only for a paper that appeared after you downloaded and ran the
+case. A folder PDF-Linker has not run in yet is not held to this.
 
 After pulling E-Court Suite, reload the extension. Its native host writes the
 status to **E-Court Briefing Status.json** in Downloads, which Home reads (so
