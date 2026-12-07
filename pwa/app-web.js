@@ -3123,7 +3123,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     // The sticky note (the owner, 2026-11-19): on every row, outlined where
     // there is no note, filled in where there is; a click opens the note under
     // the row to read, write or change (setHearingNoteText).
-    let noteEl = null;
+    let noteEl = null, notePad = null;
     {
       const key = noteKey(hg);
       const has = !!hg.note;
@@ -3134,6 +3134,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       pad.setAttribute("role", "button");
       pad.setAttribute("aria-label", (has ? "The note on " : "Add a note on ") + hg.caseName);
       b.querySelector(".ci-name-line").prepend(pad);
+      notePad = pad;
       noteEl = document.createElement("div");
       noteEl.className = "hearing-note";
       noteEl.hidden = !notesOpen.has(key);
@@ -3292,6 +3293,18 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       add(hearingLib.ecourtUrlOf(hg) ? ecourtButton(hg) : null);
       const editable = sheet.state === "ok" || sheet.state === "error";
       if (editable) { add(doneButton(hg)); add(calendarButton(hg)); }
+      // The note among the labelled buttons too (the owner, 2026-12-07: "add
+      // back the ability to add notes to cases"): the row's own sticky note
+      // was drawn at opacity 0 where there was none, so nothing on the screen
+      // said a note could be added. It opens the same panel the icon does.
+      if (editable && notePad) {
+        const nb = document.createElement("button");
+        nb.className = "ci-note-btn" + (hg.note ? " on" : "");
+        nb.title = hg.note ? `Note: ${hg.note}\n(click to read or change it)` : `Add a note on ${hg.caseName} (kept in the sheet's Date column)`;
+        iconise(nb, "sticky-note", hg.note ? "Edit note" : "Add note");
+        nb.addEventListener("click", (e) => { e.stopPropagation(); notePad.click(); });
+        add(nb);
+      }
       add(r && !r.locked && canAskClaude() ? claudeButton(hg, r) : null);
       const own = controls && r && !r.locked;
       if (own && canOpenWord() && caseLib.wordDocs(r.listing).length) add(wordButton(r));

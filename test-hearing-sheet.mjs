@@ -558,7 +558,7 @@ async function browserPart() {
     const roeRow = shell.locator('#hearing-list .hearing-row:has(.ri-name:has-text("23STCV04444"))');
     await pick(roeRow);
     check("…selected, the done one's Done button is pressed", await roeRow.locator(".ci-done").getAttribute("aria-pressed"), "true");
-    check("…the buttons say what they do", await roeRow.locator(".hearing-tools").evaluate((t) => [...t.querySelectorAll("button")].map((b) => b.textContent.trim()).filter(Boolean).slice(0, 4)), ["Open case folder", "Not done", "Off calendar"]);
+    check("…the buttons say what they do", await roeRow.locator(".hearing-tools").evaluate((t) => [...t.querySelectorAll("button")].map((b) => b.textContent.trim()).filter(Boolean).slice(0, 4)), ["Open case folder", "Not done", "Off calendar", "Add note"]);
     check("…only that row has them", await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length), 1);
     await shell.keyboard.press("Escape");
     check("…and Escape closes them", await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length), 0);
@@ -840,6 +840,25 @@ async function browserPart() {
     check("…and opens nothing else", await shell.evaluate(() => window.__opened.length), opened);
     await doe.locator(".ci-note").click();
     check("a second click closes it", await shell.evaluate(() => [...document.querySelectorAll(".hearing-note")].every((x) => x.hidden)), true);
+    // An empty note shows on the row under the pointer or selected, and the
+    // row's labelled buttons carry one too (it was drawn at opacity 0 always).
+    const vance = shell.locator('#hearing-list .hearing-row:has(.ri-name:has-text("Vance v. Stark"))');
+    await shell.mouse.move(5, 5);
+    const shown = () => vance.locator(".ci-note").evaluate((n) => +getComputedStyle(n).opacity > 0.5);
+    for (let k = 0; k < 20 && (await shown()); k++) await new Promise((r) => setTimeout(r, 50));
+    check("an empty note is not drawn on a row at rest", await shown(), false);
+    await vance.locator(".ci-case").hover();
+    for (let k = 0; k < 20 && !(await shown()); k++) await new Promise((r) => setTimeout(r, 50));
+    check("…and is under the pointer", await shown(), true);
+    await vance.locator(".ci-case").click();
+    check("the row's buttons have Add note", await vance.locator(".hearing-tools .ci-note-btn .tl-label").textContent(), "Add note");
+    check("…Edit note where there is one", await (async () => { await doe.locator(".ci-case").click(); return doe.locator(".hearing-tools .ci-note-btn .tl-label").textContent(); })(), "Edit note");
+    await doe.locator(".hearing-tools .ci-note-btn").click();
+    check("…which opens the note", await shell.evaluate(() => { const n = [...document.querySelectorAll(".hearing-note")].find((x) => !x.hidden); return n ? n.querySelector("textarea").value : null; }), "Check POS");
+    if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with a note open.png") });
+    await doe.locator(".hearing-tools .ci-note-btn").click();
+    check("…and closes it", await shell.evaluate(() => [...document.querySelectorAll(".hearing-note")].every((x) => x.hidden)), true);
+    await doe.locator(".ci-case").click();
     // A note written on a row that has none, then taken off again.
     const bare = shell.locator('#hearing-list .hearing-row:not(.mark-off):has(.ci-note:not(.has))').first();
     const bareName = (await bare.locator(".ri-name").getAttribute("title"));
