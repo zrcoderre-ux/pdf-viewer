@@ -507,6 +507,15 @@ found them smaller than the PDF's and hard to see, so they were set at the
 body type's full size in the text's colour; then "slightly too big"
 (2026-11-17), so they are nine tenths of it, still in the text's colour
 (`test-margin-pitch.mjs` section 1). The rule beside them stays grey.
+**…and a box row's number is set at the top of its cell (2026-12-08)**, as a
+plain line's gutter, a block, sets it. A box row is a table and its number a
+table cell on the row's baseline: while the numbers were the text's size the
+two placements coincided; set smaller, a box row's number stood 2 px lower
+than the numbers above and below the box, making a box moved the numbers it
+took in (`test-free-page.mjs` section 10), and beside the PDF the pages a
+long document levels by its numbers came out of level scrolling back up
+(`test-long-document.mjs`, "…and back up"). Both had failed on main since
+the nine-tenths change.
 
 **…and a line between two numbers that nothing placed stands on the half
 line** (`pdfsync.betweenTops`, after `offGridTops` in `applyMatchedLayoutNow`;

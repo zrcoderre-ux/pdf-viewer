@@ -1049,6 +1049,11 @@ body:not(.editing) .page-body .cb[data-cb="?"]::after { content: "?"; }
 .page-body .line.rl.rt { display: table; }
 .line.rl > .lt { display: contents; }
 .line.rl > .gutter { display: table-cell; width: var(--gutter-w); box-sizing: border-box; }
+/* …set at the top of its cell, as a plain line's gutter (a block) sets it:
+   on the row's baseline, the number set smaller than the text stood two
+   pixels lower in a box row than above and below the box, so making a box
+   moved the numbers it took in. */
+.page-body.numbered .line.rl > .gutter { vertical-align: top; }
 .page-body.numbered .line.rl:not(.num)::before { content: ""; display: table-cell; width: var(--gutter-w); }
 /* …and a box row's number stands where every other line's does. A box row
    is a table and not the numbered grid, and a table cell takes no margin: the
