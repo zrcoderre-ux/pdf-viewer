@@ -130,9 +130,25 @@ PDF-Linker's `_eta_heartbeat_on` (2026-11-03) a live run re-stamps its
 marker's time every two minutes in every phase, so a live run never reaches
 `RUN_STALE_MS`; a run that ended without clearing its marker stops stamping
 it. The rule here is unchanged and still holds for an older PDF-Linker,
-which stamps the marker only after each PDF. Tests: `test-case-folders.mjs` part 1 (a long run
+which stamps the marker only after each PDF. **The projected finish is no
+longer asked (2026-12-08; this reverses the "AND the finish the marker
+projects" half above).** The owner: "This run is clearly not still going (I
+shut my computer down last night) but PDF+ is not indicating it stopped and
+letting me take over or re-run." The marker's name carries a clock with no
+day, and `projectedFinish` set it on the first day from the marker's time;
+since the heartbeat that time moves while the name stands, so a run started
+at 11 AM and seeded "~2:30 PM (estimating)", stamped until the shutdown that
+evening, projected 2:30 PM the next day and read as running, with no Take
+over, until then. A run that died inside its estimate was held back the same
+way on the day itself. Now `runLooksStalled` is the writing alone: neither
+the marker nor the log (where newer than the marker) written for
+`RUN_STALE_MS`. `projectedFinish` is gone. Residual: under a PDF-Linker from
+before 2026-11-03 (no heartbeat), a live run silent in both files for half an
+hour reads as stopped part-way again; its Take over is refused or read as a
+cancel there, and ends nothing. Tests: `test-case-folders.mjs` part 1 (a long run
 by its log, a run late by its log, one quiet but short of its projected
-finish, a log from the last run, the projected finish over midnight) and 2
+finish and one last stamped the evening before (both stalled), one stamped
+lately long past its estimate, a log from the last run) and 2
 (the stalled hover).
 
 **A re-run started from the reader shows at once** (`textreader:run`,
