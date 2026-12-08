@@ -14,49 +14,35 @@
 import { runMarker, isKeyName, isExportName, TEXT_SUBFOLDER } from "./textdoc.js";
 export { runMarker };
 
-// A run with nothing written for this long may be a dead one. The ETA marker
-// alone is not that sign: PDF-Linker rewrites it only after each PDF, and
-// before the first it OCRs the whole folder (`_pre_ocr_folder`), so a large
-// folder, or one long scanned filing, leaves it untouched for an hour or more
-// while the run narrates every file into pdf_linker.log. So a run is
-// "stalled" only where neither the marker nor the log has been written for
-// RUN_STALE_MS AND the finish the marker projects is RUN_STALE_MS past
-// (runLooksStalled). The reader's run bar asks the same (text-reader.js).
-// A PDF-Linker since 2026-11-03 re-stamps the marker's time every two minutes
-// while the run lives (its `_eta_heartbeat_on`), whatever it is doing, so a
-// live run's marker never reaches this age; the log and the projected finish
-// are for an older PDF-Linker, which stamps it only after each PDF.
+// A run with nothing written for this long is read as a dead one: "stalled"
+// where neither the ETA marker nor pdf_linker.log has been written for
+// RUN_STALE_MS (runLooksStalled). The reader's run bar asks the same
+// (text-reader.js). PDF-Linker re-stamps the marker's time every two minutes
+// while the run lives (its `_eta_heartbeat_on`, since 2026-11-03), whatever
+// it is doing, so a live run's marker never reaches this age and a dead
+// run's stops moving with the process; the log counts too, for a PDF-Linker
+// older than that, which narrates every file into it.
+//
+// The finish the marker projects is NOT asked (it was until 2026-12-08: a
+// run short of its projected finish was never "stalled"). The marker's name
+// carries a clock with no day, and the heartbeat moves the marker's time
+// while the name stands, so the clock was read off a time hours after it was
+// written: a run started at 11 AM and seeded "~2:30 PM", still stamped at
+// 9 PM when the computer was shut down, projected 2:30 PM the NEXT day, and
+// Home called it running, with no Take over, all the next morning (the
+// owner: "This run is clearly not still going (I shut my computer down last
+// night)"). A dead run inside its estimate was hidden the same way on the
+// day itself. The heartbeat is the sign of life; an estimate is not.
 export const RUN_STALE_MS = 30 * 60000;
-
-/**
- * The finish an ETA marker projects, in ms, or 0 where it names no clock
- * ("(estimating...)"). `label` is runMarker's ("~6:04 PM (6 of 13)"), `at`
- * the marker's time; the clock has no date, so it is the first such clock
- * from the marker on (PDF-Linker drops the seconds, so a minute before it
- * counts as the same).
- */
-export function projectedFinish(label, at) {
-  const m = /(\d{1,2}):(\d{2}) ?(AM|PM)/i.exec(String(label || ""));
-  if (!m || typeof at !== "number") return 0;
-  let h = Number(m[1]) % 12;
-  if (/pm/i.test(m[3])) h += 12;
-  const d = new Date(at);
-  d.setHours(h, Number(m[2]), 0, 0);
-  if (d.getTime() < at - 60000) d.setDate(d.getDate() + 1);
-  return d.getTime();
-}
 
 /**
  * Whether a run whose newest ETA marker is `eta` ({ label, at }) looks dead
  * at `now`: neither the marker nor pdf_linker.log (`logAt`, ms, 0 unknown)
- * written for RUN_STALE_MS, and the finish the marker projects, if any,
- * RUN_STALE_MS past.
+ * written for RUN_STALE_MS.
  */
 export function runLooksStalled(eta, logAt, now) {
   if (!eta) return false;
-  if (now - Math.max(eta.at || 0, logAt || 0) <= RUN_STALE_MS) return false;
-  const finish = projectedFinish(eta.label, eta.at);
-  return !(finish && now <= finish + RUN_STALE_MS);
+  return now - Math.max(eta.at || 0, logAt || 0) > RUN_STALE_MS;
 }
 
 const LOG_FILE = "pdf_linker.log";
@@ -184,7 +170,7 @@ export function durationText(ms) {
  * state is
  *   "running"  an ETA marker newer than any DONE stamp
  *   "stalled"  the same, but the run looks dead (runLooksStalled): nothing
- *              written for RUN_STALE_MS and past its projected finish
+ *              written for RUN_STALE_MS
  *   "done"     a DONE stamp newer than any ETA marker
  *   "ran"      no marker, but a key or a log: an earlier run's, its stamp gone
  *   "new"      nothing a run leaves: not run yet
@@ -366,7 +352,7 @@ export function statusText(st, now) {
       return {
         text: `Stopped part-way? ETA ${st.label}`,
         sub: runningSub(st, now),
-        title: `${st.started ? `The run started at ${whenText(st.started, now)}, ${durationText(now - st.started)} ago. ` : ""}Neither the ETA file nor pdf_linker.log has been written for ${agoText(now - (st.alive || st.at)).replace(/ ago$/, "")}${projectedFinish(st.label, st.at) ? ", and the finish it projected has passed" : ""}: a run that stopped part-way leaves its ETA file behind. pdf_linker.log in the folder says how it ended. Take over ends the run if it is still holding the folder and starts it again; what it finished stays done.`,
+        title: `${st.started ? `The run started at ${whenText(st.started, now)}, ${durationText(now - st.started)} ago. ` : ""}Neither the ETA file nor pdf_linker.log has been written for ${agoText(now - (st.alive || st.at)).replace(/ ago$/, "")}, and a run going re-stamps its ETA file every two minutes: a run that stopped part-way (the computer shut down, PDF-Linker closed) leaves its ETA file behind. pdf_linker.log in the folder says how it ended. Take over ends the run if it is still holding the folder and starts it again; what it finished stays done.`,
         tone: "warn",
       };
     case "done":

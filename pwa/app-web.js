@@ -4328,7 +4328,7 @@ async function changeLineFor(r, op) {
 // decision, and it costs the run its file and its pre-scan), so a stuck run
 // was ended only by the command line pdf_linker.log names. Here the button
 // stands only on a row Home already reads as stopped part-way (folderStatus's
-// "stalled": nothing written for RUN_STALE_MS and past its projected finish),
+// "stalled": nothing written for RUN_STALE_MS),
 // and asks a second click before it acts. It goes the way the reader's Re-run
 // goes (run-request.js; textdoc.js, "THE RE-RUN BUTTON"): the folder's
 // launcher's `pdf-linker:` link, then the request file, saying "takeover" in

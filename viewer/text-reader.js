@@ -3918,9 +3918,8 @@ $("key-offer-close").addEventListener("click", hideKeyOffer);
 // is open is what stood before it did. A run that died part-way leaves its
 // marker behind until the next run clears it (a crashed --fix-leaks clears
 // its own), so the bar says when the run looks dead (runLooksStalled, Home's
-// rule: neither the marker nor pdf_linker.log written for half an hour, and
-// past the finish the marker projects; the marker alone is rewritten only
-// after each PDF, and a large folder's OCR goes an hour without one) — and ×
+// rule: neither the marker nor pdf_linker.log written for half an hour; a
+// live run re-stamps its marker every two minutes) — and ×
 // puts it away until the next document is opened.
 const runBar = $("run-bar");
 const RUN_RECHECK_MS = 30000;

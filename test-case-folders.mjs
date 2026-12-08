@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import {
   folderStatus, statusText, showsLeaks, isCaseListing, isToday, signalFile, sortRows, startOfDay, RUN_STALE_MS,
   withRunStart, RUN_START_WAIT_MS,
-  opensInPdfMode, SETTLED_MS, finishedOvernight, projectedFinish, runLooksStalled,
+  opensInPdfMode, SETTLED_MS, finishedOvernight, runLooksStalled,
   PRIORITY_FILE, RANK_MAX, priorityText, parsePriority, liveRank, changeLine, ordinal, lineTitle,
   lastRunStart, durationText, whenText, runningSub,
 } from "./viewer/case-folders.js";
@@ -47,7 +47,7 @@ console.log("1. the run's state, off its markers");
 check("an ETA marker newer than DONE is a run going",
   folderStatus({ files: [f("ETA ~6.04PM (6 of 13).txt", 2 * MIN), f("pseudonym_key.xlsx", 3 * 24 * 60 * MIN, 900)] }, NOW),
   { leaks: false, held: 0, key: true, state: "running", label: "~6:04 PM (6 of 13)", at: NOW - 2 * MIN, alive: NOW - 2 * MIN });
-check("…untouched past the stale age and its projected finish, it may be a dead run's",
+check("…untouched past the stale age, it may be a dead run's",
   folderStatus({ files: [f("ETA ~2.10PM (2 of 9).txt", 60 * MIN)] }, NOW).state, "stalled");
 check("…with no clock to go by, untouched past the stale age",
   folderStatus({ files: [f("ETA (estimating...).txt", RUN_STALE_MS + MIN)] }, NOW).state, "stalled");
@@ -60,19 +60,20 @@ check("a long run: the marker an hour and a half old, the log written lately: ru
   { leaks: false, held: 0, key: false, state: "running", label: "(estimating...)", at: NOW - 90 * MIN, alive: NOW - 2 * MIN });
 check("…running late, past its projected finish, the log still written: running",
   folderStatus({ files: [f("ETA ~2.10PM (2 of 9).txt", 60 * MIN), f("pdf_linker.log", 5 * MIN, 90000)] }, NOW).state, "running");
-check("…nothing written for an hour, but its projected finish not come: running",
-  folderStatus({ files: [f("ETA ~6.04PM (6 of 13).txt", 60 * MIN), f("pdf_linker.log", 60 * MIN, 90000)] }, NOW).state, "running");
-check("…nor within half an hour of it",
-  folderStatus({ files: [f("ETA ~2.40PM (6 of 13).txt", 60 * MIN)] }, NOW).state, "running");
+// The computer shut down overnight (the owner, 2026-12-08: "This run is
+// clearly not still going"): the marker was last stamped the evening before,
+// and the clock in its name, read off that stamp, falls later today. The
+// estimate is no sign of life.
+check("…nothing written for an hour, its projected finish not come: stalled all the same",
+  folderStatus({ files: [f("ETA ~6.04PM (6 of 13).txt", 60 * MIN), f("pdf_linker.log", 60 * MIN, 90000)] }, NOW).state, "stalled");
+check("…a run seeded '~2:40 PM (estimating)', last stamped 14 hours ago: stalled",
+  folderStatus({ files: [f("ETA ~2.40PM (estimating).txt", 14 * 60 * MIN), f("pdf_linker.log", 18 * 60 * MIN, 90000)] }, NOW).state, "stalled");
+check("…its marker stamped two minutes ago, long past its estimate: running",
+  folderStatus({ files: [f("ETA ~2.40PM (estimating).txt", 2 * MIN), f("pdf_linker.log", 6 * 60 * MIN, 90000)] }, NOW).state, "running");
+check("…just short of the stale age: running",
+  folderStatus({ files: [f("ETA ~2.40PM (6 of 13).txt", RUN_STALE_MS - MIN)] }, NOW).state, "running");
 check("…a log older than the marker is the last run's: the marker alone",
   folderStatus({ files: [f("ETA ~2.10PM (2 of 9).txt", 60 * MIN), f("pdf_linker.log", 3 * 24 * 60 * MIN, 90000)] }, NOW).state, "stalled");
-const at2 = (h, m, dayShift = 0) => { const d = new Date(NOW); d.setDate(d.getDate() + dayShift); d.setHours(h, m, 0, 0); return d.getTime(); };
-check("the projected finish: the marker's clock on its day",
-  projectedFinish("~6:04 PM (6 of 13)", at2(14, 0)), at2(18, 4));
-check("…past midnight, the next day", projectedFinish("~1:10 AM (2 of 9)", at2(23, 40)), at2(1, 10, 1));
-check("…a clock a minute behind the marker (seconds dropped) is the same day",
-  projectedFinish("~2:00 PM (8 of 9)", at2(14, 0) + 30000), at2(14, 0));
-check("…none for an estimate with no clock", projectedFinish("(estimating...)", at2(14, 0)), 0);
 check("runLooksStalled: nothing at all standing", runLooksStalled(null, 0, NOW), false);
 check("a DONE stamp newer than the ETA marker is a finished run",
   folderStatus({ files: [f("ETA ~1.10PM (2 of 9).txt", 90 * MIN), f("DONE 2.40PM.txt", 20 * MIN)] }, NOW).state, "done");
@@ -107,7 +108,7 @@ check("a run going", statusText(folderStatus({ files: [f("ETA ~6.04PM (6 of 13).
 check("not run yet", statusText(folderStatus({ files: [] }, NOW), NOW).text, "Not run yet");
 const stalledSaid = statusText(folderStatus({ files: [f("ETA ~2.10PM (2 of 9).txt", 60 * MIN)] }, NOW), NOW);
 check("stopped part-way, and why it is thought so",
-  [stalledSaid.text, stalledSaid.tone, /Neither the ETA file nor pdf_linker\.log has been written for 60 minutes, and the finish it projected has passed/.test(stalledSaid.title)],
+  [stalledSaid.text, stalledSaid.tone, /Neither the ETA file nor pdf_linker\.log has been written for 60 minutes, and a run going re-stamps its ETA file every two minutes/.test(stalledSaid.title)],
   ["Stopped part-way? ETA ~2:10 PM (2 of 9)", "warn", true]);
 check("a long run says when the log was written",
   /pdf_linker\.log 2 minutes ago/.test(statusText(folderStatus({ files: [f("ETA (estimating...).txt", 90 * MIN), f("pdf_linker.log", 2 * MIN, 90000)] }, NOW), NOW).title), true);
