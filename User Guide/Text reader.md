@@ -1752,7 +1752,15 @@ app, which routes it to the reader tab.
   climbing down the page, never a paragraph number in the text. The raw text
   shows it set back once the caret leaves it, and opening ⇄ Raw on a page
   whose file already has such a line, then going back to ⇄ Text, sets it back
-  too (an edit to save). The page header (and a combined file's banner) is
+  too (an edit to save). **Move the 1 or the 28 and the margin follows:**
+  type the 1 (or the page's last number) onto another line and every number
+  between the two ends is laid again evenly between them, in the raw text at
+  once; the end you did not move stays on its line. Each line of text takes
+  the number nearest where it now stands, a line that falls between two
+  numbers is a half line, and a number no line takes is a bare one. Above a
+  moved 1 and below a moved 28 nothing is numbered. Typing into line 1's or
+  line 28's text moves nothing, and Ctrl+Z straight after takes the
+  respacing back. The page header (and a combined file's banner) is
   PDF-Linker's and takes no edit. The page catches up a moment after you stop
   typing, and at once when you click away, press ⇄ Text or save; Ctrl+Z inside
   the sheet takes back a keystroke, and Ctrl+Z on the page takes back the

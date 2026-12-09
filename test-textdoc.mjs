@@ -8,7 +8,7 @@
 
 import {
   markCss,
-  parseExport, serializeExport, pageLabel, gutterPrefix, pageIsNumbered, shiftDown, shiftUp, tidyGutters, makeColumnBox, reflowBox, boxBackspace, boxEdit, openBoxAround, resizeBox, drawVerticalLine, drawHorizontalLine, makeTable, tableMaxCols, pageNumbersComplete,
+  parseExport, serializeExport, pageLabel, gutterPrefix, pageIsNumbered, shiftDown, shiftUp, tidyGutters, respaceMargin, makeColumnBox, reflowBox, boxBackspace, boxEdit, openBoxAround, resizeBox, drawVerticalLine, drawHorizontalLine, makeTable, tableMaxCols, pageNumbersComplete,
   serializeNodes, textOf, findRealsInPlain,
   serializeHeld, serializeMapped, clipText, editedSpans, spanEdited, typedReals, typedPseudonymsCited, typedSpans, withoutEscaped, escapedPlace, blankRanges, citedNameSpans, insideSpans, setOwnPartyWords, ownPartyWordsOf, occurrencesOf, makeSpot, normalizeSpots, sameSpot, spotsOnPage, spotRanges, fakeFor,
   addValue, removeValue, setAnswer, answerFor, answerLine, dropFlagsInKey, keyAnswersFlags, folderStateMoves, legacyStateHold, legacyListSplit, mergeStoredLists, formatValuesFile, parseValuesFile, parseReaderFile, addKeep, removeKeep, keptControl, flagProblem, phraseProblem, isPhrase,
@@ -2613,6 +2613,61 @@ console.log("a Markdown document read as a Word document (markdownLines)");
   check("a page that does not carry its numbers is left alone", dropDoubledNumbers(few), null);
   const read = readExport(["====== Page 1 ======", ...scan, ""].join("\n"));
   check("readExport takes them out and counts them", [read.restored.doubled, read.pages[0].lines.some((l) => /^ {4}\d/.test(l))], [7, false]);
+}
+console.log("the margin respaced between its ends (respaceMargin)");
+{
+  const n = (k, t) => String(k).padStart(2) + (t ? "  " + t : "");
+  const page = (texts) => Array.from({ length: 28 }, (_, k) => n(k + 1, k < texts ? "line " + (k + 1) : ""));
+  const nums = (ls) => ls.map((l) => { const g = gutterPrefix(l); return g ? parseInt(g.gutter, 10) : null; });
+  const run28 = Array.from({ length: 28 }, (_, k) => k + 1);
+  {
+    const was = page(17), now = was.slice();
+    now[16] = "28  line 17";
+    const r = respaceMargin(was, now);
+    check("28 typed on the last line of text: the numbers run 1 to 28, one each", nums(r.lines), run28);
+    check("…the ends on 1 and 28", [r.lines[0], r.lines[27]], [" 1  line 1", "28  line 17"]);
+    const on = r.lines.map((l, k) => (/line/.test(l) ? k : -1)).filter((k) => k >= 0);
+    check("…the lines between evenly spread", [on.length, Math.max(...on.slice(1).map((k, j) => k - on[j]))], [17, 2]);
+    check("…and where each line went", [r.at[0], r.at[16]], [0, 27]);
+    now[16] = "28 line 17";
+    check("typed with one space after it, the same", respaceMargin(was, now).lines, r.lines);
+  }
+  {
+    const was = page(17), now = was.slice();
+    now[2] = " 1  line 3";
+    const r = respaceMargin(was, now);
+    check("1 typed on the third line: the lines above it unnumbered", r.lines.slice(0, 3), ["    line 1", "    line 2", " 1  line 3"]);
+    check("…and 1 to 28 from there, the 28 where it was", [nums(r.lines.slice(2)), r.lines[r.lines.length - 1]], [run28, "28"]);
+  }
+  {
+    const was = ["    STAMP", ...page(28)], now = was.slice();
+    now[0] = "1 STAMP";
+    const r = respaceMargin(was, now);
+    check("1 typed on a line above the first: 29 lines on 28 numbers, one a half line", [r.lines.length, r.lines[0], r.lines[28], r.lines.filter((l) => l.startsWith("    ")).length], [29, " 1  STAMP", "28  line 28", 1]);
+  }
+  {
+    const was = page(28), now = was.slice();
+    now[25] = "28  line 26";
+    const r = respaceMargin(was, now);
+    check("28 typed two lines up: the lines under it unnumbered", r.lines.slice(27), ["28  line 26", "    line 27", "    line 28"]);
+    check("…and 1 to 28 above them", nums(r.lines.slice(0, 28)), run28);
+  }
+  {
+    const was = page(17), now = was.slice();
+    now[0] = " 1  line 1 and more";
+    check("typing into line 1 moves nothing", respaceMargin(was, now), null);
+    now[0] = " 1  line 1"; now[27] = "28  signed";
+    check("…nor into line 28", respaceMargin(was, now), null);
+    check("nothing typed, nothing moved", respaceMargin(was, was.slice()), null);
+  }
+  {
+    const was = [" 1  a", " 2      indented", "    half", " 3  c", " 4  d", " 5", " 6", "====== Authorities cited (1) ======", "28 U.S.C. 1331"], now = was.slice();
+    now[4] = "28  d";
+    const r = respaceMargin(was, now);
+    check("an indent kept, a half line kept between its lines, the trailer untouched",
+      [r.lines.filter((l) => /indented/.test(l)).map((l) => l.slice(2)), r.lines.findIndex((l) => /half/.test(l)) > r.lines.findIndex((l) => /indented/.test(l)) && r.lines.findIndex((l) => /half/.test(l)) < r.lines.indexOf("19  c"), r.lines.slice(-2), r.lines[r.lines.length - 3]],
+      [["      indented"], true, was.slice(-2), "28  d"]);
+  }
 }
 console.log(fails ? `\n${fails} FAILED` : "\nall passed");
 process.exit(fails ? 1 : 0);

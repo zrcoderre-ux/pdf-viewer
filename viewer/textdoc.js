@@ -714,6 +714,159 @@ export function tidyGutters(lines, { last = MARGIN_LAST } = {}) {
   return src.map((l, k) => (loose[k] && chain[k] ? String(loose[k].n).padStart(2) + "  " + loose[k].rest : l));
 }
 
+/**
+ * THE MARGIN RESPACED BETWEEN ITS ENDS. On a numbered page shown ⇄ Raw, the
+ * 1 or the last number (28) typed onto another line is the paper's first or
+ * last line MOVED there, and every number between the two ends is laid again
+ * evenly between them — the owner: "If I change the location of the starting
+ * 1 and or ending 28 in raw, it should automatically adjust them all". The end
+ * that was not moved stays on its line.
+ *
+ * `was` are the page's lines before the typing and `now` after it. An end is
+ * MOVED where a line of the typed-over stretch now opens with that number (as
+ * the export writes it, or with one space after it) and is not the line that
+ * carried it before: typing into line 1's text moves nothing. Null where
+ * neither end was moved, or the two ends cannot be told.
+ *
+ * Between the ends every numbered line is a row of the paper (a bare number
+ * too), and a line with no number stands between its rows; the rows are
+ * stretched or closed up evenly onto the numbers from one end to the other.
+ * Each line of text takes the number nearest where it now stands (a tie to
+ * the upper number), a number the line nearest it; any other line is a half
+ * line between two numbers, and a number no line takes is a bare one — the
+ * rule # Number lines places lines by. Above a moved 1 and below a moved last
+ * number nothing is numbered: a line there keeps its text, unnumbered, and a
+ * bare number goes. The Authorities cited trailer is not touched.
+ *
+ * Answers { lines, at } — `at[k]`, where line k of `now` stands in `lines`
+ * (the line after it, for one that went).
+ */
+export function respaceMargin(was, now, { last = MARGIN_LAST } = {}) {
+  const old = (was || []).map((l) => String(l == null ? "" : l));
+  const src = (now || []).map((l) => String(l == null ? "" : l));
+  let end = src.findIndex((l) => TRAILER_RE.test(l));
+  if (end < 0) end = src.length;
+  // A line's margin number, written as the export writes it or with one space after it.
+  const read = (l) => {
+    const g = gutterPrefix(l);
+    if (g) { const n = parseInt(g.gutter, 10); return n >= 1 && n <= last ? { n, rest: g.rest, pad: g.gutter.replace(/^ ?\d{1,2}/, "").slice(2) } : null; }
+    const m = l.match(ONE_SPACE_GUTTER_RE);
+    const n = m ? parseInt(m[2], 10) : NaN;
+    return n >= 1 && n <= last ? { n, rest: l.slice(m[0].length), pad: "" } : null;
+  };
+  const lines = src.map(read);
+  const said = (l) => { const r = read(l); return (r ? r.rest : l).trim(); };
+  // The stretch the typing changed.
+  let s = 0;
+  while (s < old.length && s < src.length && old[s] === src[s]) s++;
+  let t = 0;
+  while (t < old.length - s && t < src.length - s && old[old.length - 1 - t] === src[src.length - 1 - t]) t++;
+  const oldPart = old.slice(s, old.length - t);
+  const stop = Math.min(src.length - t, end);
+  const moved = (n) => {
+    const had = oldPart.filter((l) => { const r = read(l); return r && r.n === n; }).map(said);
+    const found = [];
+    for (let k = s; k < stop; k++) {
+      if (!lines[k] || lines[k].n !== n) continue;
+      const mine = lines[k].rest.trim();
+      if (had.includes(mine)) continue; // the line that carried it
+      // The number is typed onto another line where the line that carried it
+      // still stands in the stretch, with or without it; its own words typed
+      // over are typing in that line.
+      const stands = (h) => { for (let j = s; j < stop; j++) if (j !== k && (h ? said(src[j]) === h : !said(src[j]))) return true; return false; };
+      if (!had.length || had.some((h) => stands(h) || (!h && mine))) found.push(k);
+    }
+    return found;
+  };
+  const m1 = moved(1), mL = moved(last);
+  if (!m1.length && !mL.length) return null;
+  let a = m1.length ? m1[0] : -1, b = mL.length ? mL[mL.length - 1] : -1;
+  // The end not moved: the 1 or the last number where the page has it, else
+  // the first or last of the numbers climbing down the rest of the page.
+  const fixed = (from, to, top) => {
+    const nums = lines.map((r, k) => (r && k >= from && k < to ? r.n : null));
+    const chain = numberChain(nums);
+    const on = [];
+    chain.forEach((yes, k) => { if (yes) on.push(k); });
+    if (!on.length) return -1;
+    const want = on.find((k) => nums[k] === (top ? 1 : last));
+    return want != null ? want : top ? on[0] : on[on.length - 1];
+  };
+  if (a < 0) a = fixed(0, b, true);
+  if (b < 0) b = fixed(a + 1, end, false);
+  if (a < 0 || b < 0 || a >= b) return null;
+  const na = m1.length ? 1 : lines[a].n, nb = mL.length ? last : lines[b].n;
+  if (!(nb > na)) return null;
+  // Where each line between the ends stands, in rows of the paper as it reads.
+  const items = []; // { k, u, text: whether it carries words }
+  let u = 0;
+  for (let k = a; k <= b; ) {
+    if (k === a || k === b || lines[k]) {
+      if (k > a) u++;
+      items.push({ k, u });
+      k++;
+      continue;
+    }
+    let e = k;
+    const run = [];
+    while (e < b && !lines[e]) { if (src[e].trim()) run.push(e); e++; }
+    run.forEach((j, x) => items.push({ k: j, u: u + (x + 1) / (run.length + 1) }));
+    k = e;
+  }
+  const rows = u;
+  if (rows < 1) return null;
+  const num = (n) => String(n).padStart(2);
+  const numbered = (k, n) => {
+    const r = lines[k];
+    if (r) return r.rest ? num(n) + "  " + r.pad + r.rest : num(n);
+    const l = src[k];
+    return l.trim() ? num(n) + "  " + l.replace(/^ {0,4}/, "") : num(n);
+  };
+  const half = (k) => { const r = lines[k]; return r ? "    " + r.pad + r.rest : src[k]; };
+  const worded = (k) => !!(lines[k] ? lines[k].rest.trim() : src[k].trim());
+  // The number each line stands nearest, and the line each number takes.
+  for (const it of items) {
+    it.p = na + (nb - na) * it.u / rows;
+    it.s = Math.max(na, Math.min(nb, Math.floor(it.p) + (it.p - Math.floor(it.p) > 0.5 + 1e-9 ? 1 : 0)));
+  }
+  const claim = new Map();
+  for (const it of items) {
+    if (!worded(it.k) && it.k !== a && it.k !== b) continue;
+    const had = claim.get(it.s);
+    if (it.k === a || it.k === b || !had || (had.k !== a && had.k !== b && Math.abs(it.p - it.s) < Math.abs(had.p - had.s) - 1e-9)) claim.set(it.s, it);
+  }
+  const out = [], at = new Array(src.length).fill(-1);
+  // Above a moved 1 nothing is numbered.
+  for (let k = 0; k < a; k++) {
+    if (!m1.length || !lines[k]) { at[k] = out.length; out.push(src[k]); }
+    else if (lines[k].rest.trim()) { at[k] = out.length; out.push(half(k)); }
+  }
+  let cur = na - 1;
+  const upTo = (n) => { while (cur < n) { cur++; out.push(num(cur)); } };
+  for (const it of items) {
+    if (!worded(it.k) && claim.get(it.s) !== it) continue; // a bare number: the numbers are laid again
+    if (claim.get(it.s) === it) {
+      upTo(it.s - 1);
+      at[it.k] = out.length;
+      out.push(numbered(it.k, it.s));
+      cur = it.s;
+    } else {
+      upTo(it.p < it.s ? it.s - 1 : it.s);
+      at[it.k] = out.length;
+      out.push(half(it.k));
+    }
+  }
+  upTo(nb);
+  // …and below a moved last number.
+  for (let k = b + 1; k < src.length; k++) {
+    if (k >= end || !mL.length || !lines[k]) { at[k] = out.length; out.push(src[k]); }
+    else if (lines[k].rest.trim()) { at[k] = out.length; out.push(half(k)); }
+  }
+  for (let k = src.length - 1, next = out.length; k >= 0; k--) { if (at[k] < 0) at[k] = Math.min(next, Math.max(0, out.length - 1)); else next = at[k]; }
+  if (out.length === src.length && out.every((l, k) => l === src[k])) return null;
+  return { lines: out, at };
+}
+
 // What OCR reads a margin digit as, most often: a 1 as l, I or |, a 0 as O,
 // a 5 as S, a 2 as Z, an 8 as B, a 6 as b or G, a 9 as g or q.
 const OCR_DIGITS = { l: "1", I: "1", "|": "1", "!": "1", o: "0", O: "0", s: "5", S: "5", z: "2", Z: "2", B: "8", b: "6", G: "6", g: "9", q: "9" };
