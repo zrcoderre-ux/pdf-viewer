@@ -9374,6 +9374,7 @@ document.addEventListener("keydown", (e) => {
   // The pages are the reader's — and so is a key pressed with nothing typed
   // into focused (the page as a whole, a button, a checkbox just ticked).
   const t = e.target;
+  if (k === "z" && !e.shiftKey && undoRespace(t)) { e.preventDefault(); return; }
   const typed = "textarea, input:not([type]), input[type=text], input[type=search], input[type=number], input[type=email], input[type=url], input[type=tel], input[type=password]";
   if (t && t.closest && (t.closest(typed) || (t.isContentEditable && !t.closest("#pages .page-body")))) return;
   if (k === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
@@ -28903,7 +28904,7 @@ function setRawButton(b, on) {
 }
 
 /** A raw page's text, written again where the page, its edits or the names standing in it have moved. */
-function fillRaw(sec) {
+function fillRaw(sec, { force = false } = {}) {
   const view = sec.querySelector(".page-inner > .raw-sheet");
   if (!view) return;
   const pre = view.querySelector(".raw-text");
@@ -28914,7 +28915,8 @@ function fillRaw(sec) {
   const tagEl = view.querySelector(".raw-tag");
   if (tagEl.textContent !== tag) tagEl.textContent = tag;
   // Being typed in: the caret stays where it is (commitRaw writes the page).
-  if (document.activeElement === pre) return;
+  // (But for the margin's numbers laid again under the typing: respaceRaw.)
+  if (document.activeElement === pre && !force) return;
   const { text, held, lead } = rawPageText(sec);
   // The marks are the page's own leak marks (scanPassNow): every real name the
   // key binds, past the values kept for the case, the spot keeps and the
@@ -28975,10 +28977,18 @@ function commitRaw(sec) {
   // text, and a number the page cannot read as the margin's would draw its
   // line crowded in under the one above. The sheet shows it once the typing
   // leaves it (fillRaw, on focusout).
-  const lines = text.split("\n");
+  let lines = text.split("\n");
+  const was = TD.serializeNodes(body);
+  // …and the 1 or the last number typed onto another line is that end of the
+  // margin moved there: the numbers between the two ends are laid again
+  // evenly (TD.respaceMargin), and the sheet shows them at once (respaceRaw).
+  const spaced = text !== was && TD.pageIsNumbered(lines) ? respaceRaw(pre, was.split("\n"), lines) : null;
+  if (spaced) lines = spaced.lines;
   if (TD.pageIsNumbered(lines)) text = TD.tidyGutters(lines).join("\n");
-  if (text === TD.serializeNodes(body)) return;
-  snapshot(body);
+  if (text === was) return;
+  // (The respacing is an undo step of its own: not run into the typing before or after it.)
+  snapshot(body, !!spaced);
+  if (spaced) lastSnapPage = -1;
   convertTypedRealsSoon.cancel(body);
   hideTypeTip();
   // The text the page was built from stays what an edit is measured against:
@@ -28992,6 +29002,71 @@ function commitRaw(sec) {
   refreshNocrButtons([i]);
   convertTypedRealsSoon(body);
   afterTextChangeSoon();
+  if (spaced) spaced.show(sec, text);
+}
+/**
+ * The margin respaced under the typing in a raw sheet (TD.respaceMargin): the
+ * lines as they now go, and `show`, which writes the sheet again though it
+ * has the focus — the numbers moved are what was asked for, and a sheet left
+ * as typed would be read back at the next keystroke as the page's text — with
+ * the caret back on the line it was on, after its number. Null where neither
+ * end of the margin was moved.
+ */
+function respaceRaw(pre, was, lines) {
+  // The paper's last number: 28, or the page's own where it runs past it.
+  const nums = was.map(TD.marginNumber);
+  const chain = TD.numberChain(nums);
+  let top = 0;
+  chain.forEach((on, k) => { if (on && nums[k] <= 40) top = Math.max(top, nums[k]); });
+  const got = TD.respaceMargin(was, lines, { last: Math.max(TD.MARGIN_LAST, top) });
+  if (!got) return null;
+  // The caret's line in the sheet's body, each line break before it counted.
+  let line = -1;
+  const sel = getSelection();
+  if (document.activeElement === pre && sel.rangeCount && pre.contains(sel.anchorNode)) {
+    const r = document.createRange();
+    r.selectNodeContents(pre);
+    const head = pre.querySelector(":scope > .raw-head");
+    if (head) r.setStartAfter(head);
+    r.setEnd(sel.anchorNode, sel.anchorOffset);
+    let before = r.toString();
+    if (head && !head.textContent.endsWith("\n") && before.startsWith("\n")) before = before.slice(1);
+    line = before.split("\n").length - 1;
+  }
+  const show = (sec, text) => {
+    fillRaw(sec, { force: true });
+    if (line >= 0 && line < got.at.length) {
+      const out = text.split("\n"), k = Math.min(got.at[line], out.length - 1);
+      const g = TD.gutterPrefix(out[k]);
+      const col = g ? g.gutter.length : 0;
+      const lead = rawPageText(sec).lead;
+      caretInto(pre, lead + out.slice(0, k).reduce((n, l) => n + l.length + 1, 0) + col);
+    }
+    // Ctrl+Z in the sheet, while it still reads so, takes it back (undoRespace).
+    pre.__respaced = rawSheetBody(pre);
+    toast("Margin numbers respaced evenly between the first and the last. Ctrl+Z takes it back.", { ms: 6000 });
+  };
+  return { lines: got.lines, show };
+}
+/**
+ * Ctrl+Z in a raw sheet whose margin was just respaced (respaceRaw): the
+ * page's own undo step, and the sheet written again from the page. The sheet
+ * was written over under the typing, so the browser's own undo has nothing of
+ * it to take back. Only while the sheet still reads as the respacing left it:
+ * after more typing Ctrl+Z is the browser's again. Whether it was taken.
+ */
+function undoRespace(t) {
+  const pre = t && t.closest ? t.closest(".raw-sheet .raw-text") : null;
+  if (!pre || pre.__respaced == null) return false;
+  const stands = rawSheetBody(pre) === pre.__respaced;
+  pre.__respaced = null;
+  const sec = pre.closest(".tpage");
+  if (!stands || !sec) return false;
+  commitRawSoon.cancel(sec);
+  undo();
+  fillRaw(sec, { force: true });
+  placeCaret(pre, pre.childNodes.length);
+  return true;
 }
 const commitRawSoon = debounceEach(commitRaw, 400);
 /** Every raw sheet's typing into its page, now: before a save, or anything else that reads the pages. */

@@ -2274,6 +2274,36 @@ handler leaves a contenteditable outside `.page-body` to the browser, so
 Ctrl+Z in the sheet is the browser's per-keystroke undo. `test-raw-edit.mjs`
 (Chromium) pins it.
 
+**The margin respaced from its ends (`TD.respaceMargin`, `respaceRaw` in
+`commitRaw`).** The owner: "If I change the location of the starting 1 and or
+ending 28 in raw, it should automatically adjust them all". The margin's
+numbers take no edit on the page (`makeGutter`), so the raw sheet is where
+they are moved. `respaceMargin(was, now, { last })` is pure: an end is MOVED
+where a line of the changed stretch (common prefix and suffix of the two line
+lists cut off) now opens with 1 or `last` (as `GUTTER_RE` reads it, or with
+one space after it) and is not the line that carried that number before: the
+old line's words must still stand elsewhere in the stretch, so typing into
+line 1's own text moves nothing. The end not moved is the 1 or `last` the
+page has, else the first or last of `numberChain`. Between the ends each
+numbered line (a bare one too) is one row and a run of unnumbered lines stands
+at fractions between its rows; rows map linearly onto the numbers from one
+end to the other, each worded line takes the nearest number (a tie to the
+upper), the nearest line wins a number, the others are half lines (four
+spaces), and the bare numbers are laid again. Above a moved 1 and below a
+moved last number, numbered lines lose their number and bare ones go. Blank
+lines between the ends go, as # Number lines drops them. A page already in
+order comes back unchanged (null). `last` is 28 or the page's own highest
+chained number up to 40. `commitRaw` runs it before `tidyGutters`, takes a
+forced snapshot (its own undo step, `lastSnapPage = -1` after), and then
+`fillRaw(sec, { force: true })` writes the sheet though it has the focus:
+left as typed, the next commit would read the old numbering back over the
+page. The caret goes to the line it was on (`at`), after its number. The
+browser's undo in the sheet has nothing of a programmatic rewrite, so while
+the sheet still reads as the respacing left it (`pre.__respaced`) Ctrl+Z there
+is the page's undo (`undoRespace`, from the global keydown handler), which
+puts back the page as it was before the number was typed. `test-textdoc.mjs`
+("the margin respaced between its ends") and `test-raw-respace.mjs` pin it.
+
 **…and a line break typed into the sheet is a "\n" in it (`unbreakRaw`, in
 the sheet's `input` handler, before `commitRawSoon`).** Chromium (153,
 measured; a `<div>` with `pre-wrap` still takes a "\n") types Enter into a
