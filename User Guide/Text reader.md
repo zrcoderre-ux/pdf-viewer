@@ -1758,7 +1758,9 @@ app, which routes it to the reader tab.
   once; the end you did not move stays on its line. Each line of text takes
   the number nearest where it now stands, a line that falls between two
   numbers is a half line, and a number no line takes is a bare one. Above a
-  moved 1 and below a moved 28 nothing is numbered. Typing into line 1's or
+  moved 1 and below a moved 28 nothing is numbered. The number already on
+  the line need not be deleted first: "28 17  text" or "2817  text" is the
+  28 typed onto line 17, and the 17 goes. Typing into line 1's or
   line 28's text moves nothing, and Ctrl+Z straight after takes the
   respacing back. The page header (and a combined file's banner) is
   PDF-Linker's and takes no edit. The page catches up a moment after you stop

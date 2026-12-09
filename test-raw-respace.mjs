@@ -227,6 +227,21 @@ async function run() {
       check("no page errors", r.log.errors, []);
       await r.close();
     }
+    console.log("2b. 28 typed in front of the number already on the line");
+    {
+      const r = await newReader();
+      const p = r.page;
+      await toggleRaw(p, 0);
+      await p.waitForTimeout(200);
+      await caretAfter(p, 0, "Line p.\n");
+      await p.keyboard.type("28 ", { delay: 10 });
+      await p.waitForTimeout(700);
+      const got = body(await rawText(p, 0));
+      check("the old number goes and the numbers run 1 to 28", got.map((l) => parseInt(l, 10)), Array.from({ length: 28 }, (_, k) => k + 1));
+      check("the last line of text on 28, nothing under it", [got[27], got.length], ["28  Line q.", 28]);
+      check("no page errors", r.log.errors, []);
+      await r.close();
+    }
     console.log("3. typing into line 1 moves nothing");
     {
       const r = await newReader();
