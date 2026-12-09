@@ -2631,6 +2631,16 @@ console.log("the margin respaced between its ends (respaceMargin)");
     check("…and where each line went", [r.at[0], r.at[16]], [0, 27]);
     now[16] = "28 line 17";
     check("typed with one space after it, the same", respaceMargin(was, now).lines, r.lines);
+    for (const typed of ["28 17  line 17", "2817  line 17", "17 28  line 17", "1728  line 17", "28 17 line 17".replace("17 l", "17  l")]) {
+      now[16] = typed;
+      check(`typed beside the number already there ("${typed}"): the old number goes`, respaceMargin(was, now).lines, r.lines);
+    }
+    now[16] = "17  line 17"; now[20] = "28 21";
+    check("…on a bare number's line too, the numbers under it gone", (respaceMargin(was, now) || {}).lines.slice(-2).map((l) => l.trim()), ["27", "28"]);
+    now[20] = "21"; now[2] = "1 3  line 3";
+    check("the 1 typed before a line's number", respaceMargin(was, now).lines.slice(0, 4), ["    line 1", "    line 2", " 1  line 3", " 2  line 4"]);
+    now[2] = "13  line 3";
+    check("a 1 run onto one digit reads as that number: nothing moved", respaceMargin(was, now), null);
   }
   {
     const was = page(17), now = was.slice();

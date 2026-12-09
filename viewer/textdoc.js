@@ -754,7 +754,6 @@ export function respaceMargin(was, now, { last = MARGIN_LAST } = {}) {
     const n = m ? parseInt(m[2], 10) : NaN;
     return n >= 1 && n <= last ? { n, rest: l.slice(m[0].length), pad: "" } : null;
   };
-  const lines = src.map(read);
   const said = (l) => { const r = read(l); return (r ? r.rest : l).trim(); };
   // The stretch the typing changed.
   let s = 0;
@@ -763,6 +762,36 @@ export function respaceMargin(was, now, { last = MARGIN_LAST } = {}) {
   while (t < old.length - s && t < src.length - s && old[old.length - 1 - t] === src[src.length - 1 - t]) t++;
   const oldPart = old.slice(s, old.length - t);
   const stop = Math.min(src.length - t, end);
+  // THE NUMBER THE LINE ALREADY CARRIED NEED NOT BE DELETED FIRST. The owner:
+  // "Moving the 28 will often require deleting the other numbers that are in
+  // its proper spot." The 1 or the last number typed in front of or behind
+  // the number its line carries ("28 17  text", "2817  text", "17 28  text")
+  // is that end typed onto the line, and the old number goes: every number is
+  // laid again anyway. Told by the line as it was: its own words after a head
+  // that is nothing but the two numbers. A 1 run onto one digit ("13") reads
+  // as that number and is left alone.
+  const typedOver = src.slice();
+  for (const o of oldPart) {
+    const r = read(o);
+    if (!r) continue;
+    const tail = r.rest ? r.pad + r.rest : "";
+    for (const T of [last, 1]) {
+      if (r.n === T) continue;
+      for (let k = s; k < stop; k++) {
+        const l = src[k];
+        if (tail ? !l.endsWith(tail) : false) continue;
+        const head = tail ? l.slice(0, l.length - tail.length) : l;
+        if (!/^[\d ]+$/.test(head) || (tail && !/ $/.test(head) && !/^\s/.test(tail))) continue;
+        const parts = head.trim().split(/ +/), both = [String(T) + String(r.n), String(r.n) + String(T)];
+        const two = parts.length === 2 && ((parts[0] === String(T) && parts[1] === String(r.n)) || (parts[0] === String(r.n) && parts[1] === String(T)));
+        const glued = parts.length === 1 && parts[0].length > 2 && both.includes(parts[0]);
+        if (two || glued) typedOver[k] = String(T).padStart(2) + (tail ? "  " + tail : "");
+      }
+    }
+  }
+  const asTyped = src.slice();
+  src.splice(0, src.length, ...typedOver);
+  const lines = src.map(read);
   const moved = (n) => {
     const had = oldPart.filter((l) => { const r = read(l); return r && r.n === n; }).map(said);
     const found = [];
@@ -863,7 +892,7 @@ export function respaceMargin(was, now, { last = MARGIN_LAST } = {}) {
     else if (lines[k].rest.trim()) { at[k] = out.length; out.push(half(k)); }
   }
   for (let k = src.length - 1, next = out.length; k >= 0; k--) { if (at[k] < 0) at[k] = Math.min(next, Math.max(0, out.length - 1)); else next = at[k]; }
-  if (out.length === src.length && out.every((l, k) => l === src[k])) return null;
+  if (out.length === asTyped.length && out.every((l, k) => l === asTyped[k])) return null;
   return { lines: out, at };
 }
 

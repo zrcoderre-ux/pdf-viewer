@@ -2291,7 +2291,13 @@ end to the other, each worded line takes the nearest number (a tie to the
 upper), the nearest line wins a number, the others are half lines (four
 spaces), and the bare numbers are laid again. Above a moved 1 and below a
 moved last number, numbered lines lose their number and bare ones go. Blank
-lines between the ends go, as # Number lines drops them. A page already in
+lines between the ends go, as # Number lines drops them. The number the
+line already carried need not be deleted first (the owner: "Moving the 28
+will often require deleting the other numbers that are in its proper spot"):
+a changed line that is its old words behind a head of only the end's number
+and its old number, spaced or run together either way round ("28 17  text",
+"2817  text", "17 28  text"), is read as the end typed there; a 1 run onto
+one digit ("13") reads as that number and is left alone. A page already in
 order comes back unchanged (null). `last` is 28 or the page's own highest
 chained number up to 40. `commitRaw` runs it before `tidyGutters`, takes a
 forced snapshot (its own undo step, `lastSnapPage = -1` after), and then
