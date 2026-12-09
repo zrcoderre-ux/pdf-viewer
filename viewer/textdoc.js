@@ -5674,6 +5674,90 @@ export function drawVerticalLine(lines, from, to, col, { numbered = false, acros
 }
 
 /**
+ * A LINE DRAWN ALONE MADE LONGER OR SHORTER FROM ONE END. The owner: "I should
+ * also be able to drag the bottom of the line down to make it longer". `i` is
+ * any row of the line's rows (a box open at both sides with no rule:
+ * openBoxAround's `bare`), `end` "foot" or "top", and `to` the line that end
+ * is dragged to. Longer: each line of text it now reaches is cut into the
+ * columns at the line's own places (a word a │ would cut goes right of it; a
+ * margin number kept), a blank line an empty row. It stops short of a rule,
+ * another box's row or the Authorities cited trailer. Shorter: the rows let go
+ * lose their │ and read as lines of text again, never fewer than two rows
+ * left (fewer is no column). Returns { lines } or null where line `i` is no
+ * such line or nothing moves.
+ */
+export function extendLine(lines, i, end, to) {
+  const box = openBoxAround(lines, i);
+  if (!box || !box.bare || box.left == null || box.right == null) return null;
+  // The line's places: where most of its rows have their │.
+  const count = new Map();
+  for (let k = box.from; k <= box.to; k++) { const key = boxBars(lines[k]).join(","); count.set(key, (count.get(key) || 0) + 1); }
+  let best = null;
+  for (const [key, c] of count) if (!best || c > best[1]) best = [key, c];
+  const ref = best[0].split(",").map(Number), left = box.left;
+  const free = (k) => k >= 0 && k < lines.length && !RULE_GLYPHS.test(lines[k]) && !TRAILER_RE.test(lines[k]);
+  const out = lines.slice();
+  const row = (l) => {
+    const s = String(l == null ? "" : l);
+    // The margin number (or its four spaces) stays; the text after it is cut.
+    let head = s.slice(0, left), body = s.slice(left);
+    if (left && !/^(?: ?\d{1,2} {2}| {4})$/.test(head.padEnd(left))) { head = " ".repeat(left); body = s.trimStart(); }
+    head = head.padEnd(left);
+    const cells = [];
+    let from = 0;
+    for (const x of ref) {
+      // (A row's text stands a space in from where the lines of text have it.)
+      let cut = Math.max(from, Math.min(body.length, x - left - 1));
+      while (cut > from && cut < body.length && /\S/.test(body[cut - 1]) && /\S/.test(body[cut])) cut--;
+      cells.push(body.slice(from, cut).trim());
+      from = cut;
+    }
+    cells.push(body.slice(from).trim());
+    return write(head, cells);
+  };
+  const write = (head, cells) => {
+    let out = head, at = left;
+    cells.forEach((t, q) => {
+      if (q < ref.length) { out += (" " + t).padEnd(Math.max(t.length + 2, ref[q] - at)) + "│"; at = ref[q] + 1; }
+      else out += t ? " " + t : "";
+    });
+    return out.trimEnd();
+  };
+  // ANOTHER LINE MET IS ONE LINE WITH THIS. The owner: "if dragging it connects
+  // it to another line they merge". A row of another line drawn alone (as many
+  // │, no rule) that the end reaches: every row of that line is set at this
+  // line's places, and the two are one box from then on. Whether `k` was one.
+  const other = (k) => k >= 0 && k < lines.length && isAnyBoxRow(lines[k]) && boxBars(lines[k]).length === ref.length;
+  const merge = (k, step) => {
+    for (; other(k); k += step) {
+      const t = String(lines[k]), b = boxBars(t);
+      const cells = b.map((x, q) => t.slice(q ? b[q - 1] + 1 : Math.min(left, x), x).trim()).concat(t.slice(b[b.length - 1] + 1).trim());
+      out[k] = write(t.slice(0, Math.min(left, b[0])).padEnd(left), cells);
+    }
+  };
+  // A row let go: its │ gone, its text where a line of text has it.
+  const plain = (l) => { const s = String(l); return (s.slice(0, left) + s.slice(left + (s[left] === " " ? 1 : 0)).replace(/│/g, " ")).trimEnd(); };
+  if (end === "foot") {
+    if (to > box.to) {
+      let k = box.to + 1;
+      for (; k <= to && free(k); k++) out[k] = row(lines[k]);
+      if (other(k)) merge(k, 1); // reached, or brought up against
+      else if (k === box.to + 1) return null;
+    }
+    else { const keep = Math.max(to, box.from + 1); if (keep >= box.to) return null; for (let k = keep + 1; k <= box.to; k++) out[k] = plain(lines[k]); }
+  } else {
+    if (to < box.from) {
+      let k = box.from - 1;
+      for (; k >= to && free(k); k--) out[k] = row(lines[k]);
+      if (other(k)) merge(k, -1);
+      else if (k === box.from - 1) return null;
+    }
+    else { const keep = Math.min(to, box.to - 1); if (keep <= box.from) return null; for (let k = box.from; k < keep; k++) out[k] = plain(lines[k]); }
+  }
+  return { lines: out };
+}
+
+/**
  * A horizontal line drawn between line `at - 1` and line `at`, from column
  * `c0` to `c1`. Between two rows of a box, a rule across the box (├─┼─┤, or
  * ─ to its ends where its sides are open), joining its columns. Elsewhere a

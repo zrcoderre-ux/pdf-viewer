@@ -7549,16 +7549,52 @@ function boxBarAt(e) {
   }
   return best;
 }
+// THE END OF A LINE DRAWN ALONE IS DRAGGED TO MAKE IT LONGER OR SHORTER. The
+// owner: "I should also be able to drag the bottom of the line down to make it
+// longer", and "if dragging it connects it to another line they merge"
+// (TD.extendLine). The foot is the lower half of the │ on the line's last row,
+// the top the upper half of it on its first; anywhere else on a │ is the
+// sideways drag that sizes the columns (boxDrag).
+let endDrag = null; // { body, i, end, guide, x, y0 } while an end is dragged
+function lineEndAt(e) {
+  const bar = boxBarAt(e);
+  const line = bar && bar.closest(".line");
+  const body = line && line.closest(".page-body");
+  if (!body) return null;
+  const i = bodyLines(body).indexOf(line);
+  const text = TD.serializeNodes(body).split("\n");
+  const box = i >= 0 ? TD.openBoxAround(text, i) : null;
+  if (!box || !box.bare || (i !== box.from && i !== box.to)) return null;
+  const r = line.getBoundingClientRect();
+  const low = e.clientY > r.top + r.height / 2;
+  const end = i === box.to && low ? "foot" : i === box.from && !low ? "top" : null;
+  return end ? { body, i, end, bar, box } : null;
+}
 pagesEl.addEventListener("pointermove", (e) => {
-  if (boxDrag) return;
+  if (boxDrag || endDrag) return;
   const line = e.target && e.target.closest && e.target.closest(".page-body.free > .line.rl");
   if (!line) return;
+  if (lineEndAt(e)) { if (line.style.cursor !== "row-resize") line.style.cursor = "row-resize"; return; }
   // (A row open at its left — a line drawn alone — has no left edge: its first rule is a divider.)
   const want = boxBarAt(e) && ([...line.querySelectorAll(".rb")].indexOf(boxBarAt(e)) > 0 || !/^\s*(?:\d{1,2}\s+)?│/.test(line.textContent)) ? "col-resize" : "";
   if (line.style.cursor !== want) line.style.cursor = want;
 });
 pagesEl.addEventListener("pointerdown", (e) => {
   if (e.button !== 0 || !editing) return;
+  const at = lineEndAt(e);
+  if (at) {
+    e.preventDefault();
+    const els = bodyLines(at.body);
+    const a = els[at.box.from].getBoundingClientRect(), z = els[at.box.to].getBoundingClientRect();
+    const guide = document.createElement("div");
+    guide.className = "box-guide";
+    const x = at.bar.getBoundingClientRect().left;
+    Object.assign(guide.style, { position: "fixed", left: x + "px", top: a.top + "px", height: Math.max(8, z.bottom - a.top) + "px" });
+    document.body.appendChild(guide);
+    endDrag = { body: at.body, i: at.i, end: at.end, guide, top: a.top, bottom: z.bottom };
+    try { at.bar.setPointerCapture(e.pointerId); } catch { /* the window's moves will do */ }
+    return;
+  }
   const bar = boxBarAt(e);
   const line = bar && bar.closest(".line");
   const body = line && line.closest(".page-body");
@@ -7588,11 +7624,33 @@ pagesEl.addEventListener("pointerdown", (e) => {
   try { bar.setPointerCapture(e.pointerId); } catch { /* the window's moves will do */ }
 });
 window.addEventListener("pointermove", (e) => {
+  if (endDrag) {
+    // The guide runs from the end that stays to the line under the pointer.
+    const d = endDrag, els = bodyLines(d.body), k = lineIndexAtY(d.body, e.clientY);
+    const r = k >= 0 ? els[k].getBoundingClientRect() : null;
+    if (r && d.end === "foot") d.guide.style.height = Math.max(8, r.bottom - d.top) + "px";
+    else if (r) { d.guide.style.top = r.top + "px"; d.guide.style.height = Math.max(8, d.bottom - r.top) + "px"; }
+    return;
+  }
   if (!boxDrag) return;
   const steps = Math.round((e.clientX - boxDrag.startX) / boxDrag.unit);
   boxDrag.guide.style.left = (boxDrag.barX + steps * boxDrag.unit) + "px";
 });
 window.addEventListener("pointerup", (e) => {
+  if (endDrag) {
+    const d = endDrag;
+    endDrag = null;
+    d.guide.remove();
+    if (!d.body.isConnected) return;
+    const to = lineIndexAtY(d.body, e.clientY);
+    const lines = TD.serializeNodes(d.body).split("\n");
+    const res = to >= 0 ? TD.extendLine(lines, d.i, d.end, to) : null;
+    if (!res || res.lines.join("\n") === lines.join("\n")) return;
+    snapshot(d.body, true);
+    rebuildFromLines(d.body, res.lines, null);
+    lastSnapPage = -1;
+    return;
+  }
   if (!boxDrag) return;
   const d = boxDrag;
   boxDrag = null;
