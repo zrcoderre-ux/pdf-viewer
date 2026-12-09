@@ -8,7 +8,7 @@
 
 import {
   markCss,
-  parseExport, serializeExport, pageLabel, gutterPrefix, pageIsNumbered, shiftDown, shiftUp, tidyGutters, respaceMargin, makeColumnBox, reflowBox, boxBackspace, boxEdit, openBoxAround, resizeBox, drawVerticalLine, drawHorizontalLine, makeTable, tableMaxCols, pageNumbersComplete,
+  parseExport, serializeExport, pageLabel, gutterPrefix, pageIsNumbered, shiftDown, shiftUp, tidyGutters, respaceMargin, typedBars, makeColumnBox, reflowBox, boxBackspace, boxEdit, openBoxAround, resizeBox, drawVerticalLine, drawHorizontalLine, makeTable, tableMaxCols, pageNumbersComplete,
   serializeNodes, textOf, findRealsInPlain,
   serializeHeld, serializeMapped, clipText, editedSpans, spanEdited, typedReals, typedPseudonymsCited, typedSpans, withoutEscaped, escapedPlace, blankRanges, citedNameSpans, insideSpans, setOwnPartyWords, ownPartyWordsOf, occurrencesOf, makeSpot, normalizeSpots, sameSpot, spotsOnPage, spotRanges, fakeFor,
   addValue, removeValue, setAnswer, answerFor, answerLine, dropFlagsInKey, keyAnswersFlags, folderStateMoves, legacyStateHold, legacyListSplit, mergeStoredLists, formatValuesFile, parseValuesFile, parseReaderFile, addKeep, removeKeep, keptControl, flagProblem, phraseProblem, isPhrase,
@@ -2388,6 +2388,28 @@ console.log("lines drawn on a ✓ Use my text page (drawVerticalLine, drawHorizo
   const oh = drawHorizontalLine(o.lines, 2, 0, 9, { numbered: true });
   check("…a rule across it between two rows, open at its ends as its rules are", [oh.lines[2].length, oh.lines[2].slice(0, 5), oh.lines[2][19], oh.lines[2][31]], [R.length, "    ─", "┼", "┼"]);
   check("…the box's other lines as they were", [oh.lines[0], oh.lines[1], oh.lines[3]], [o.lines[0], o.lines[1], o.lines[2]]);
+}
+console.log("a row whose │ stand off its box's is still the box's; a | typed is the line's (openBoxAround, boxEdit, typedBars)");
+{
+  // The owner: "when I add text to a column it breaks up the line and adding a
+  // new | is not treated as part of the line … hitting enter was causing lines
+  // to jump over other lines within the same column".
+  const R = "    ───────────────────────────┼──────────────────────┼─────────────────────────";
+  const row = (lead, a, b, c) => ((lead + " " + a).padEnd(31) + "│ " + b.padEnd(21) + "│ " + c).trimEnd();
+  const col = (lines, j) => lines.filter((l) => l.includes("│") && !l.includes("─")).map((l) => (j ? l.split("│")[j] : l.split("│")[0].slice(4)).trim());
+  // Row 9 was typed in and never set back: its │ stand five places right.
+  const L = [R, row(" 8  ", "1. Paragraph 4;", "Hearsay; the", "Overrule."), row(" 9  ", "Exhibit 18", "deposition", "Paragraph 4").replace("Exhibit 18", "Exhibit 18 added"),
+    row("10  ", "Compendium", "offered", "Evidence."), row("11  ", "", "", ""), R.replace(/┼/g, "┴"), "12"];
+  check("the box is read whole past the row", [openBoxAround(L, 1).from, openBoxAround(L, 1).to, openBoxAround(L, 2).to], [0, 5, 5]);
+  const en = boxEdit(L, 1, L[1].indexOf("Hearsay"), "Enter", { numbered: true });
+  check("Enter above it: the column moves down a row at a time, over no row, no line added", [col(en.lines, 1), en.lines.length, en.lines.map((l) => l.slice(0, 4))], [["", "Hearsay; the", "deposition", "offered"], L.length, L.map((l) => l.slice(0, 4))]);
+  check("…the other columns as they were", [col(en.lines, 0), col(en.lines, 2)], [["1. Paragraph 4;", "Exhibit 18 added", "Compendium", ""], ["Overrule.", "Paragraph 4", "Evidence.", ""]]);
+  check("…and the row set back on the box's rules: every │ straight", new Set(en.lines.filter((l) => l.includes("│")).map((l) => [...l].map((c, k) => (c === "│" ? k : -1)).filter((k) => k >= 0).join(","))).size, 1);
+  const B = [" Party one       │ Cause one", " Party two       │ Cause two", " Party three  | Cause three", "after"];
+  const ty = boxEdit(B, 2, 16, "typed");
+  check("a | typed on the line under a drawn line: the line's, set at its column", ty.lines, [B[0], B[1], " Party three     │ Cause three", "after"]);
+  check("…a | in a line of text by no box stays text", [typedBars(["a | b", "c"], 0)[0], boxEdit(["a | b", "c"], 0, 3, "typed")], ["a | b", null]);
+  check("…nor one that would not make the row its neighbour's", typedBars([" a │ b │ c", " d | e"], 1)[1], " d | e");
 }
 console.log("a space typed at the end of a box cell stays (boxEdit \"typed\")");
 {

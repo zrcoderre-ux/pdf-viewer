@@ -7474,7 +7474,7 @@ function caretInText(body) {
 }
 function boxKey(body, key) {
   const at = caretInText(body);
-  if (!at || !at.collapsed || !String(at.lines[at.line]).includes("│")) return false;
+  if (!at || !at.collapsed || !/[│|]/.test(String(at.lines[at.line]))) return false;
   const res = TD.boxEdit(at.lines, at.line, at.col, key, { numbered: body.classList.contains("numbered") });
   if (!res) return false;
   if (res.lines.join("\n") !== at.text) {
@@ -7493,7 +7493,7 @@ const boxReflowSoon = debounce(() => {
 function boxReflowNow(body) {
   if (!body || !body.isConnected || body === composingIn || !editing) return;
   const at = caretInText(body);
-  if (!at || !String(at.lines[at.line]).includes("│")) return;
+  if (!at || !/[│|]/.test(String(at.lines[at.line]))) return; // (a | typed is the line's: TD.typedBars)
   const res = TD.boxEdit(at.lines, at.line, at.col, "typed", { numbered: body.classList.contains("numbered") });
   if (!res || res.lines.join("\n") === at.text) return;
   rebuildFromLines(body, res.lines, res.caret || { line: at.line, col: at.col });

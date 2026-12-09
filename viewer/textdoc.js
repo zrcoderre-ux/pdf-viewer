@@ -5287,15 +5287,15 @@ export function boxBackspace(lines, i, col, { numbered = false } = {}) {
 export function openBoxAround(lines, i) {
   const s = String(lines[i] || "");
   if (!s.includes("│") || /[─┌┐└┘├┤┬┴┼]/.test(s)) return null;
-  let bars = boxBars(s);
-  const sameBars = (k) => { const b = boxBars(lines[k]); return b.length === bars.length && b.every((x, q) => x === bars[q]); };
-  const part = (k) => k >= 0 && k < lines.length && (isBoxRule(lines[k]) || (!/[─┌┐└┘├┤┬┴┼]/.test(lines[k]) && sameBars(k)));
-  // A row of a line drawn alone, typed in: its │ has moved with the typing,
-  // and no rule says where it stood. The row over or under it does.
-  if (!part(i - 1) && !part(i + 1)) {
-    const near = [i - 1, i + 1].find((k) => k >= 0 && k < lines.length && isAnyBoxRow(lines[k]) && boxBars(lines[k]).length === bars.length);
-    if (near != null) bars = boxBars(lines[near]);
-  }
+  const bars = boxBars(s);
+  // A ROW IS ITS BOX'S BY HOW MANY │ IT HAS, NOT WHERE THEY STAND. Typing in a
+  // cell pushes the row's │ along until the row is set back on its rules, and
+  // a row left so (the owner: "when I add text to a column it breaks up the
+  // line") matched no row beside it: the box was read as ending there, only
+  // the rows above it were closed, and Enter then moved a column's text to
+  // the next row that was — past the rows between ("hitting enter was causing
+  // lines to jump over other lines within the same column").
+  const part = (k) => k >= 0 && k < lines.length && (isBoxRule(lines[k]) || (!/[─┌┐└┘├┤┬┴┼]/.test(lines[k]) && boxBars(lines[k]).length === bars.length));
   let from = i, to = i;
   while (part(from - 1)) from--;
   while (part(to + 1)) to++;
@@ -5311,7 +5311,7 @@ export function openBoxAround(lines, i) {
     let left = 4, end = 0, closedLeft = true, closedRight = true;
     for (let k = from; k <= to; k++) {
       const l = String(lines[k]);
-      if (!/^(?: ?\d{1,2} {2}| {4})/.test(l) || bars[0] < 5) left = 0;
+      if (!/^(?: ?\d{1,2} {2}| {4})/.test(l) || boxBars(l)[0] < 5) left = 0;
       end = Math.max(end, l.trimEnd().length + 1);
       if (!/^(?: ?\d{1,2})?\s*│/.test(l)) closedLeft = false;
       if (!l.trimEnd().endsWith("│")) closedRight = false;
@@ -5324,9 +5324,9 @@ export function openBoxAround(lines, i) {
   const a = rule.search(/[─┌┐└┘├┤┬┴┼│]/), z = rule.trimEnd().length - 1;
   const left = rule[a] === "─" ? a : null, right = rule[z] === "─" ? z + 1 : null;
   if (left == null && right == null) return null;
-  // Every joint of the rule a bar of the rows, as rows of one box have.
+  // As many joints in the rule as the rows have bars, as rows of one box have.
   const joints = boxBars(rule).filter((x) => x > a && x < z);
-  if (joints.length !== bars.length || !joints.every((x, q) => x === bars[q])) return null;
+  if (joints.length !== bars.length) return null;
   return { from, to, left, right };
 }
 /**
@@ -5379,6 +5379,62 @@ function openBox(lines, box, rules, bars, end = Infinity) {
 }
 
 /**
+ * A `|` TYPED IS THE LINE'S. The owner: "adding a new | is not treated as part
+ * of the line. It should be." The keyboard's bar is not the rule's glyph, so
+ * one typed to mend or carry on a column's line was text in a cell. On a row
+ * of a box, or on the line just over or under one, where the row would then
+ * have as many │ as its neighbour, each `|` of line `i` is the rule's `│`
+ * (the row is then set on the box's rules like any other). The lines, changed
+ * only there.
+ */
+export function typedBars(lines, i) {
+  const s = String(lines[i] == null ? "" : lines[i]);
+  if (!s.includes("|") || /[─┌┐└┘├┤┬┴┼]/.test(s)) return lines;
+  const t = s.replace(/\|/g, "│"), n = boxBars(t).length;
+  const row = (k) => k >= 0 && k < lines.length && isAnyBoxRow(lines[k]) && boxBars(lines[k]).length === n;
+  if (!row(i - 1) && !row(i + 1)) return lines;
+  const out = lines.slice();
+  out[i] = t;
+  return out;
+}
+/**
+ * A box's other rows set back on its rules (lines closed, `i` the row being
+ * edited, left to its own edit): a row whose │ stand off the box's — typed in
+ * and never set back — is written at the box's widths where its cells' text
+ * fits them. The rules are a rule line's joints, else the places most of the
+ * other rows agree on (half of them at least: rows that agree on nothing are
+ * left as they stand).
+ */
+function straightenBox(lines, i) {
+  const box = boxAround(lines, i);
+  if (!box) return lines;
+  const n = boxBars(lines[i]).length;
+  let ref = null;
+  for (let k = box.from; k <= box.to && !ref; k++) if (isBoxRule(lines[k]) && boxBars(lines[k]).length === n) ref = boxBars(lines[k]);
+  const rows = [];
+  for (let k = box.from; k <= box.to; k++) if (k !== i && isBoxRow(lines[k]) && boxBars(lines[k]).length === n) rows.push(k);
+  if (!ref) {
+    const count = new Map();
+    for (const k of rows) { const key = boxBars(lines[k]).join(","); count.set(key, (count.get(key) || 0) + 1); }
+    let best = null;
+    for (const [key, c] of count) if (!best || c > best[1]) best = [key, c];
+    if (!best || best[1] * 2 < rows.length) return lines;
+    ref = best[0].split(",").map(Number);
+  }
+  let out = lines;
+  for (const k of rows) {
+    const s = String(lines[k]), b = boxBars(s);
+    if (b.every((x, q) => x === ref[q])) continue;
+    const cells = b.slice(0, -1).map((x, q) => s.slice(x + 1, b[q + 1]).trim());
+    if (cells.some((t, q) => t.length + 2 > ref[q + 1] - ref[q] - 1)) continue;
+    if (out === lines) out = lines.slice();
+    const head = s.slice(0, b[0]).slice(0, ref[0]).padEnd(ref[0]);
+    out[k] = head + cells.map((t, q) => "│" + (" " + t).padEnd(ref[q + 1] - ref[q] - 1)).join("") + "│" + s.slice(b[b.length - 1] + 1);
+  }
+  return out;
+}
+
+/**
  * A key in a box's row, kept in its column: Enter breaks the cell at the
  * caret and sends the rest of that column down a row (reflowBox, `breakAt`),
  * Backspace at a cell's head joins it to the same column's row above and
@@ -5392,9 +5448,10 @@ function openBox(lines, box, rules, bars, end = Infinity) {
  * Backspace inside a cell's text).
  */
 export function boxEdit(lines, i, col, key, { numbered = false } = {}) {
+  lines = typedBars(lines, i);
   const open = openBoxAround(lines, i);
   const rules = new Map();
-  const work = open ? closeBox(lines, open, rules) : lines;
+  const work = straightenBox(open ? closeBox(lines, open, rules) : lines, i);
   const shift = open && open.left != null && col >= open.left ? 1 : 0;
   const c = col + shift;
   if (!isBoxRow(work[i])) return null;

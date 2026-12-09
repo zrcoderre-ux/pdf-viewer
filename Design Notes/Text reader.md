@@ -2899,6 +2899,31 @@ rule-less closed box read off its row's bars), and the reader's rule drag
 last column, open, has no width to wrap at. `test-textdoc.mjs` ("lines drawn
 on a ✓ Use my text page") and `test-free-page.mjs` section 12.
 
+**A row is its box's by how many │ it has, not where they stand
+(`openBoxAround`'s `part`, `straightenBox`, `typedBars`).** The owner: "when I
+add text to a column it breaks up the line and adding a new | is not treated
+as part of the line. It should be. I think this lead to a situation where
+hitting enter was causing lines to jump over other lines within the same
+column". `openBoxAround` used to take a row for the box's only where its bars
+stood at the edited row's columns, and wanted the rule's joints there too. A
+row typed in and not yet set back (or left so) matched nothing: the box was
+read as ending at it, `closeBox` closed only the rows on one side, and in
+`reflowBox` the unclosed rows (two bars fewer, still `isBoxRow` in a table of
+three columns) were skipped: Enter put a new row in above the broken one, or
+moved the column's text to the next closed row past it. Reproduced on a
+three-column open table with one row's bars five places right. Now a row
+belongs by its count of bars, and the rule by its count of joints. After
+closing, `straightenBox` sets the box's OTHER rows back on its rules (a rule
+line's joints, else the places at least half the other rows agree on) where
+their cells' text fits the widths; the edited row is left to its own edit.
+`typedBars` (first thing in `boxEdit`): each ASCII `|` on line `i` becomes
+`│` where the row would then have as many bars as the bar row just over or
+under it, so a bar typed to mend or carry on a line is the line's and the row
+is set at its column; a `|` by no box stays text. `boxKey` and `boxReflowNow`
+now pass a line holding `|` to `boxEdit` too. Not done: a row with a
+different count of bars (one deleted) is still not the box's, and Raw does
+not straighten. `test-textdoc.mjs` ("a row whose │ stand off its box's…").
+
 A rule across a box now bounds a column's flow: `reflowBox` wraps and moves a
 column's text only among the rows between the rules either side of the row
 (a row added above the rule where it runs out), and `boxBackspace` joins

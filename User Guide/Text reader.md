@@ -2374,6 +2374,12 @@ app, which routes it to the reader tab.
   PDF-Linker writes a form's (⇄ Raw shows them), so each new column takes
   typing, Enter, Backspace and a drag of its rule as any box's does. A column
   is never drawn narrower than six characters. Ctrl+Z takes each line back.
+  **A column's line stays whole.** A row whose │ was pushed out of line by
+  typing is still a row of its box: Enter and wrapping move a column's text
+  down one row at a time, over no row, and the next edit in the box sets
+  such a row back on the line where its text fits. A **|** typed from the
+  keyboard on a row of a box, or on the line just over or under one, becomes
+  the line's │ and is set at its column.
   **▦ Table puts in a table as a word processor does**, for a page whose OCR
   is past mending and easier to type out again; it sits beside the line
   buttons on a ✓ Use my text page. Put the caret where the table goes, press
