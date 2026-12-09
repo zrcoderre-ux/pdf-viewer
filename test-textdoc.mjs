@@ -2328,8 +2328,35 @@ console.log("lines drawn on a ✓ Use my text page (drawVerticalLine, drawHorizo
   const cells = (l) => { const b = [...l].map((c, k) => (c === "│" ? k : -1)).filter((k) => k >= 0); return b.slice(0, -1).map((x, j) => l.slice(x + 1, b[j + 1]).trim()); };
   const straight = (ls) => new Set(ls.filter((l) => /[│┌└├]/.test(l)).map((l) => [...l].map((c, k) => ("│┌┐┬└┘┴├┤┼".includes(c) ? k : -1)).filter((k) => k >= 0).join(","))).size;
   const L = ["Party one          Cause one", "Party two          Cause two is long", "Party three        Cause three"];
-  const a = drawVerticalLine(L, 0, 2, 19, { across: 50 });
-  check("down lines of text: a two-column box of them", a.lines.filter((l) => l.includes("│")).map(cells), [["Party one", "Cause one"], ["Party two", "Cause two is long"], ["Party three", "Cause three"]]);
+  // The owner: "just draw a straight line down and it should have the same
+  // effect as the full columns, but only draws the line."
+  const open = (l) => l.split("│").map((x, q) => (q ? x : x.replace(/^(?: ?\d{1,2} {2}| {4})/, "")).trim());
+  const d = drawVerticalLine(L, 0, 2, 19, { across: 50 });
+  check("down lines of text: the line alone, a │ on each at one column, no rule and no sides", [d.lines.length, d.lines.map(open), new Set(d.lines.map((l) => l.indexOf("│"))).size, d.lines.some((l) => /[─┌┐└┘├┤┬┴┼]/.test(l))],
+    [3, [["Party one", "Cause one"], ["Party two", "Cause two is long"], ["Party three", "Cause three"]], 1, false]);
+  check("…read as a box open at both sides", [openBoxAround(d.lines, 1).from, openBoxAround(d.lines, 1).to, openBoxAround(d.lines, 1).left], [0, 2, 0]);
+  check("…one line of it alone is not", openBoxAround([d.lines[0], "text"], 0), null);
+  {
+    const t = d.lines.slice();
+    t[1] = t[1].replace("Party two", "Party two and a much longer name");
+    const ty = boxEdit(t, 1, t[1].indexOf("name") + 4, "typed");
+    check("typed past the line: the words wrapped down their own column, the line straight, the other column not moved",
+      [ty.lines.map(open).map((c) => c[0]), ty.lines.map(open).map((c) => c[1]), new Set(ty.lines.map((l) => l.indexOf("│"))).size],
+      [["Party one", "Party two and a", "much longer", "name", "Party three"], ["Cause one", "Cause two is long", "Cause three", "", ""], 1]);
+    const en = boxEdit(d.lines, 1, d.lines[1].indexOf("Cause two"), "Enter");
+    check("Enter: that column's text down a row, the other's as it was", [en.lines.map(open).map((c) => c[0]), en.lines.map(open).map((c) => c[1])], [["Party one", "Party two", "Party three", ""], ["Cause one", "", "Cause two is long", "Cause three"]]);
+    const bs = boxEdit(d.lines, 1, d.lines[1].indexOf("Party two"), "Backspace");
+    check("Backspace at a cell's head: joined to the cell above in its column, the line not taken", [open(bs.lines[0])[0] + " " + open(bs.lines[1])[0], bs.lines.every((l) => l.includes("│"))], ["Party one Party two", true]);
+    const d2 = drawVerticalLine(d.lines, 0, 2, 32);
+    check("a second line down it: a third column, still only lines", [d2.lines.map(open), d2.lines.some((l) => /[─┌┐└┘├┤┬┴┼]/.test(l))], [[["Party one", "Cause one", ""], ["Party two", "Cause two is", "long"], ["Party three", "Cause three", ""]], false]);
+    const rs = resizeBox(d.lines, 1, 0, 12);
+    check("the line dragged left: every row's │ there, the words it no longer holds wrapped down the column", [new Set(rs.map((l) => l.indexOf("│"))).size, rs[0].indexOf("│"), rs.map(open).map((c) => c[0])], [1, 12, ["Party one", "Party two", "Party", "three"]]);
+    const N = [" 1  JOHN DOE,                    Case No. 123", " 2  Plaintiff,                   COMPLAINT FOR:", " 3  v.", " 4"];
+    const n = drawVerticalLine(N, 0, 2, 33, { numbered: true, across: 50 });
+    check("on pleading paper: each line keeps its number, the line past the text", [n.lines.map((l) => l.slice(0, 4)), n.lines.slice(0, 3).map(open), openBoxAround(n.lines, 0).left], [[" 1  ", " 2  ", " 3  ", " 4"], [["JOHN DOE,", "Case No. 123"], ["Plaintiff,", "COMPLAINT FOR:"], ["v.", ""]], 4]);
+  }
+  const a = { lines: makeColumnBox(L, 0, 2, 19, { across: 50 }).lines };
+  check("⊞ Column box still makes the full box of them", a.lines.filter((l) => l.includes("│")).map(cells), [["Party one", "Cause one"], ["Party two", "Cause two is long"], ["Party three", "Cause three"]]);
   const b = drawVerticalLine(a.lines, 1, 3, 30);
   check("through the box: a third column, every row split at the line, the box no wider", [b.lines.filter((l) => /^│/.test(l)).map(cells), b.lines[0].length === a.lines[0].length, straight(b.lines)],
     [[["Party one", "Cause one", ""], ["Party two", "Cause two", "is long"], ["Party three", "Cause", "three"]], true, 1]);

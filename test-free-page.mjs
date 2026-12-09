@@ -683,7 +683,7 @@ async function run() {
       check("no page errors", r.log.errors, []);
       await r.close();
     }
-    console.log("12. │ Line and ─ Line on a ✓ Use my text page: lines drawn into the file make a box of three columns, ruled across");
+    console.log("12. │ Line and ─ Line on a ✓ Use my text page: lines drawn into the file make three columns, ruled across, only the lines drawn");
     {
       const r = await newReader();
       const p = r.page;
@@ -721,25 +721,27 @@ async function run() {
         return null;
       }, what);
       const drag = async (a, b) => { await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 3 }); await p.mouse.move(b.x, b.y, { steps: 3 }); await p.mouse.up(); await p.waitForTimeout(600); };
-      const cells = (l) => { const b = [...l].map((c, k) => (c === "│" ? k : -1)).filter((k) => k >= 0); return b.slice(0, -1).map((x, j) => l.slice(x + 1, b[j + 1]).trim()); };
+      // A row of a line drawn alone: no │ at its sides, its first cell past the margin number.
+      const cells = (l) => l.split("│").map((x, q) => (q ? x : x.replace(/^(?: ?\d{1,2} {2}| {4})/, "")).trim());
       // A vertical line down lines 1 to 5, just left of COMPLAINT FOR.
       await p.click("#vline-btn");
       check("pressed, │ Line is lit", await p.evaluate(() => document.getElementById("vline-btn").getAttribute("aria-pressed")), "true");
       const c1 = await wordAt("COMPLAINT"), d1 = await wordAt("Defendant.");
       await drag({ x: c1.x - 4, y: c1.y }, { x: c1.x - 4, y: d1.y });
       const one = await raw();
-      check("a vertical line down lines of text: a two-column box of them", one.filter((l) => l.includes("│")).map(cells).slice(0, 3),
+      check("a vertical line down lines of text: the line alone, two columns of them", one.filter((l) => l.includes("│")).map(cells).slice(0, 3),
         [["QUILLON BRAKESMAN, an individual,", "COMPLAINT FOR:"], ["Plaintiff,", "1. Breach of contract"], ["v.", "2. Fraud"]]);
-      // A second, down the box just left of "of contract": a third column (the
-      // words its narrower right-hand column no longer holds wrapped down it).
+      // A second, down the box just left of "of contract": a third column (its
+      // last column open at the right, so nothing in it wraps).
       const c2 = await wordAt("of contract");
       const foot = await wordAt("Defendant.");
       await drag({ x: c2.x - 3, y: c2.y }, { x: c2.x - 3, y: foot.y });
+      check("…no rule across and no sides drawn", [one.some((l) => /[─┌┐└┘├┤┬┴┼]/.test(l)), one.filter((l) => l.includes("│")).every((l) => (l.match(/│/g) || []).length === 1)], [false, true]);
       const two = await raw();
       check("a second vertical line through the box: a third column, every row split there", two.filter((l) => l.includes("│")).map(cells).slice(0, 3),
-        [["QUILLON BRAKESMAN, an individual,", "COMPLAINT", "FOR:"], ["Plaintiff,", "1. Breach", "of"], ["v.", "2. Fraud", "contract"]]);
+        [["QUILLON BRAKESMAN, an individual,", "COMPLAINT", "FOR:"], ["Plaintiff,", "1. Breach", "of contract"], ["v.", "2. Fraud", ""]]);
       const straight = (ls) => [...new Set(ls.filter((l) => /[│┌└├]/.test(l)).map((l) => [...l].map((c, k) => ("│┌┐┬└┘┴├┤┼".includes(c) ? k : -1)).filter((k) => k >= 0).join(",")))];
-      check("…every rule of it straight: four rules, top to foot", [straight(two).length, straight(two)[0].split(",").length], [1, 4]);
+      check("…every rule of it straight: two lines, top to foot", [straight(two).length, straight(two)[0].split(",").length], [1, 2]);
       truthy("…drawn ruled", (await p.evaluate(() => document.querySelectorAll("#pages .tpage .page-body > .line.rl").length)) >= 5);
       // ─ Line between the rows of lines 2 and 3.
       await p.click("#hline-btn");
@@ -749,7 +751,7 @@ async function run() {
       await drag({ x: pl.x, y: gapY }, { x: pl.x + 200, y: gapY });
       const three = await raw();
       const k2 = three.findIndex((l) => l.includes("Plaintiff,"));
-      check("a horizontal line between two rows: a rule across the box there, joining its columns", [/^ *├─+┼─+┼─+┤$/.test(three[k2 + 1]), three[k2 + 2].includes("v.")], [true, true]);
+      check("a horizontal line between two rows: a rule across the box there, joining its columns", [/^ *─+┼─+┼─+$/.test(three[k2 + 1]), three[k2 + 2].includes("v.")], [true, true]);
       check("…the box's rules still straight", straight(three).length, 1);
       // Enter at "of": its column moves down within its own row, never past the rule.
       await caretBefore(p, 0, k2, "of");
@@ -757,8 +759,8 @@ async function run() {
       await p.keyboard.press("Enter");
       await p.waitForTimeout(500);
       const four = await raw();
-      const rule = four.findIndex((l) => /├/.test(l));
-      check("Enter above the drawn rule: the column moves down a row above it, the row under it as it was", [cells(four[rule - 1]), cells(four[rule + 1])], [["", "", "of"], ["v.", "2. Fraud", "contract"]]);
+      const rule = four.findIndex((l) => /┼/.test(l));
+      check("Enter above the drawn rule: the column moves down a row above it, the row under it as it was", [cells(four[rule - 1]), cells(four[rule + 1])], [["", "", "of contract"], ["v.", "2. Fraud", ""]]);
       await p.keyboard.press("Control+z");
       await p.waitForTimeout(400);
       await p.keyboard.press("Control+z");
