@@ -2374,6 +2374,14 @@ app, which routes it to the reader tab.
   PDF-Linker writes a form's (⇄ Raw shows them), so each new column takes
   typing, Enter, Backspace and a drag of its rule as any box's does. A column
   is never drawn narrower than six characters. Ctrl+Z takes each line back.
+  **Drag a drawn line's end to make it longer or shorter.** With │ Line
+  off, point at the bottom of the line on its last row (the cursor turns to
+  an up-down arrow) and drag down: every line it reaches is divided at the
+  line's column. Drag it back up and the rows let go are plain lines again.
+  The top end drags the same way. A line is never left on fewer than two
+  rows, and it stops at a rule or a box. **Drag it onto another drawn line,
+  or up against one, and the two become one line**, the other's rows moved
+  to the column of the one you dragged.
   **A column's line stays whole.** A row whose │ was pushed out of line by
   typing is still a row of its box: Enter and wrapping move a column's text
   down one row at a time, over no row, and the next edit in the box sets

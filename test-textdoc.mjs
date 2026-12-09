@@ -8,7 +8,7 @@
 
 import {
   markCss,
-  parseExport, serializeExport, pageLabel, gutterPrefix, pageIsNumbered, shiftDown, shiftUp, tidyGutters, respaceMargin, typedBars, makeColumnBox, reflowBox, boxBackspace, boxEdit, openBoxAround, resizeBox, drawVerticalLine, drawHorizontalLine, makeTable, tableMaxCols, pageNumbersComplete,
+  parseExport, serializeExport, pageLabel, gutterPrefix, pageIsNumbered, shiftDown, shiftUp, tidyGutters, respaceMargin, typedBars, extendLine, makeColumnBox, reflowBox, boxBackspace, boxEdit, openBoxAround, resizeBox, drawVerticalLine, drawHorizontalLine, makeTable, tableMaxCols, pageNumbersComplete,
   serializeNodes, textOf, findRealsInPlain,
   serializeHeld, serializeMapped, clipText, editedSpans, spanEdited, typedReals, typedPseudonymsCited, typedSpans, withoutEscaped, escapedPlace, blankRanges, citedNameSpans, insideSpans, setOwnPartyWords, ownPartyWordsOf, occurrencesOf, makeSpot, normalizeSpots, sameSpot, spotsOnPage, spotRanges, fakeFor,
   addValue, removeValue, setAnswer, answerFor, answerLine, dropFlagsInKey, keyAnswersFlags, folderStateMoves, legacyStateHold, legacyListSplit, mergeStoredLists, formatValuesFile, parseValuesFile, parseReaderFile, addKeep, removeKeep, keptControl, flagProblem, phraseProblem, isPhrase,
@@ -2410,6 +2410,32 @@ console.log("a row whose │ stand off its box's is still the box's; a | typed i
   check("a | typed on the line under a drawn line: the line's, set at its column", ty.lines, [B[0], B[1], " Party three     │ Cause three", "after"]);
   check("…a | in a line of text by no box stays text", [typedBars(["a | b", "c"], 0)[0], boxEdit(["a | b", "c"], 0, 3, "typed")], ["a | b", null]);
   check("…nor one that would not make the row its neighbour's", typedBars([" a │ b │ c", " d | e"], 1)[1], " d | e");
+}
+console.log("the end of a line drawn alone dragged (extendLine)");
+{
+  const bars = (ls) => ls.map((l) => l.indexOf("│"));
+  const L = ["Heading here", "Party one          Cause one", "Party two          Cause two is long", "Party three        Cause three", "Party four         Cause four", "", "after"];
+  const d = drawVerticalLine(L, 1, 2, 19, { across: 50 });
+  const e = extendLine(d.lines, 1, "foot", 5);
+  check("the foot dragged down: every line it reaches cut at the line's column, a blank line an empty row", [bars(e.lines), e.lines[3], e.lines[5].trim()], [[-1, 17, 17, 17, 17, 17, -1], " Party three     │ Cause three", "│"]);
+  const s2 = extendLine(e.lines, 1, "foot", 2);
+  check("…and back up: the rows let go lose their │, their words kept", [bars(s2.lines), s2.lines[3].split(/ {2,}/), s2.lines[5]], [[-1, 17, 17, -1, -1, -1, -1], ["Party three", "Cause three"], ""]);
+  check("never shorter than two rows", bars(extendLine(e.lines, 1, "foot", 0).lines), [-1, 17, 17, -1, -1, -1, -1]);
+  check("the top dragged up", [bars(extendLine(d.lines, 2, "top", 0).lines).slice(0, 3), extendLine(d.lines, 2, "top", 0).lines[0]], [[17, 17, 17], " Heading here    │"]);
+  check("the top dragged down", bars(extendLine(e.lines, 2, "top", 3).lines), [-1, -1, -1, 17, 17, 17, -1]);
+  check("dragged nowhere: nothing", extendLine(d.lines, 1, "foot", 2), null);
+  check("a box ruled across is no line drawn alone", extendLine(makeColumnBox(L, 1, 2, 19, { across: 50 }).lines, 2, "foot", 5), null);
+  const N = [" 1  JOHN DOE,                    Case No. 123", " 2  Plaintiff,                   COMPLAINT FOR:", " 3  v.", " 4  ACME CO.,                    Dept. 5", "    half line here", " 5", "    ─────────", " 6  under the rule"];
+  const n = drawVerticalLine(N, 0, 1, 33, { numbered: true });
+  const m = extendLine(n.lines, 0, "foot", 7);
+  check("on pleading paper: the numbers kept, a half line and a bare number rows too, stopped at a rule", [m.lines.map((l) => l.slice(0, 4)), bars(m.lines).slice(0, 6).every((x) => x === bars(n.lines)[0]), m.lines.slice(6)],
+    [[" 1  ", " 2  ", " 3  ", " 4  ", "    ", " 5  ", "    ", " 6  "], true, N.slice(6)]);
+  // The owner: "if dragging it connects it to another line they merge".
+  const M = [" Party one       │ Cause one", " Party two       │ Cause two", "Party three        Cause three", " A        │ B", " C        │ D", "tail"];
+  const g = extendLine(M, 0, "foot", 3);
+  check("dragged onto another line: one line, the other's rows set at this one's column", [g.lines.slice(2, 5), openBoxAround(g.lines, 0).to], [[" Party three     │ Cause three", " A               │ B", " C               │ D"], 4]);
+  check("…brought up against it, the same", extendLine(M, 0, "foot", 2).lines, g.lines);
+  check("…from below, the upper line set at the dragged one's", new Set(bars(extendLine(M, 4, "top", 2).lines).slice(0, 5)).size <= 2 && openBoxAround(extendLine(M, 4, "top", 2).lines, 4).from === 0, true);
 }
 console.log("a space typed at the end of a box cell stays (boxEdit \"typed\")");
 {

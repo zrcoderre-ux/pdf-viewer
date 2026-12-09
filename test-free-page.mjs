@@ -769,6 +769,75 @@ async function run() {
       check("no page errors", r.log.errors, []);
       await r.close();
     }
+    console.log("12b. the end of a line drawn alone dragged: longer, shorter, from the foot and from the top");
+    {
+      const r = await newReader();
+      const p = r.page;
+      await p.evaluate((n) => window.__textReaderOpenDoc(n), "E Cover.txt");
+      await p.waitForFunction(() => document.querySelectorAll("#pages .tpage").length === 1 && document.querySelector("#pages .page-body").textContent.includes("COMPLAINT"));
+      await p.waitForTimeout(600);
+      await fixClick(p, 0);
+      await p.waitForTimeout(600);
+      await caretBefore(p, 0, 0, "QUILLON");
+      await p.waitForTimeout(100);
+      const raw = async () => {
+        await p.evaluate(() => document.querySelector("#pages .tpage .page-label .raw-page").click());
+        await p.waitForTimeout(250);
+        const lines = await p.evaluate(() => document.querySelector("#pages .tpage .raw-sheet .raw-text").textContent.split("\n").slice(1));
+        await p.evaluate(() => document.querySelector("#pages .tpage .page-label .raw-page").click());
+        await p.waitForTimeout(400);
+        return lines;
+      };
+      const wordAt = (what) => p.evaluate((what) => {
+        const body = document.querySelector("#pages .tpage .page-body");
+        const w = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+        for (let n = w.nextNode(); n; n = w.nextNode()) {
+          const k = n.data.indexOf(what);
+          if (k < 0) continue;
+          const rg = document.createRange(); rg.setStart(n, k); rg.setEnd(n, k + 1);
+          const b = rg.getBoundingClientRect();
+          return { x: b.left, y: b.top + b.height / 2 };
+        }
+        return null;
+      }, what);
+      const drag = async (a, b) => { await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 3 }); await p.mouse.move(b.x, b.y, { steps: 3 }); await p.mouse.up(); await p.waitForTimeout(500); };
+      // Where the │ of line `k` (0-based) stands: its lower or upper half.
+      const barAt = (k, low) => p.evaluate(({ k, low }) => {
+        const line = document.querySelectorAll("#pages .tpage .page-body > .line")[k];
+        const b = line.querySelector(".rb").getBoundingClientRect(), r = line.getBoundingClientRect();
+        return { x: b.left + b.width / 2, y: low ? r.bottom - 3 : r.top + 3 };
+      }, { k, low });
+      const lineY = (k) => p.evaluate((k) => { const r = document.querySelectorAll("#pages .tpage .page-body > .line")[k].getBoundingClientRect(); return r.top + r.height / 2; }, k);
+      const barred = (ls) => ls.map((l, k) => (l.includes("│") ? k : -1)).filter((k) => k >= 0);
+      const straight = (ls) => new Set(ls.filter((l) => l.includes("│")).map((l) => l.indexOf("│"))).size;
+      // A line down lines 1 and 2, then │ Line off.
+      await p.click("#vline-btn");
+      const c1 = await wordAt("COMPLAINT"), c2 = await wordAt("1. Breach");
+      await drag({ x: c1.x - 4, y: c1.y }, { x: c1.x - 4, y: c2.y });
+      await p.click("#vline-btn");
+      check("a line down two lines", barred(await raw()), [0, 1]);
+      // Its foot dragged down to line 5.
+      const f = await barAt(1, true);
+      await drag(f, { x: f.x, y: await lineY(4) });
+      const longer = await raw();
+      check("the foot dragged down: the line runs to there, straight, each line cut at it", [barred(longer), straight(longer), longer[2].split("│").map((x, q) => (q ? x : x.slice(4)).trim()), longer[4].split("│")[0].trim()],
+        [[0, 1, 2, 3, 4], 1, ["v.", "2. Fraud"], "5   Defendant."]);
+      check("…the margin numbers kept", longer.slice(0, 5).map((l) => l.slice(0, 4)), [" 1  ", " 2  ", " 3  ", " 4  ", " 5  "]);
+      // …and back up to line 3.
+      const f2 = await barAt(4, true);
+      await drag(f2, { x: f2.x, y: await lineY(2) });
+      const shorter = await raw();
+      check("the foot dragged up: the rows let go are lines of text again", [barred(shorter), shorter[3], shorter[4]], [[0, 1, 2], " 4  ORVELLE HOLDINGS, INC.,", " 5  Defendant."]);
+      // Ctrl+Z: the longer line; its top dragged down a line.
+      await p.keyboard.press("Control+z");
+      await p.waitForTimeout(400);
+      check("Ctrl+Z takes the drag back", (await raw()).join("\n"), longer.join("\n"));
+      const t = await barAt(0, false);
+      await drag(t, { x: t.x, y: await lineY(1) });
+      check("the top dragged down: shorter from the top", barred(await raw()), [1, 2, 3, 4]);
+      check("no page errors", r.log.errors, []);
+      await r.close();
+    }
     console.log("13. ▦ Table on a ✓ Use my text page: rows × columns off the grid, typed in, Tab from cell to cell");
     {
       const r = await newReader();

@@ -2899,6 +2899,27 @@ rule-less closed box read off its row's bars), and the reader's rule drag
 last column, open, has no width to wrap at. `test-textdoc.mjs` ("lines drawn
 on a ✓ Use my text page") and `test-free-page.mjs` section 12.
 
+**The end of a line drawn alone is dragged (`TD.extendLine`; `lineEndAt`,
+`endDrag` in the reader).** The owner: "I should also be able to drag the
+bottom of the line down to make it longer (and up to make it bigger)" and "if
+dragging it connects it to another line they merge". Only a `bare` open box
+(a line drawn alone, no rule). The handle is the lower half of the `│` on the
+box's last row (foot) and the upper half of it on its first (top), cursor
+`row-resize`; anywhere else on a `│` is still the sideways `boxDrag`. A dashed
+guide runs from the end that stays to the line under the pointer; on letting
+go `extendLine(lines, i, end, to)` is one undo step. Longer: each line reached
+is cut into cells at the line's places (the places most rows have; text set a
+space in from where a line of text has it, as the rows are; a word a `│`
+would cut goes right of it; margin number kept; blank line an empty row),
+stopping at a rule, a row of another box or the trailer. A row of another
+line drawn alone with as many bars that the end reaches, or is brought up
+against, is MERGED: every row of that line is written at the dragged line's
+places, and the two are one box (count-matched rows already read as one).
+Shorter: rows let go have their `│` made a space and the row's extra leading
+space taken off; never fewer than two rows are left, since one is no column.
+`test-textdoc.mjs` ("the end of a line drawn alone dragged") and
+`test-free-page.mjs` section 12b (the merge is in the node test only).
+
 **A row is its box's by how many │ it has, not where they stand
 (`openBoxAround`'s `part`, `straightenBox`, `typedBars`).** The owner: "when I
 add text to a column it breaks up the line and adding a new | is not treated
