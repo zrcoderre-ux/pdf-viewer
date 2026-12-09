@@ -2873,6 +2873,32 @@ its own over the columns dragged, put in between the lines (on pleading paper
 a half line, past the margin number). Refused against a rule or at a box's
 edge.
 
+**A vertical line on lines of text is only the line** (`drawVerticalLine`'s
+text branch, `openBoxAround`'s `bare`). The owner: "I should be able to just
+draw a straight line down and it should have the same effect as the full
+columns, but only draws the line." It used to make a ⊞ Column box of the
+lines. Now, with no plain ─ line just over or under them (that still makes the
+full box, the line its rule), each line is written as `makeColumnBox`'s row
+less its two sides: the lead, " left", `│`, " right", trimmed. No rule line
+is added, so the page gains no line. Such rows are read as a box open at both
+sides with no rule: `openBoxAround` returns `{ from, to, left, right, bare }`
+for a run of TWO OR MORE rows with a `│` at the same columns and no rule by
+them (one row alone is still nothing: a stray `│` in an export is no box).
+`left` is 4 where every row opens with a margin number or its four spaces
+(and the bar stands past them), else 0; `right` is past the longest row plus
+`BOX_MIN + 2`, room for another line down the last column. Rows with a `│`
+at both ends are a box that lost its rules, not open (null). A row typed in
+has its `│` pushed along with no rule to say where it stood, so the row over
+or under with as many bars is taken for the box's. Everything else is the
+open table's path: `boxEdit` and `drawVerticalLine` close it, edit, open it;
+`reflowBox` and `boxFrame` read a rule-less box off another row's bars.
+`resizeBox` now takes an open box the same way (close, resize, open; a
+rule-less closed box read off its row's bars), and the reader's rule drag
+(`pointerdown` on `.rb`) takes a row `openBoxAround` answers for, its first
+`│` a divider (`j` 0) and the unit `gridUnit` where the row has one bar. The
+last column, open, has no width to wrap at. `test-textdoc.mjs` ("lines drawn
+on a ✓ Use my text page") and `test-free-page.mjs` section 12.
+
 A rule across a box now bounds a column's flow: `reflowBox` wraps and moves a
 column's text only among the rows between the rules either side of the row
 (a row added above the rule where it runs out), and `boxBackspace` joins

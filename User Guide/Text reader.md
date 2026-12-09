@@ -2360,9 +2360,14 @@ app, which routes it to the reader tab.
   through a box or table adds a column there, top to foot, the box no wider:
   a word the line would cut goes into the right-hand column, and the text the
   narrower column no longer holds wraps down it. Drawn on lines of text it
-  makes them a two-column box, as ⊞ Column box does, and a ─ line you drew just
-  over or under them becomes the box's top or foot, so draw lines one after
-  another to build a table of as many columns as you need. A horizontal line
+  draws **only the line**: a │ down those lines at that column, no rule
+  across and no sides, and the two sides of it are columns all the same, as
+  ⊞ Column box's are (two lines or more: typing wraps within its column,
+  Enter and Backspace keep to it, and the line drags to size them). The last
+  column is open at the right, so text there runs on rather than wrapping. A
+  ─ line you drew just over or under the lines makes it the full box instead,
+  that line its top or foot, so draw lines one after another to build a table
+  of as many columns as you need. A horizontal line
   between two rows of a box rules it across there; each row of the table then
   keeps to itself, Enter and wrapping moving a column's text down only as far
   as the next rule. The lines are written into the file in rules, as

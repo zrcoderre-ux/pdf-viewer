@@ -7553,7 +7553,8 @@ pagesEl.addEventListener("pointermove", (e) => {
   if (boxDrag) return;
   const line = e.target && e.target.closest && e.target.closest(".page-body.free > .line.rl");
   if (!line) return;
-  const want = boxBarAt(e) && [...line.querySelectorAll(".rb")].indexOf(boxBarAt(e)) > 0 ? "col-resize" : "";
+  // (A row open at its left — a line drawn alone — has no left edge: its first rule is a divider.)
+  const want = boxBarAt(e) && ([...line.querySelectorAll(".rb")].indexOf(boxBarAt(e)) > 0 || !/^\s*(?:\d{1,2}\s+)?│/.test(line.textContent)) ? "col-resize" : "";
   if (line.style.cursor !== want) line.style.cursor = want;
 });
 pagesEl.addEventListener("pointerdown", (e) => {
@@ -7565,16 +7566,19 @@ pagesEl.addEventListener("pointerdown", (e) => {
   const lines = [...body.querySelectorAll(":scope > .line")];
   const i = lines.indexOf(line);
   const text = TD.serializeNodes(body).split("\n");
-  if (i < 0 || !TD.isBoxRow(text[i])) return;
+  // A box open at its sides (a table ruled only between its columns, a line
+  // drawn alone): every rule of its row is a divider, its first too.
+  const open = i >= 0 ? TD.openBoxAround(text, i) : null;
+  if (i < 0 || !(TD.isBoxRow(text[i]) || open)) return;
   const bars = [...line.querySelectorAll(".rb")];
   const j = bars.indexOf(bar);
   const cols = TD.boxBars(text[i]);
-  if (j < 1 || cols.length !== bars.length) return; // the left edge stays where the box stands
+  if (j < (open && open.left != null ? 0 : 1) || cols.length !== bars.length) return; // the left edge stays where the box stands
   const x0 = bars[0].getBoundingClientRect().left, x1 = bars[bars.length - 1].getBoundingClientRect().left;
-  const unit = (x1 - x0) / (cols[cols.length - 1] - cols[0]);
+  const unit = bars.length > 1 ? (x1 - x0) / (cols[cols.length - 1] - cols[0]) : gridUnit(body);
   if (!(unit > 0)) return;
   e.preventDefault();
-  const box = TD.boxAround(text, i);
+  const box = open || TD.boxAround(text, i);
   const top = lines[box.from].getBoundingClientRect().top, foot = lines[box.to].getBoundingClientRect().bottom;
   const guide = document.createElement("div");
   guide.className = "box-guide";

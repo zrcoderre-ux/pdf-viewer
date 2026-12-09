@@ -5287,15 +5287,40 @@ export function boxBackspace(lines, i, col, { numbered = false } = {}) {
 export function openBoxAround(lines, i) {
   const s = String(lines[i] || "");
   if (!s.includes("│") || /[─┌┐└┘├┤┬┴┼]/.test(s)) return null;
-  const bars = boxBars(s);
+  let bars = boxBars(s);
   const sameBars = (k) => { const b = boxBars(lines[k]); return b.length === bars.length && b.every((x, q) => x === bars[q]); };
   const part = (k) => k >= 0 && k < lines.length && (isBoxRule(lines[k]) || (!/[─┌┐└┘├┤┬┴┼]/.test(lines[k]) && sameBars(k)));
+  // A row of a line drawn alone, typed in: its │ has moved with the typing,
+  // and no rule says where it stood. The row over or under it does.
+  if (!part(i - 1) && !part(i + 1)) {
+    const near = [i - 1, i + 1].find((k) => k >= 0 && k < lines.length && isAnyBoxRow(lines[k]) && boxBars(lines[k]).length === bars.length);
+    if (near != null) bars = boxBars(lines[near]);
+  }
   let from = i, to = i;
   while (part(from - 1)) from--;
   while (part(to + 1)) to++;
   let rule = null;
   for (let k = from; k <= to && !rule; k++) if (isBoxRule(lines[k])) rule = String(lines[k]);
-  if (!rule) return null;
+  if (!rule) {
+    // A LINE DRAWN DOWN LINES OF TEXT AND NOTHING ELSE (drawVerticalLine): two
+    // rows or more with a │ at the same columns and no rule by them. Its
+    // columns are a box's all the same, open at both sides: the left one
+    // starts past the margin number (where every row has one, or its four
+    // spaces), the right ends past the longest row.
+    if (to === from) return null;
+    let left = 4, end = 0, closedLeft = true, closedRight = true;
+    for (let k = from; k <= to; k++) {
+      const l = String(lines[k]);
+      if (!/^(?: ?\d{1,2} {2}| {4})/.test(l) || bars[0] < 5) left = 0;
+      end = Math.max(end, l.trimEnd().length + 1);
+      if (!/^(?: ?\d{1,2})?\s*│/.test(l)) closedLeft = false;
+      if (!l.trimEnd().endsWith("│")) closedRight = false;
+    }
+    // (Rows with a │ at both ends are a box that has lost its rules, not open.)
+    if (closedLeft && closedRight) return null;
+    // (Room past the longest row, so another line can be drawn down the last column.)
+    return { from, to, left: closedLeft ? null : left, right: closedRight ? null : end + BOX_MIN + 2, bare: true };
+  }
   const a = rule.search(/[─┌┐└┘├┤┬┴┼│]/), z = rule.trimEnd().length - 1;
   const left = rule[a] === "─" ? a : null, right = rule[z] === "─" ? z + 1 : null;
   if (left == null && right == null) return null;
@@ -5405,10 +5430,24 @@ export function boxEdit(lines, i, col, key, { numbered = false } = {}) {
  */
 export const BOX_MIN = 6; // the narrowest a column is drawn, its two spaces of margin counted
 export function resizeBox(lines, i, j, col, { numbered = false } = {}) {
+  // A box open at its sides (a table ruled only between its columns, a line
+  // drawn alone): resized closed, its sides taken back off after. `j` and
+  // `col` are the open row's own: its first │ is divider 0 there.
+  const open = openBoxAround(lines, i);
+  if (open) {
+    const rules = new Map();
+    const work = closeBox(lines, open, rules);
+    const sh = open.left != null ? 1 : 0;
+    const res = resizeBox(work, i, j + sh, col + (sh && col >= open.left ? 1 : 0), { numbered });
+    if (!res) return null;
+    return openBox(res, open, rules, boxBars(work[i]).length, open.to + (res.length - work.length));
+  }
   const box = boxAround(lines, i);
   if (!box || j < 1) return null;
   let rule = null;
   for (let k = box.from; k <= box.to && !rule; k++) if (isBoxRule(lines[k])) rule = boxBars(lines[k]);
+  // (A box with no rule across it, a line drawn alone closed: its row's bars.)
+  if (!rule && isBoxRow(lines[i])) rule = boxBars(lines[i]);
   if (!rule || j >= rule.length) return null;
   const lo = rule[j - 1] + BOX_MIN + 1;
   const hi = j + 1 < rule.length ? rule[j + 1] - BOX_MIN - 1 : Infinity;
@@ -5551,6 +5590,24 @@ export function drawVerticalLine(lines, from, to, col, { numbered = false, acros
   while (from < to && isPlainRule(lines[from])) from++;
   while (to > from && isPlainRule(lines[to])) to--;
   if (lines.slice(from, to + 1).some((l) => RULE_GLYPHS.test(l))) return { error: "rule" };
+  // ONLY THE LINE. The owner: "I should be able to just draw a straight line
+  // down and it should have the same effect as the full columns, but only
+  // draws the line." With no ─ line drawn over or under them, the lines get a
+  // │ at the column and nothing else: no rule across, no sides. Two rows or
+  // more of it are a box open at both sides (openBoxAround's `bare`), so its
+  // columns take typing, Enter, Backspace and a drag as a ⊞ Column box's do.
+  if (!(from > 0 && isPlainRule(lines[from - 1])) && !isPlainRule(lines[to + 1])) {
+    const full = makeColumnBox(lines, from, to, col, { numbered, across });
+    const out = lines.slice(0, from);
+    let bar = 0;
+    for (let k = full.first; k <= full.last; k++) {
+      // The box's row less its sides: its lead, the left cell, the │, the right cell.
+      const row = full.lines[k], b = boxBars(row);
+      bar = b[1] - 1;
+      out.push((row.slice(0, b[0]) + row.slice(b[0] + 1, b[2])).trimEnd());
+    }
+    return { lines: out.concat(lines.slice(to + 1)), caret: { line: from, col: bar + 2 } };
+  }
   const made = makeColumnBox(lines, from, to, col, { numbered, across });
   let out = made.lines, first = made.first;
   const below = made.last + 2;
