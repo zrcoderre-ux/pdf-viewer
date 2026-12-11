@@ -21,7 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   folderStatus, statusText, showsLeaks, isCaseListing, isToday, signalFile, sortRows, startOfDay, RUN_STALE_MS,
-  withRunStart, RUN_START_WAIT_MS,
+  withRunStart, RUN_START_WAIT_MS, folderSettled,
   opensInPdfMode, SETTLED_MS, finishedOvernight, runLooksStalled,
   PRIORITY_FILE, RANK_MAX, priorityText, parsePriority, liveRank, changeLine, ordinal, lineTitle,
   lastRunStart, durationText, whenText, runningSub,
@@ -140,6 +140,21 @@ check("…and nothing written since midnight does not", isToday("Case A", { file
 check("…unless the zip it came out of came down today", isToday("Case A", { files: [{ name: "Complaint.pdf", size: 1, at: startOfDay(NOW) - 9 * 24 * 60 * MIN }] }, NOW, new Set(["case a"])), true);
 check("the files whose times are read", ["ETA x.txt", "DONE 1.00PM.txt", "pdf_linker.log", "pseudonym_key.xlsx", "LEAKS.xlsx", "A.pdf", "B.docx", "notes.txt", "photo.jpg"].map(signalFile),
   [true, true, true, true, true, true, true, false, false]);
+
+console.log("3b. a folder whose hearing is done or off calendar: left out, unless worked in since");
+{
+  const DAY = 24 * 60 * MIN, day0 = startOfDay(NOW);
+  const off = { mark: "off", date: day0 + 3 * DAY }, past = { mark: "done", date: day0 - 10 * DAY };
+  check("no hearing, or one not marked: never left out", [folderSettled(null, { state: "done", at: NOW - 9 * DAY }, 0, NOW), folderSettled({ mark: "", date: day0 }, null, 0, NOW)], [false, false]);
+  check("marked, nothing written since: left out", folderSettled(off, { state: "done", at: NOW - 2 * DAY }, NOW - 2 * DAY, NOW), true);
+  check("…a run going in it: listed", ["running", "starting", "stalled"].map((state) => folderSettled(off, { state, at: NOW - 2 * DAY }, 0, NOW)), [false, false, false]);
+  // The owner (2026-12-11): it vanished "when the run finishes".
+  check("…the run finished today: still listed", folderSettled(off, { state: "done", at: NOW - 5 * MIN }, NOW - 2 * DAY, NOW), false);
+  check("…a file written in it today: listed", folderSettled(off, { state: "new", at: 0 }, NOW - 60 * MIN, NOW), false);
+  check("a hearing long past and done, the folder untouched since before it: left out", folderSettled(past, { state: "done", at: day0 - 12 * DAY }, day0 - 12 * DAY, NOW), true);
+  check("…a run in it after that hearing's day (a later motion): listed", folderSettled(past, { state: "done", at: day0 - 2 * DAY }, 0, NOW), false);
+  check("…one that finished on the hearing's own day: left out", folderSettled(past, { state: "done", at: past.date + 9 * 60 * MIN }, 0, NOW), true);
+}
 
 console.log("4. the order of the list");
 check("a run going first, then the newest",
@@ -457,6 +472,31 @@ async function browserPart() {
       db.close();
       return n;
     }), 0);
+    console.log("13b. a folder that cannot be read for a moment (a run writing in it) keeps its row; one gone is still dropped");
+    // The owner (2026-12-11): "Folder in Downloads but not on docket keeps disappearing from PDF+ when I run pdf linker".
+    await shell.evaluate(async () => {
+      const real = FileSystemDirectoryHandle.prototype.entries;
+      window.__realEntries = real;
+      window.__failAlpha = 0;
+      FileSystemDirectoryHandle.prototype.entries = function () {
+        if (this.name === "Case Alpha" && window.__failMode) {
+          window.__failAlpha++;
+          if (window.__failMode === "once" ? window.__failAlpha === 1 : true) throw new DOMException("A requested file or directory could not be found at the time an operation was processed.", window.__failMode === "busy" ? "InvalidStateError" : "NotFoundError");
+        }
+        return real.apply(this, arguments);
+      };
+      window.__failMode = "busy";
+      window.dispatchEvent(new Event("focus"));
+    });
+    await shell.waitForFunction(() => window.__failAlpha >= 3, null, { timeout: 10000 });
+    await shell.waitForTimeout(600);
+    check("every read failing as busy: Case Alpha's row stands, on its last listing", (await rows()).map((r) => r.name), ["Case Alpha"]);
+    await shell.evaluate(() => { window.__failAlpha = 0; window.__failMode = "once"; window.dispatchEvent(new Event("focus")); });
+    await shell.waitForFunction(() => window.__failAlpha >= 2, null, { timeout: 10000 });
+    await shell.waitForTimeout(600);
+    check("one read saying not found, the next fine: still listed", (await rows()).map((r) => r.name), ["Case Alpha"]);
+    await shell.evaluate(() => { FileSystemDirectoryHandle.prototype.entries = window.__realEntries; window.__failMode = ""; window.dispatchEvent(new Event("focus")); });
+
     console.log("14. a run stopped part-way: Take over asks PDF-Linker to end it and run again");
     await shell.evaluate(async () => {
       const dl = await (await navigator.storage.getDirectory()).getDirectoryHandle("Downloads");

@@ -1395,6 +1395,55 @@ async function browserPart() {
     await shell.waitForFunction(() => /was not moved/.test(document.querySelector("#move-bar .mb-text").textContent), null, { timeout: 10000 });
     check("it says why", await shell.textContent("#move-bar .mb-text"), "“Initech compel” was not moved: PDF-Linker is running on it: wait for the run to finish.");
     check("…and the folder is where it was", await shell.evaluate(async () => { try { await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Elsewhere")).getDirectoryHandle("Initech compel"); return true; } catch { return false; } }), true);
+
+    console.log("17. a folder no hearing claims: link its eCourt page, add it to the calendar; kept after its hearing goes off calendar");
+    // The owner (2026-12-11): "Folder in Downloads but not on docket keeps
+    // disappearing from PDF+ when I run pdf linker" ("when the run
+    // finishes"), and "it should give the option to add it to calendar and
+    // to link the ecourt page for that case".
+    await shell.evaluate(async () => {
+      const dl = await (await navigator.storage.getDirectory()).getDirectoryHandle("Downloads");
+      const om = await dl.getDirectoryHandle("Case Omega", { create: true });
+      const w = await (await om.getFileHandle("Complaint.pdf", { create: true })).createWritable(); await w.write("%PDF-1.4 stand-in"); await w.close();
+      window.dispatchEvent(new Event("focus"));
+    });
+    const omega = shell.locator('#case-list .case-row:has(.ri-name:text-is("Case Omega"))');
+    await omega.waitFor({ timeout: 15000 });
+    check("its row offers Link eCourt page and Add to calendar", await omega.locator("button.ci-ecourt").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label"))), ["Link eCourt page", "Add to calendar"]);
+    await omega.locator(".ci-ecourt-link").click();
+    await shell.fill(".home-form-dialog input[name=url]", "https://example.com/case?id=909");
+    await shell.click(".home-form-dialog .hf-ok");
+    check("an address that is not the court's is refused, the form still up", /not an address on lacourt\.org/.test(await shell.textContent(".home-form-dialog .hf-say")), true);
+    const OMEGA_URL = "https://civil.lacourt.org/ecourt/ecms/case?id=909";
+    await shell.fill(".home-form-dialog input[name=url]", OMEGA_URL);
+    await shell.click(".home-form-dialog .hf-ok");
+    await shell.waitForFunction(() => { const r = [...document.querySelectorAll("#case-list .case-row")].find((x) => x.textContent.includes("Case Omega")); return r && r.querySelector('.ci-ecourt[aria-label="eCourt"]'); }, null, { timeout: 10000 });
+    const openedBefore = await shell.evaluate(() => { window.__opened = window.__opened || []; window.open = (url) => { window.__opened.push(url); return null; }; return window.__opened.length; });
+    await omega.locator('.ci-ecourt[aria-label="eCourt"]').click();
+    check("linked: the row's eCourt button opens the page", await shell.evaluate((n) => window.__opened.slice(n).map((u) => String(u).split("#")[0]), openedBefore), [OMEGA_URL]);
+    await omega.locator(".ci-cal-add").click();
+    check("Add to calendar: the form carries the folder's link", await shell.inputValue(".home-form-dialog input[name=url]"), OMEGA_URL);
+    await shell.click(".home-form-dialog .hf-ok");
+    check("…no date: said, nothing written", await shell.textContent(".home-form-dialog .hf-say"), "Pick the hearing date.");
+    await shell.fill(".home-form-dialog input[name=day]", iso(inDays(6)));
+    await shell.fill(".home-form-dialog input[name=caseText]", "27STCV00042 Omega v. Sigma");
+    await shell.fill(".home-form-dialog input[name=motion]", "Demurrer");
+    await shell.click(".home-form-dialog .hf-ok");
+    const omegaHearing = async () => (await sheetRows()).find((h) => h.caseName === "27STCV00042 Omega v. Sigma");
+    for (let k = 0; k < 150 && !(await omegaHearing()); k++) await new Promise((r) => setTimeout(r, 100));
+    const oh = await omegaHearing();
+    check("the sheet has its row: the day, the motion, the link", oh && [iso(oh.date), oh.motion, oh.url, oh.mark], [iso(inDays(6)), "Demurrer", OMEGA_URL, ""]);
+    const omegaRow = shell.locator('#hearing-list .hearing-row:has(.ri-name:has-text("27STCV00042"))');
+    await omegaRow.waitFor({ timeout: 15000 });
+    await shell.waitForFunction(() => ![...document.querySelectorAll("#case-list .case-item .ri-name")].some((e) => e.textContent === "Case Omega"), null, { timeout: 10000 });
+    check("the folder is its hearing's now, whatever its name", /Case Omega/.test(await omegaRow.locator(".hearing-item").getAttribute("title")), true);
+    check("the form is gone", await shell.locator(".home-form-dialog").count(), 0);
+    // Off calendar: the hearing leaves the list, and the folder, written in
+    // today, is back in Case folders rather than nowhere.
+    await pick(omegaRow);
+    await omegaRow.locator(".ci-cal").click();
+    await omega.waitFor({ timeout: 15000 });
+    check("its hearing off calendar: the folder worked in today is listed, with its hearing said", /Hearing .*Demurrer \(off calendar\)/.test(await omega.locator(".ci-where").textContent()), true);
     check("no page errors", errors, []);
   } finally {
     await browser.close();

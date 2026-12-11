@@ -1219,6 +1219,30 @@ async function rememberFolder(dir) {
   } catch { /* storage unavailable: the folder is simply not listed */ }
   if (!dropzone.hidden) renderCaseFolders();
 }
+// A folder's listing can fail for a moment while PDF-Linker is writing in it
+// (a file renamed or replaced under the read), and a look that failed used to
+// drop the row, or, where the failure read as "not found", forget a folder
+// opened here for good. So a failed read is tried again, a folder is taken
+// as gone only where every try says so, and for LISTING_HOLD_MS the last
+// listing read stands in for one that could not be.
+const LISTING_TRIES = 3;
+const LISTING_HOLD_MS = 10 * 60000;
+const listingsHeld = new Map(); // key → { listing, at }
+/** { listing, gone }: `listing` null where it could not be read and none is held; `gone` where the disk says the folder is not there. */
+async function steadyListing(dir, key) {
+  let gone = true;
+  for (let i = 0; i < LISTING_TRIES; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 150 * i));
+    try {
+      const listing = await readListing(dir);
+      listingsHeld.set(key, { listing, at: Date.now() });
+      return { listing, gone: false };
+    } catch (e) { if (!(e && e.name === "NotFoundError")) gone = false; }
+  }
+  const held = listingsHeld.get(key);
+  if (gone || !held || Date.now() - held.at > LISTING_HOLD_MS) { listingsHeld.delete(key); return { listing: null, gone }; }
+  return { listing: held.listing, gone: false };
+}
 async function downloadsDir() {
   try { const h = await foldersTx("places", "readonly", (s) => s.get("downloads")); return h && h.kind === "directory" ? h : null; }
   catch { return null; }
@@ -1310,7 +1334,8 @@ const zipTimes = new Map();      // zip name → lastModified
 async function cachedListing(dir, now) {
   const day = caseLib.startOfDay(now);
   let names;
-  try { names = []; for await (const [n] of dir.entries()) names.push(n); } catch { return null; }
+  // Not readable just now: read again, or the last listing for a while (steadyListing).
+  try { names = []; for await (const [n] of dir.entries()) names.push(n); } catch { return (await steadyListing(dir, "downloads:" + dir.name)).listing; }
   const sig = names.sort().join("\n");
   const seen = downloadsSeen.get(dir.name);
   let listing = seen && seen.sig === sig && seen.day === day ? seen.listing : null;
@@ -1318,7 +1343,8 @@ async function cachedListing(dir, now) {
   // long PDF, and pdf_linker.log's time is what says the run is alive.
   if (listing && /^(running|stalled)$/.test(caseLib.folderStatus(listing, now).state)) listing = null;
   if (!listing) {
-    try { listing = await readListing(dir); } catch { return null; }
+    listing = (await steadyListing(dir, "downloads:" + dir.name)).listing;
+    if (!listing) return null;
     downloadsSeen.set(dir.name, { sig, day, listing });
   }
   return listing;
@@ -1337,8 +1363,8 @@ async function todayInDownloads(dl, now) {
     for (const f of native.folders) {
       let dir;
       try { dir = await dl.getDirectoryHandle(f.name); } catch { continue; }
-      let listing;
-      try { listing = await readListing(dir); } catch { continue; }
+      const { listing } = await steadyListing(dir, "downloads:" + f.name);
+      if (!listing) continue;
       if (caseLib.isCaseListing(listing)) rows.push({ name: f.name, handle: dir, listing, today: true, opened: 0, activity: f.at, parent: dl, root: dl, chain: [f.name] });
     }
     return rows;
@@ -1411,8 +1437,12 @@ async function renderCaseFoldersNow() {
       // disk says is gone (moved, renamed or deleted) is forgotten as well, so it
       // does not hold one of the FOLDERS_KEPT places; any other failure (a
       // synced or network drive away for now) only leaves it out of this look.
-      try { row.listing = await readListing(r.handle); }
-      catch (e) { if (e && e.name === "NotFoundError") goneKeys.push(r.key); continue; }
+      // A read that fails once is tried again, and the last listing stands
+      // in for a while (steadyListing): a run writing in the folder is no
+      // reason to drop it.
+      const got = await steadyListing(r.handle, "opened:" + r.key);
+      if (!got.listing) { if (got.gone) goneKeys.push(r.key); continue; }
+      row.listing = got.listing;
     } else row.locked = true;
     rows.push(row);
   }
@@ -1478,12 +1508,32 @@ async function renderCaseFoldersNow() {
   // matched to (the owner: "ideally this will never happen"); each still says
   // its hearing where the sheet has one, a past one.
   for (const r of rows) r.hearing = sheet.hearings.length ? hearingLib.hearingForPlace(sheet.hearings, placeOfRow(r), now) : null;
+  // Each folder's eCourt page: the link given it here (folderLinks), else
+  // its hearing's, else the one E-Court Suite read for its case number.
+  {
+    const flinks = await folderLinks();
+    const refs = [];
+    for (const r of rows) {
+      r.caseNumber = hearingLib.caseNumbersIn(r.name).concat(listingNumbers(r.listing))[0] || "";
+      r.ecourtUrl = ""; r.ecourtOwn = false;
+      const i = flinks.length ? await folderLinkIndex(flinks, r.handle, r.name) : -1;
+      if (i >= 0) { r.ecourtUrl = flinks[i].url; r.ecourtOwn = true; }
+      else if (r.hearing && hearingLib.ecourtUrlOf(r.hearing)) r.ecourtUrl = hearingLib.ecourtUrlOf(r.hearing);
+      else if (r.caseNumber) refs.push({ r, ref: { caseNumber: r.caseNumber, url: "" } });
+    }
+    if (refs.length) {
+      hearingLib.fillEcourtLinks(sheet.hearings.concat(refs.map((x) => x.ref)), hv.briefing && !hv.briefing.none ? hv.briefing.calendar : null);
+      for (const { r, ref } of refs) r.ecourtUrl = hearingLib.ecourtUrlOf(ref);
+    }
+  }
   await syncLine(rows, now);
   const line = caseLib.sortRows(rows).filter((r) => r.rank > 0);
   // …nor one whose hearing is marked done or off calendar (the owner: "cases
   // that are done and off don't need to be shown in the Case Folders rows"),
   // unless a run is going in it.
-  const settledMark = (r) => r.hearing && r.hearing.mark && !(r.status && /^(running|starting|stalled)$/.test(r.status.state));
+  // …nor, since 2026-12-11, one worked in since (case-folders.js
+  // folderSettled): it vanished the moment its run finished.
+  const settledMark = (r) => caseLib.folderSettled(r.hearing, r.status, r.activity, now);
   const shown = caseLib.sortRows(rows.filter((r) => !hv.matched.has(r) && !settledMark(r))).slice(0, CASE_ROWS_MAX);
   lineShown = line;
   rowsShown = [...shown, ...hv.matched];
@@ -1507,7 +1557,7 @@ async function renderCaseFoldersNow() {
     return { r, st, where: where.join(" · ") };
   });
   // Redrawn only where something changed (the text of a row, Downloads' link).
-  const sig = dlState + "\n" + say.map(({ r, st, where }) => [r.name, where, st.text, st.tone, r.rank || 0, prioTotal, r.status ? r.status.state : "", caseLib.hasShareLog(r.listing) ? 1 : 0, canOpenWord() ? caseLib.wordDocs(r.listing).join("/") : "", r.hearing ? hearingLib.ecourtUrlOf(r.hearing) : ""].join("|")).join("\n");
+  const sig = dlState + "\n" + say.map(({ r, st, where }) => [r.name, where, st.text, st.tone, r.rank || 0, prioTotal, r.status ? r.status.state : "", caseLib.hasShareLog(r.listing) ? 1 : 0, canOpenWord() ? caseLib.wordDocs(r.listing).join("/") : "", r.ecourtUrl || "", sheet.state].join("|")).join("\n");
   scheduleCaseRecheck();
   if (sig === caseShown) return;
   caseShown = sig;
@@ -1545,10 +1595,201 @@ async function renderCaseFoldersNow() {
     });
     row.appendChild(b);
     caseDraggable(row, r);
-    if (r.hearing && hearingLib.ecourtUrlOf(r.hearing)) row.appendChild(ecourtButton(r.hearing));
+    // A folder no hearing claims: its eCourt page (or a button to link
+    // one), and Add to calendar where a hearings sheet is linked (the
+    // owner, 2026-12-11: "it should give the option to add it to calendar
+    // and to link the ecourt page for that case").
+    if (!r.locked) {
+      row.appendChild(folderEcourtButton(r));
+      if (sheet.state === "ok") row.appendChild(addToCalendarButton(r));
+    }
     for (const x of folderControls(r, line)) row.appendChild(x);
     listEl.appendChild(row);
   }
+}
+
+// ---- Home: a folder no hearing claims: its eCourt page, and Add to calendar ----
+//
+// The owner (2026-12-11), of a case folder in Downloads that is not on the
+// hearings sheet: "it should give the option to add it to calendar and to
+// link the ecourt page for that case". The link is kept with the folder's
+// handle in the folders database (`places` → "folderLinks"); PDF+ has no
+// network, so it is pasted in once, unless the folder's hearing or the
+// calendar E-Court Suite read already gives one for its case number. Add to
+// calendar writes one row into the hearings sheet (calendar-sync.js
+// addCalendarRows, as the calendar sync writes its own), points that hearing
+// at this folder (hearingLinks) and records the row as added (so it can be
+// undone under Hearings) and as kept (so the calendar sync, which finds no
+// such hearing on eCourt's agenda, does not mark it off).
+let folderLinksSeen = null; // [{ name, handle, url, at }]
+async function folderLinks() {
+  if (!folderLinksSeen) {
+    try { folderLinksSeen = ((await foldersTx("places", "readonly", (st) => st.get("folderLinks"))) || []).filter((l) => l && l.handle && l.handle.kind === "directory" && hearingLib.isWebLink(l.url)); }
+    catch { folderLinksSeen = []; }
+  }
+  return folderLinksSeen;
+}
+async function folderLinkIndex(list, handle, name) {
+  for (const [i, e] of list.entries()) {
+    if (e.name !== name) continue;
+    try { if (await e.handle.isSameEntry(handle)) return i; } catch { /* gone */ }
+  }
+  return -1;
+}
+/** Keep `url` as the folder's eCourt page; "" forgets it. */
+async function setFolderLink(r, url) {
+  const list = await folderLinks();
+  const i = await folderLinkIndex(list, r.handle, r.name);
+  if (i >= 0) list.splice(i, 1);
+  if (url) list.push({ name: r.name, handle: r.handle, url, at: Date.now() });
+  try { await foldersTx("places", "readwrite", (st) => st.put(list, "folderLinks")); }
+  catch { shellToast("The link could not be kept: this browser is not storing anything for the app.", 6000); }
+  caseShown = "";
+}
+/** The folder as openEcourt takes a hearing: its case, for the case's Chrome window. */
+function folderCase(r) {
+  return { caseNumber: r.caseNumber || "", caseName: r.name, url: r.ecourtUrl || "" };
+}
+function folderEcourtButton(r) {
+  const b = document.createElement("button");
+  b.className = "ci-ecourt";
+  if (r.ecourtUrl) {
+    b.title = `eCourt: open ${r.caseNumber || r.name} (${r.ecourtOwn ? "the link you gave this folder" : r.hearing && hearingLib.ecourtUrlOf(r.hearing) ? "its hearing's link in the hearings sheet" : "the link E-Court Suite read from eCourt's calendar"}). Right-click to change the link.`;
+    iconise(b, "external", "eCourt");
+    b.addEventListener("click", (e) => { e.stopPropagation(); openEcourt(folderCase(r)); });
+    b.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); linkEcourtDialog(r); });
+  } else {
+    b.classList.add("ci-ecourt-link");
+    b.title = `Link ${r.name}'s eCourt page: paste the case page's address once, and this row opens it`;
+    iconise(b, "link", "Link eCourt page");
+    b.addEventListener("click", (e) => { e.stopPropagation(); linkEcourtDialog(r); });
+  }
+  return b;
+}
+function addToCalendarButton(r) {
+  const b = document.createElement("button");
+  b.className = "ci-ecourt ci-cal-add";
+  b.title = `Add to calendar: write ${r.name} into the hearings sheet under a hearing date`;
+  iconise(b, "calendar-plus", "Add to calendar");
+  b.addEventListener("click", (e) => { e.stopPropagation(); addToCalendarDialog(r); });
+  return b;
+}
+/** A small form over Home: { dlg, form, say, close }; `fields` is [{ name, label, type, value, placeholder }]. */
+function homeForm(title, note, fields, okText) {
+  const dlg = document.createElement("dialog");
+  dlg.className = "home-form-dialog";
+  dlg.innerHTML = `<form method="dialog"><h3></h3><p class="hf-note"></p><div class="hf-fields"></div><p class="hf-say" role="alert"></p><div class="hf-actions"><button type="button" class="hf-extra" hidden></button><span class="hf-gap"></span><button type="button" class="hf-cancel">Cancel</button><button type="submit" class="hf-ok"></button></div></form>`;
+  dlg.querySelector("h3").textContent = title;
+  dlg.querySelector(".hf-note").textContent = note;
+  dlg.querySelector(".hf-ok").textContent = okText;
+  const box = dlg.querySelector(".hf-fields");
+  for (const f of fields) {
+    const lab = document.createElement("label");
+    const sp = document.createElement("span");
+    sp.textContent = f.label;
+    const inp = document.createElement("input");
+    inp.name = f.name; inp.type = f.type || "text"; inp.value = f.value || "";
+    if (f.placeholder) inp.placeholder = f.placeholder;
+    if (f.min) inp.min = f.min;
+    inp.autocomplete = "off"; inp.spellcheck = false;
+    lab.append(sp, inp);
+    box.appendChild(lab);
+  }
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.querySelector(".hf-cancel").addEventListener("click", close);
+  dlg.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+  document.body.appendChild(dlg);
+  dlg.showModal();
+  const form = dlg.querySelector("form");
+  return { dlg, form, close, say: (t) => { dlg.querySelector(".hf-say").textContent = t; }, val: (n) => String(form.elements[n].value || "").trim() };
+}
+function linkEcourtDialog(r) {
+  const f = homeForm(`eCourt page for ${r.name}`,
+    "Open the case in eCourt, copy the page's address from Chrome, and paste it here. It is kept with this folder on this computer.",
+    [{ name: "url", label: "eCourt address", type: "url", value: r.ecourtOwn ? r.ecourtUrl : "", placeholder: "https://civil.lacourt.org/…" }], "Link");
+  if (r.ecourtOwn) {
+    const x = f.dlg.querySelector(".hf-extra");
+    x.hidden = false; x.textContent = "Remove link";
+    x.addEventListener("click", async () => { await setFolderLink(r, ""); f.close(); renderCaseFolders(); });
+  }
+  f.form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const url = f.val("url");
+    if (!hearingLib.isEcourtLink(url)) { f.say("That is not an address on lacourt.org. Paste the case page's address from Chrome's address bar."); return; }
+    await setFolderLink(r, url);
+    f.close();
+    shellToast(`${r.name} now opens its eCourt page from this row.`, 4000);
+    renderCaseFolders();
+  });
+}
+function addToCalendarDialog(r) {
+  const today = caseLib.startOfDay(Date.now());
+  const iso = (at) => { const d = new Date(at); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const f = homeForm(`Add ${r.name} to the calendar`,
+    "A row for this case is written into the hearings sheet under the hearing date, and this folder becomes that hearing's case folder.",
+    [{ name: "day", label: "Hearing date", type: "date", value: "", min: iso(today) },
+      { name: "caseText", label: "Case (number and name)", value: hearingLib.caseTextOfFolder(r.name, r.caseNumber ? [r.caseNumber] : []) },
+      { name: "motion", label: "Motion", value: "" },
+      { name: "url", label: "eCourt address (optional)", type: "url", value: r.ecourtUrl || "", placeholder: "https://civil.lacourt.org/…" }], "Add");
+  let busy = false;
+  f.form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    const day = f.val("day"), caseText = f.val("caseText"), motion = f.val("motion"), url = f.val("url");
+    if (!calLib) calLib = await import("./viewer/calendar-sync.js");
+    const at = /^\d{4}-\d{2}-\d{2}$/.test(day) ? calLib.dayAt(day) : 0;
+    if (!at) { f.say("Pick the hearing date."); return; }
+    if (at < today) { f.say("That date has passed. Pick today or a later day."); return; }
+    if (!caseText) { f.say("Say which case it is: its number and name."); return; }
+    if (url && !hearingLib.isEcourtLink(url)) { f.say("The eCourt address is not one on lacourt.org. Fix it, or leave it empty."); return; }
+    busy = true;
+    try {
+      const why = await addFolderToCalendar(r, { day, at, caseText, motion, url });
+      if (why) { f.say(why); return; }
+      f.close();
+    } finally { busy = false; }
+  });
+}
+/** Write the row; "" where done, else why not (said in the dialog, which stays up). */
+async function addFolderToCalendar(r, { day, at, caseText, motion, url }) {
+  const h = await sheetHandle();
+  if (!h) return "No hearings sheet is linked. Link it under Home's settings first.";
+  if (!(await permitted(h, "readwrite", true))) return `PDF+ may not write into ${h.name}.`;
+  if (calBusy) return "The hearings sheet is being written just now. Press Add again in a moment.";
+  const now = Date.now();
+  const caseNumber = hearingLib.caseNumbersIn(caseText)[0] || hearingLib.caseNumberOfUrl(url) || "";
+  const add = { day, at, motion, caseText, url, caseId: calLib.caseIdOfUrl(url), caseNumber };
+  add.key = calLib.changeKey(day, add);
+  calBusy = true;
+  try {
+    let bytes;
+    try { bytes = await bytesOf(await h.getFile()); }
+    catch (x) { return `${h.name} could not be read: ${(x && x.message) || x}.`; }
+    let had;
+    try { had = (await hearingLib.readHearings(bytes, now)).hearings; } catch { had = []; }
+    if (had.some((x) => x.date === at && calLib.sameCase(x, add))) return `${h.name} already has this case on ${new Date(at).toLocaleDateString()}.`;
+    const res = await calLib.addCalendarRows(bytes, [add], now);
+    if (!res.placed.length) return `Not added: ${(res.refused[0] && res.refused[0].why) || "the sheet has no place for that day"}.`;
+    const err = await writeSheetBytes(h, res.bytes);
+    if (err) return `Not added: ${h.name} looks open in Excel. Close it and press Add again.`;
+    const p = res.placed[0];
+    const log = await calLogAll();
+    log.push({ id: `${add.key}|added|${now}`, key: add.key, kind: "added", at: now, day, caseText, caseNumber, url, motion, manual: true, sheet: p.sheet, row: p.row, caseName: p.caseName, date: p.date });
+    // Not on eCourt's agenda for all the sync knows: kept, so it is never marked off for that.
+    log.push({ id: `${add.key}|kept|${now}`, key: add.key, kind: "kept", at: now, day, caseText, manual: true, cleared: true });
+    await calLogSave();
+  } finally { calBusy = false; }
+  // The hearing's case folder is this one, whatever its name.
+  const links = await hearingLinks();
+  const key = linkKey({ caseNumber, caseName: caseText });
+  for (let i = links.length - 1; i >= 0; i--) if (links[i].key === key) links.splice(i, 1);
+  links.push({ key, handle: r.handle, at: now, caseName: caseText });
+  await saveHearingLinks();
+  if (url && url !== r.ecourtUrl) await setFolderLink(r, url);
+  sheetSeen = null; hearingsShown = ""; caseShown = "";
+  shellToast(`${caseText} is on the hearings sheet under ${new Date(at).toLocaleDateString()}. Undo is under Hearings.`, 7000);
+  renderCaseFolders();
+  return "";
 }
 
 /**

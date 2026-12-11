@@ -385,3 +385,60 @@ amber with the notice named on its hover, the folder does not open in PDF
 mode (`opensInPdfMode`), and the words are held back while a run is going,
 which is the run that may export it. The name changes only in step with
 PDF-Linker. Tests: `test-case-folders.mjs`.
+
+## A folder no hearing claims stays, and can be put on the calendar (2026-12-11)
+
+The owner: "Folder in Downloads but not on docket keeps disappearing from PDF+
+when I run pdf linker", and, asked when, "when the run finishes". PDF-Linker
+moves and deletes no case folder (it only copies one out, `copy_to`); the row
+went from Home. Three things could take it, all closed:
+
+- **The done-and-off rule let a run be its only exception** (Home
+  hearings.md, "Done and off folders"; this narrows it). A folder whose
+  hearing (`hearingForPlace`: the next for its case, else the latest, a past
+  one too) is marked done or off calendar was listed only while a run was
+  going, so it showed for the run and went at the finish; an off-calendar
+  hearing is not on the hearings list either, so it stood nowhere. Now
+  `folderSettled` (case-folders.js) leaves such a folder out only where
+  nothing was written in it since: one a run finished in, or a file was
+  written in, today, or after the day of a hearing already past (a later
+  motion in the same case), is listed. The day after, with nothing new, the
+  old rule holds again.
+- **A read that failed once dropped the row, or forgot the folder**
+  (`steadyListing`, app-web.js). A look whose `readListing` threw left the
+  folder out of that look, and where the error was `NotFoundError` an
+  opened-here folder was forgotten for good, though a run renames and
+  replaces files under the read. A failed read is now tried again
+  (`LISTING_TRIES`), the last listing stands in for `LISTING_HOLD_MS`, and a
+  folder is forgotten only where every try says it is not there. Not seen on
+  the owner's machine; closed because the cost of being wrong was the row.
+- Not changed: a Downloads folder never opened here is listed only on a day
+  something was written in it ("In PDF+ only the day's folders are read").
+
+The owner, the same day: "it should give the option to add it to calendar and
+to link the ecourt page for that case". Each row of Case folders now carries:
+
+- **eCourt** (`folderEcourtButton`): the link given the folder here, else its
+  hearing's, else the one E-Court Suite read for a case number the folder's
+  name or files carry (`fillEcourtLinks` over a stand-in row). With none, the
+  button is **Link eCourt page**: PDF+ has no network, so the case page's
+  address is pasted once (`linkEcourtDialog`; only an address on lacourt.org,
+  `isEcourtLink`) and kept with the folder's handle (`places` →
+  `"folderLinks"`). A right-click on the button changes or removes it. It
+  opens as a hearing's does (`openEcourt`), so E-Court Suite gives the case
+  its Chrome window.
+- **Add to calendar** (`addToCalendarButton`, where a hearings sheet is
+  linked): a form for the hearing date, the Case Name cell
+  (`caseTextOfFolder`), the motion and the link. `addFolderToCalendar` writes
+  one row with `addCalendarRows`, as the calendar sync writes its own;
+  refuses a day already past, a case the sheet already has that day, and a
+  sheet Excel holds (said in the form, which stays up); points the hearing at
+  this folder (`hearingLinks`), so it is that hearing's row whatever its
+  name; and logs the row as `added` (Undo, under Hearings) and as `kept`, so
+  the calendar sync, which finds no such hearing on eCourt's agenda, never
+  marks it off calendar.
+
+Tests: `test-case-folders.mjs` parts 3b (the rule) and 13b (a read failing as
+busy, and once as not found); `test-hearing-sheet.mjs` part 17 (link, the
+refusals, add, the folder on its hearing's row, and listed again once that
+hearing is off calendar).

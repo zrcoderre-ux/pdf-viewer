@@ -116,6 +116,26 @@ export function lastActivity(listing) {
 }
 
 /**
+ * Whether Home's Case folders list leaves a folder out because its case is
+ * settled: its hearing (`hearing`: { mark, date }) is marked done or off
+ * calendar. Not while a run is going in it, which wants watching; and not a
+ * folder worked in since (the owner, 2026-12-11: "Folder in Downloads but not
+ * on docket keeps disappearing from PDF+ when I run pdf linker" — "when the
+ * run finishes"): one a run finished in or a file was written in today, or
+ * after the day of a hearing already past, holds work the mark does not
+ * cover, and stays. `activity` is the newest time anything was written in it
+ * (lastActivity, the run's finish, the folder's own time).
+ */
+export function folderSettled(hearing, status, activity, now) {
+  if (!hearing || !hearing.mark) return false;
+  if (status && /^(running|starting|stalled)$/.test(status.state)) return false;
+  const at = Math.max(activity || 0, (status && status.at) || 0);
+  if (at >= startOfDay(now)) return false;
+  if (hearing.date && hearing.date < startOfDay(now) && at >= startOfDay(hearing.date) + 86400000) return false;
+  return true;
+}
+
+/**
  * Whether a folder in Downloads belongs to today: a file in it written today,
  * or a .zip of the folder's name that came down today (Windows' Extract All
  * keeps the times the files had in the zip, so a case extracted this morning

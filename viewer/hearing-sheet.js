@@ -129,6 +129,23 @@ export function isWebLink(url) {
   return /^https?:\/\//i.test(String(url || ""));
 }
 
+/** Whether a link is one to the court's own site (a case's eCourt page): https, on lacourt.org. */
+export function isEcourtLink(url) {
+  try { const u = new URL(String(url || "").trim()); return /^https?:$/.test(u.protocol) && /(^|\.)lacourt\.org$/i.test(u.hostname); }
+  catch { return false; }
+}
+
+/**
+ * The Case Name cell a case folder would have on the sheet: its name where
+ * that carries a case number, else the first case number its files carry and
+ * its name, else its name alone.
+ */
+export function caseTextOfFolder(name, numbers = []) {
+  const n = String(name || "").replace(/\s+/g, " ").trim();
+  if (caseNumbersIn(n).length || !numbers.length) return n;
+  return `${numbers[0]} ${n}`;
+}
+
 // ---- colours: the owner's marks ---------------------------------------------
 
 // Excel's default indexed palette (a workbook may override it in styles.xml).
