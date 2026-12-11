@@ -295,6 +295,8 @@ room".
   next for its case, else the latest) is marked done or off calendar, in the
   sheet or by a toggle still waiting to be written, unless a run is going in
   it (`settledMark`): a run still wants watching.
+  **Narrowed 2026-12-11** (Home case folders.md, "A folder no hearing
+  claims stays"): a folder written in since is listed too (`folderSettled`).
 - **Icons.** Word (`file-word`, with the count where there are several), Log
   to share (`file-text`), Prioritize (`chevrons-up`), Off and On calendar
   (`calendar-x`, `calendar-check`) and eCourt (`external`) are icon buttons

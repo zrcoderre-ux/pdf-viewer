@@ -368,6 +368,23 @@ body.case-dragging .tree-node:not(.leaf):not(.tree-more) { outline: 1px dashed v
 .ci-share-log:hover, .ci-share-log:focus-visible { background: var(--c-accent-soft); color: var(--c-accent); border-color: var(--c-accent); }
 .share-log-dialog { width: min(1100px, 94vw); height: min(80vh, 900px); padding: 0; border: 1px solid var(--c-border); border-radius: 10px; background: var(--c-card); color: var(--c-text); display: flex; flex-direction: column; }
 .share-log-dialog:not([open]) { display: none; }
+/* A small form over Home: Link eCourt page, Add to calendar (app-web.js homeForm). */
+.home-form-dialog { width: min(520px, 94vw); padding: 18px 20px 16px; border: 1px solid var(--c-border-strong); border-radius: var(--r-md, 10px); background: var(--c-card); color: var(--c-text); box-shadow: var(--shadow-pop); }
+.home-form-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+.home-form-dialog h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.home-form-dialog .hf-note { margin: 0 0 14px; font-size: 13px; color: var(--c-text-2); }
+.home-form-dialog .hf-fields { display: grid; gap: 10px; }
+.home-form-dialog label { display: grid; gap: 4px; font-size: 12px; color: var(--c-text-2); }
+.home-form-dialog input { height: 32px; padding: 0 8px; border: 1px solid var(--c-border-strong); border-radius: 6px; background: var(--c-bg, transparent); color: var(--c-text); font: inherit; font-size: 14px; }
+.home-form-dialog input:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; }
+.home-form-dialog .hf-say { min-height: 18px; margin: 10px 0 0; font-size: 13px; color: var(--c-danger, #c0392b); }
+.home-form-dialog .hf-say:empty { visibility: hidden; }
+.home-form-dialog .hf-actions { display: flex; gap: 8px; margin-top: 8px; }
+.home-form-dialog .hf-gap { flex: 1; }
+.home-form-dialog .hf-actions button { height: 32px; padding: 0 14px; border: 1px solid var(--c-border-strong); border-radius: 6px; background: transparent; color: inherit; font-size: 13px; cursor: pointer; }
+.home-form-dialog .hf-actions button:hover, .home-form-dialog .hf-actions button:focus-visible { background: var(--c-card-hover); }
+.home-form-dialog .hf-actions .hf-ok { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent, #fff); }
+.home-form-dialog .hf-actions .hf-ok:hover, .home-form-dialog .hf-actions .hf-ok:focus-visible { background: var(--c-accent); filter: brightness(1.08); }
 .share-log-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .sl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--c-border); }
 .sl-title { font-weight: 600; }
