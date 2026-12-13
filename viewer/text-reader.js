@@ -72,7 +72,9 @@ import { buildRedactedPdf, readBadLayerPages, markBadLayerInBytes, setCitedBranc
 import * as CP from "./cited-pages.js";
 import * as CC from "./cite-check.js";
 import * as OB from "./objections.js";
+import * as JN from "./judicial-notice.js";
 import * as RO from "./roster.js";
+import * as PN from "./page-notes.js";
 import * as SS from "./separate-statement.js";
 import * as FC from "./fact-cites.js";
 import * as DE from "./duplicate-exhibits.js";
@@ -3418,7 +3420,9 @@ async function adoptFolderNow(h, { quiet = false, light = false } = {}) {
   folderPdfs = light ? [] : found.pdfs;
   loadCited(light ? null : h); // the cites PDF-Linker could not place (CITED PAGES)
   loadObjections(light ? null : h); // the rulings kept on its objections (OBJECTIONS)
+  loadNotice(light ? null : h); // …and on its requests for judicial notice (JUDICIAL NOTICE)
   noteRosterSoon(); // the case's parties, for the Text blocks picker (THE PARTY ROSTER)
+  loadNotes(light ? null : h); // the notes pinned to its pages (PAGE NOTES)
   // …in the order the operator set for this folder, where one was set
   // (THE FOLDER'S ORDER): the combined file first whatever it says.
   if (!light) {
@@ -5138,6 +5142,8 @@ async function letGoOfFolder({ forget = true } = {}) {
   dirHandle = null;
   loadCited(null);
   loadObjections(null);
+  loadNotice(null);
+  loadNotes(null);
   folderName = "";
   folderId = "";
   folderIsText = false;
@@ -5770,6 +5776,19 @@ function buildPages(into, pages, { from = 0, to = pages.length, spots: theirSpot
         // Read off the section at the click, never closed over: a document
         // hung ABOVE this one renumbers every page below it (reelShift).
         b.addEventListener("click", (e) => { e.preventDefault(); toggleSwap(Number(sec.dataset.index)); });
+        tools.appendChild(b);
+      }
+      if (PS.pdfPageOf(p)) {
+        // 📌 A note pinned to this page (PAGE NOTES, below); read off the
+        // section at the click for the same reason. Dressed once the page is
+        // on the stage (dressNotePins), since a page built ahead is no
+        // document's yet.
+        const b = document.createElement("button");
+        b.className = "note-page";
+        b.type = "button";
+        b.hidden = true;
+        b.textContent = "📌";
+        b.addEventListener("click", (e) => { e.preventDefault(); openNotesAt(Number(sec.dataset.index)); });
         tools.appendChild(b);
       }
       {
@@ -23007,6 +23026,580 @@ if (objBtn) {
   objBtn.addEventListener("click", () => { if (objPop.hidden) renderObjPop(); else closeObjPop(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !objPop.hidden) { e.preventDefault(); closeObjPop(); } });
   document.addEventListener("mousedown", (e) => { if (!objPop.hidden && !objPop.contains(e.target) && e.target !== objBtn) closeObjPop(); });
+}
+
+// ── JUDICIAL NOTICE: a request for judicial notice ruled on in a grid ────────
+//
+// The owner (2026-12-13), of "Request for judicial notice grid. Like the
+// objection grid, list each RJN item with Granted/Denied and export it in
+// your list form": "do the rest". 🏛 Judicial notice is the Objections grid
+// turned to a request: judicial-notice.js reads a document for the items it
+// asks the court to notice (numbered, by exhibit or lettered, by their shape;
+// no model reads anything), each a row with what it is, the basis the party
+// stated and a box for Granted, Denied and In part, and Copy rulings puts
+// the section on the clipboard in the list form ("Request 2 (Ex. B, Grant
+// Deed). Granted. (Evid. Code, § 452, subd. (c).)"), the ones not ruled on
+// skipped. The rulings are kept in `Judicial Notice Rulings.json` in the
+// case folder. Real names as in OBJECTIONS: shown on screen, never kept or
+// copied (objShown, objKept). The popup wears the Objections grid's classes.
+const jnBtn = $("jn-btn"), jnPop = $("jn-pop");
+let jnDir = null, jnStore = JN.parseStore("");
+let jnLoad = 0, jnSel = "", jnRead = new Map(), jnWrite = Promise.resolve(), jnUndo = null;
+async function loadNotice(h) {
+  const mine = ++jnLoad;
+  let store = JN.parseStore("");
+  if (h) { try { store = JN.parseStore(await (await (await h.getFileHandle(JN.RULINGS_FILE)).getFile()).text()); } catch { /* none kept yet */ } }
+  if (mine !== jnLoad) return;
+  jnDir = h || null;
+  jnStore = store;
+  jnSel = "";
+  jnRead = new Map();
+  jnUndo = null;
+  closeJnPop();
+  if (jnBtn) jnBtn.hidden = !(jnDir && jnDir === dirHandle && !textFolderOpen() && objDocs().length);
+}
+function closeJnPop() { if (jnPop) { jnPop.hidden = true; jnPop.replaceChildren(); } }
+async function jnItemsOf(d) {
+  const r = await readDoc(d);
+  const had = jnRead.get(d.name);
+  if (had && had.stamp === r.stamp) return had.items;
+  const items = JN.parseRequests(TD.readExport(r.text).pages);
+  jnRead.set(d.name, { stamp: r.stamp, items });
+  return items;
+}
+function jnNote(text, error = false, undo = false) {
+  const n = jnPop.querySelector(".ob-note");
+  if (!n) return;
+  n.textContent = text;
+  n.classList.toggle("error", !!error);
+  if (undo && jnUndo) {
+    const b = citedEl("button", "secondary", "Undo");
+    b.addEventListener("click", () => { jnStore = jnUndo; jnUndo = null; saveJnStore(); renderJnPop("Taken back."); });
+    n.append(" ", b);
+  }
+}
+/** The rulings written into the folder, one write after another; an empty store makes no file. */
+function saveJnStore() {
+  const dir = jnDir, text = JN.storeText(jnStore);
+  const empty = !Object.keys(jnStore.docs).length && !Object.keys(jnStore.options).length;
+  jnWrite = jnWrite.then(async () => {
+    if (!dir || dir !== jnDir) return;
+    try {
+      if (dir.requestPermission && (await dir.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error("writing into the folder was not allowed");
+      let fh;
+      if (empty) { try { fh = await dir.getFileHandle(JN.RULINGS_FILE); } catch { return; } }
+      else fh = await dir.getFileHandle(JN.RULINGS_FILE, { create: true });
+      await writeHandleBytes(fh, text);
+    } catch (e) {
+      if (!jnPop.hidden) jnNote(`Not saved: ${JN.RULINGS_FILE} could not be written (${e && e.message ? e.message : e}). The rulings stand here until the folder is closed.`, true);
+    }
+  });
+  return jnWrite;
+}
+function jnCountText(d, items) {
+  const n = JN.ruledCount(jnStore, d.name, items);
+  return items.length ? `${n} of ${items.length} ruled on` : "no request for judicial notice was found in this document";
+}
+/** One item's row: its number or exhibit, what it is, the basis stated, and the three boxes. */
+function jnRow(d, o, items) {
+  const kept = JN.rulingOf(jnStore, d.name, o.id);
+  const tr = citedEl("tr", "ob-row" + (kept.ruling ? " ruled" : ""));
+  tr.tabIndex = 0;
+  tr.dataset.id = o.id;
+  const set = (patch, focus = null) => {
+    try { jnStore = JN.withRuling(jnStore, d.name, o.id, patch); } catch (e) { jnNote(`Not kept: ${e && e.message ? e.message : e}`, true); return; }
+    saveJnStore();
+    const next = jnRow(d, o, items);
+    tr.replaceWith(next);
+    (focus && next.querySelector(focus) || next).focus();
+    const count = jnPop.querySelector(".ob-count");
+    if (count) count.textContent = jnCountText(d, items);
+    jnNote("");
+  };
+  const num = citedEl("td", "ob-num");
+  const go = citedEl("button", "ob-go", o.kind === "whole" ? "↗" : o.kind === "exhibit" ? `Ex. ${o.key}` : o.key);
+  go.title = "Show this item in the document (Enter)";
+  go.addEventListener("click", () => showObjection(d, o));
+  num.append(go);
+  const mat = citedEl("td", "ob-mat");
+  const lab = citedEl("input", "ob-ev");
+  lab.type = "text";
+  lab.value = objShown(JN.labelOf(o, kept));
+  lab.placeholder = "What the item is, as the ruling names it";
+  lab.title = "What this item is, as the ruling's list names it: Request 2 (Ex. B, Grant Deed). Read off the request; type over it to change it, or clear it to print none";
+  lab.addEventListener("change", () => { const v = objKept(lab.value); set({ label: v === (o.label || "") ? null : v }, ".ob-ev"); });
+  const text = (s) => { const el = citedEl("div", "ob-text", objShown(s)); el.title = "Click to show all of it"; el.addEventListener("click", () => el.classList.toggle("open")); return el; };
+  mat.append(lab, text(o.material));
+  const grd = citedEl("td", "ob-grd");
+  grd.append(text(o.basis || (o.stated.length ? "Cited by the request: " + JN.basisText(o.stated).replace(/^\(|\.\)$/g, "") : "The request states no basis for this item.")));
+  if (kept.ruling) {
+    const chips = citedEl("div", "ob-chips");
+    const chip = (label, on, tip, k, click) => {
+      const b = citedEl("button", "ob-chip", label);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.title = tip + (k < 9 ? ` (${k + 1})` : "");
+      b.addEventListener("click", click);
+      chips.append(b);
+    };
+    const picked = kept.bases || [];
+    if (kept.ruling !== "denied") {
+      const shown = o.stated.concat(picked.filter((id) => !o.stated.includes(id)));
+      shown.forEach((id, k) => chip(JN.basisOf(id).chip, picked.includes(id), "The provision the grant rests on", k, () => set({ bases: picked.includes(id) ? picked.filter((x) => x !== id) : picked.concat(id) })));
+      const more = citedEl("select", "ob-more");
+      more.title = "A provision the request did not cite";
+      more.append(new Option("+ basis", ""));
+      for (const b of JN.BASES) if (!shown.includes(b.id)) more.append(new Option(b.chip, b.id));
+      more.addEventListener("change", () => { if (more.value) set({ bases: picked.concat(more.value) }); });
+      chips.append(more);
+    }
+    if (kept.ruling !== "granted") JN.REASONS.forEach((r, k) => chip(r.label, kept.reason === r.id, "Why the request is denied: " + r.text, kept.ruling === "denied" ? k : 99, () => set({ reason: kept.reason === r.id ? null : r.id })));
+    grd.append(chips);
+    const said = citedEl("input", "ob-said");
+    said.type = "text";
+    said.value = objShown(kept.text || "");
+    said.placeholder = JN.rulingTail(o, { ...kept, text: "" }).replace(/^ [^.]+\.\s*/, "") || (kept.ruling === "granted" ? "Tick the provision, or type the basis with its cite" : "Tick a reason, or type one sentence");
+    said.title = "What follows the ruling in the list. Left empty, the ticked provision's cite (and a denial's ticked reason) prints; typed words print in their place";
+    said.addEventListener("change", () => set({ text: objKept(said.value) || null }, ".ob-said"));
+    grd.append(said);
+  }
+  tr.append(num, mat, grd);
+  const rule = (r) => set(JN.rulingPatch(o, kept, kept.ruling === r ? "" : r));
+  for (const [r, key] of [["granted", "G"], ["denied", "D"], ["part", "P"]]) {
+    const td = citedEl("td", "ob-box");
+    const b = citedEl("button", "ob-check", kept.ruling === r ? "✓" : "");
+    b.setAttribute("role", "checkbox");
+    b.setAttribute("aria-checked", kept.ruling === r ? "true" : "false");
+    b.setAttribute("aria-label", `${o.kind === "whole" ? "The request" : JN.itemName(o)}: ${JN.RULING_WORDS[r]}`);
+    b.title = `${JN.RULING_WORDS[r]} (${key})`;
+    b.addEventListener("click", () => rule(r));
+    td.append(b);
+    tr.append(td);
+  }
+  tr.addEventListener("keydown", (e) => {
+    if (e.target !== tr || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const step = (to) => { if (to && to.classList.contains("ob-row")) { to.focus(); to.scrollIntoView({ block: "nearest" }); } };
+    if (k === "g") rule("granted");
+    else if (k === "d") rule("denied");
+    else if (k === "p") rule("part");
+    else if (k === "x" || k === "Delete" || k === "Backspace") { if (kept.ruling) set({ ruling: null, bases: null, reason: null }); }
+    else if (k === "ArrowDown" || k === "j") step(tr.nextElementSibling);
+    else if (k === "ArrowUp" || k === "k") step(tr.previousElementSibling);
+    else if (k === "Enter") showObjection(d, o);
+    else if (/^[1-9]$/.test(k)) { const c = tr.querySelectorAll(".ob-chip")[Number(k) - 1]; if (c) c.click(); else return; }
+    else return;
+    e.preventDefault();
+  });
+  return tr;
+}
+async function renderJnPop(note = "", error = false, undo = false) {
+  if (!jnDir || jnDir !== dirHandle) return closeJnPop();
+  const docs = objDocs();
+  const named = docs.filter((x) => JN.nameSaysNotice(x.name));
+  if (!docs.some((x) => x.name === jnSel)) jnSel = (named[0] || docs.find((x) => x.handle === fileHandle) || docs[0] || {}).name || "";
+  const d = docs.find((x) => x.name === jnSel);
+  if (!d) return closeJnPop();
+  let items = [];
+  try { items = await jnItemsOf(d); } catch (e) { note = `${d.name} could not be read (${e && e.message ? e.message : e}).`; error = true; }
+  if (jnSel !== d.name || jnDir !== dirHandle) return;
+  const head = citedEl("div", "ob-head");
+  const pick = citedEl("select", "ob-doc");
+  pick.title = "The request ruled on. The documents named for judicial notice come first";
+  for (const x of named.concat(docs.filter((y) => !named.includes(y)))) pick.append(new Option(TD.docLabel(shownDocName(x.name)) + (jnStore.docs[x.name] ? " ●" : ""), x.name));
+  pick.value = d.name;
+  pick.addEventListener("change", () => { jnSel = pick.value; renderJnPop(); });
+  const title = citedEl("input", "ob-title");
+  title.type = "text";
+  title.value = objShown((jnStore.docs[d.name] && jnStore.docs[d.name].title) || "");
+  title.placeholder = TD.docLabel(shownDocName(d.name));
+  title.title = "Whose request this is, as the list heads it where more than one request is ruled on: Defendant's Request for Judicial Notice";
+  title.addEventListener("change", () => { jnStore = JN.withTitle(jnStore, d.name, objKept(title.value)); saveJnStore(); });
+  head.append(citedEl("b", "", "Judicial notice"), pick, citedEl("span", "ob-count", jnCountText(d, items)), title);
+  const body = citedEl("div", "ob-body");
+  if (items.length) {
+    const table = citedEl("table", "ob-grid");
+    const hr = citedEl("tr");
+    for (const [h, cls] of [["Item", "ob-num"], ["What the Court is asked to notice", ""], ["Basis stated", ""], ["Granted", "ob-box"], ["Denied", "ob-box"], ["In part", "ob-box"]]) hr.append(citedEl("th", cls, h));
+    const thead = citedEl("thead"), tbody = citedEl("tbody");
+    thead.append(hr);
+    for (const o of items) tbody.append(jnRow(d, o, items));
+    table.append(thead, tbody);
+    body.append(table);
+  } else {
+    body.append(citedEl("p", "ob-empty", "No request for judicial notice was found in this document. The items are read where the document says “judicial notice” and then lists them by number, by exhibit (“Exhibit A: …”) or by letter. Choose another document above."));
+  }
+  const foot = citedEl("div", "ob-foot");
+  const opt = (key, label, tip) => {
+    const l = citedEl("label", "ob-opt"), box = citedEl("input");
+    box.type = "checkbox";
+    box.checked = !!jnStore.options[key];
+    box.addEventListener("change", () => { jnStore = JN.withOption(jnStore, key, box.checked); saveJnStore(); });
+    l.append(box, " " + label);
+    l.title = tip;
+    return l;
+  };
+  const rest = citedEl("button", "secondary", "Grant the rest");
+  rest.title = "Every item of this request not ruled on yet is granted, on the one provision it cites where it cites one";
+  rest.hidden = !items.length;
+  rest.addEventListener("click", () => {
+    const open = items.filter((o) => !JN.rulingOf(jnStore, d.name, o.id).ruling);
+    if (!open.length) { jnNote("Every item here is ruled on already."); return; }
+    jnUndo = jnStore;
+    for (const o of open) jnStore = JN.withRuling(jnStore, d.name, o.id, JN.rulingPatch(o, {}, "granted"));
+    saveJnStore();
+    renderJnPop(`${open.length} item${open.length === 1 ? "" : "s"} granted.`, false, true);
+  });
+  const copy = citedEl("button", "primary", "Copy rulings");
+  copy.title = "The REQUEST FOR JUDICIAL NOTICE section for the ruling, on the clipboard: a line for each item ruled on in this folder, the rest skipped. In the pseudonyms, as every copy from the reader is";
+  copy.addEventListener("click", copyJnRulings);
+  const close = citedEl("button", "secondary", "Close");
+  close.addEventListener("click", closeJnPop);
+  const btns = citedEl("div", "ob-btns");
+  btns.append(rest, copy, close);
+  const opts = citedEl("div", "ob-opts");
+  opts.append(
+    opt("group", "One line for a run ruled alike", "Two or more neighbouring items ruled in the same words print as one line, which names no document: Requests 1 through 4. Granted. (Evid. Code, § 452, subd. (d).)"),
+    opt("limit", "Say that notice does not reach the truth of what the documents recite", "Where an item is granted, the section closes with: " + JN.LIMIT_SENTENCE),
+    citedEl("span", "ob-keys", "On a row: G, D, P rule · X clears · 1–9 tick a basis · ↑ ↓ move · Enter shows it"));
+  foot.append(opts, btns);
+  const noteEl = citedEl("p", "ob-note" + (error ? " error" : ""), "");
+  const focusId = jnPop.contains(document.activeElement) && document.activeElement.closest ? (document.activeElement.closest(".ob-row") || {}).dataset : null;
+  jnPop.replaceChildren(head, body, foot, noteEl);
+  jnPop.hidden = false;
+  jnNote(note, error, undo);
+  const r = jnBtn.getBoundingClientRect();
+  jnPop.style.top = Math.min(r.bottom + 4, Math.max(4, window.innerHeight - 240)) + "px";
+  jnPop.style.maxHeight = Math.max(200, window.innerHeight - r.bottom - 12) + "px";
+  jnPop.style.left = Math.max(4, Math.min(window.innerWidth - jnPop.offsetWidth - 4, r.left)) + "px";
+  const first = (focusId && focusId.id && [...jnPop.querySelectorAll(".ob-row")].find((x) => x.dataset.id === focusId.id)) || jnPop.querySelector(".ob-row:not(.ruled)") || jnPop.querySelector(".ob-row");
+  if (first) first.focus();
+}
+/** Every request's rulings, in the folder's order, on the clipboard in list form. */
+async function copyJnRulings() {
+  const docs = [];
+  for (const d of objDocs()) {
+    if (!jnStore.docs[d.name]) continue;
+    try { docs.push({ name: d.name, title: TD.docLabel(d.name), items: await jnItemsOf(d) }); } catch { /* unreadable now: its rulings wait */ }
+  }
+  const text = JN.houseList(docs, jnStore);
+  if (!text) { jnNote("Nothing is ruled on yet.", true); return; }
+  const lines = text.split("\n").filter((l) => /^(?:Requests? |Exhibits? |The request)/.test(l)).length;
+  try {
+    await navigator.clipboard.writeText(egressText(text).text);
+    jnNote(`Copied: ${lines} line${lines === 1 ? "" : "s"} under ${JN.SECTION_LABEL}, in the pseudonyms.`);
+  } catch (e) {
+    jnNote(`Not copied: ${e && e.message ? e.message : e}`, true);
+  }
+}
+if (jnBtn) {
+  jnBtn.addEventListener("click", () => { if (jnPop.hidden) renderJnPop(); else closeJnPop(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !jnPop.hidden) { e.preventDefault(); closeJnPop(); } });
+  document.addEventListener("mousedown", (e) => { if (!jnPop.hidden && !jnPop.contains(e.target) && e.target !== jnBtn) closeJnPop(); });
+}
+
+// ── PAGE NOTES: a note pinned to a page, one list for the case ───────────────
+//
+// The owner (2026-12-13), of "Notes pinned to pages. Margin notes in PDF+
+// that stay with the case folder and collect into one list per case": "do
+// the rest". 📌 Notes pins a note to the page being read, in the text or in
+// PDF mode, and lists every note of the case folder, each going to its page;
+// a page of the text that carries one says so in its label. Home lists a
+// hearing's page notes under the hearing's own note (pwa/app-web.js).
+//
+// The notes are kept in `Page Notes.json` in the case folder (page-notes.js),
+// written at each change, never in the Text Files folder. A note is filed
+// under its document's export and the PDF's page number, so the text and PDF
+// mode show the same note. Real names: the note shows what was typed; what is
+// kept and what Copy list writes is the pseudonyms, as every copy from the
+// reader is (egressText). No model reads or writes anything.
+const notesBtn = $("notes-btn"), notesPop = $("notes-pop");
+const NOTE_GO_KEY = "pdfplus.pageNoteGo"; // Home's "show me this note": { folder, doc, page, at }
+const NOTE_GO_MS = 60000;
+let notesDir = null;                // the case folder the notes are kept in
+let notesStore = PN.parseStore(""); // …and the notes
+let notesLoad = 0, notesWrite = Promise.resolve(), notesAt = null, notesPinTimer = 0;
+let notesChannel = null;
+try { notesChannel = new BroadcastChannel("pdfplus-shell"); } catch { notesChannel = null; }
+const notesOn = () => !!(notesDir && notesDir === dirHandle && !textFolderOpen());
+async function loadNotes(h) {
+  const mine = ++notesLoad;
+  let store = PN.parseStore("");
+  if (h) { try { store = PN.parseStore(await (await (await h.getFileHandle(PN.NOTES_FILE)).getFile()).text()); } catch { /* none kept yet */ } }
+  if (mine !== notesLoad) return;
+  notesDir = h || null;
+  notesStore = store;
+  notesAt = null;
+  closeNotesPop({ keep: false });
+  refreshNotesBtn();
+  dressNotePinsSoon();
+  takeNoteGo();
+}
+function refreshNotesBtn() {
+  if (!notesBtn) return;
+  notesBtn.hidden = !(notesOn() && (folderDocs.length || folderPdfs.length));
+  const n = PN.count(notesStore);
+  notesBtn.textContent = n ? `📌 Notes (${n})` : "📌 Notes";
+}
+/** A note as the page shows it: the real names, or the pseudonyms with Show fakes on. */
+const noteShown = (t) => String(t || "").split("\n").map((l) => objShown(l)).join("\n");
+/** …and as the file keeps it: every name the key binds in its pseudonym. */
+const noteKept = (t) => PN.cleanText(t).split("\n").map((l) => (l.trim() ? egressText(l).text : l)).join("\n");
+/** The name a PDF's notes are kept under: its export's, else its own written out as the reader writes names. */
+function noteKeyOfPdf(pdfName) {
+  const d = folderDocs.find((x) => !x.combined && !x.md && pdfForName(x.name) === pdfName);
+  return d ? PN.docKey(d.name) : PN.pdfKey(egressText(pdfName).text);
+}
+const noteDocOf = (key) => folderDocs.find((x) => !x.md && PN.docKey(x.name) === key) || null;
+/** The folder's PDF a note's document is, or "". */
+function notePdfOf(key) {
+  if (PN.isPdfKey(key)) { const p = folderPdfs.find((x) => PN.pdfKey(egressText(x.name).text) === key); return p ? p.name : ""; }
+  const d = noteDocOf(key);
+  return (d && !d.combined && pdfForName(d.name)) || "";
+}
+function noteLabel(key) {
+  if (PN.isPdfKey(key)) return pmLabel(notePdfOf(key) || PN.docLabel(key));
+  const d = noteDocOf(key);
+  return TD.docLabel(shownDocName(d ? d.name : key));
+}
+/** The document and PDF page of the text's page `i` ({ key, page }), or null where it has no PDF page number. */
+function noteAtIndex(i) {
+  if (!doc || !doc.pages[i]) return null;
+  const m = reel.length ? reelMemberOf(i) : null;
+  const end = m ? m.from + m.count : doc.pages.length;
+  // A banner has no number of its own: the note is its first page's.
+  let page = 0;
+  for (let k = i; k < Math.min(end, i + 3) && !page; k++) page = PS.pdfPageOf(doc.pages[k]) || 0;
+  const name = m ? (m.d ? m.d.name : m.name) : fileName;
+  const d = folderDocs.find((x) => x.name === name);
+  if (!page || !d || d.md) return null;
+  return { key: PN.docKey(name), page };
+}
+/** The page being read, in the text or in PDF mode. */
+function noteHere() {
+  if (!notesOn()) return null;
+  if (pdfModeOn) {
+    const src = pmList[pmAt];
+    let page = 0;
+    try { page = pmWin().__pdfViewerVisiblePage(); } catch { page = 0; }
+    return src && page ? { key: noteKeyOfPdf(src.name), page } : null;
+  }
+  return noteAtIndex(readingPage());
+}
+/** Each page label's 📌 on the stage: shown with a case folder open, and saying whether the page carries a note. */
+function dressNotePins() {
+  if (!pagesEl) return;
+  const on = notesOn();
+  for (const b of pagesEl.querySelectorAll(".tpage .note-page")) {
+    const sec = b.closest(".tpage");
+    const at = on && sec ? noteAtIndex(Number(sec.dataset.index)) : null;
+    const note = at ? PN.noteOf(notesStore, at.key, at.page) : null;
+    b.hidden = !at;
+    b.classList.toggle("has", !!note);
+    const label = note ? "📌 Note" : "📌";
+    if (b.textContent !== label) b.textContent = label;
+    b.title = note ? `Note on this page: ${PN.oneLine(noteShown(note.text), 300)}\n(click to read or change it)` : "Pin a note to this page (kept in the case folder, and listed under 📌 Notes)";
+  }
+}
+function dressNotePinsSoon() {
+  if (notesPinTimer) return;
+  notesPinTimer = setTimeout(() => { notesPinTimer = 0; dressNotePins(); }, 150);
+}
+if (stageEl) stageEl.addEventListener("scroll", dressNotePinsSoon, { passive: true });
+/** The notes written into the folder, one write after another; no file is made where there was no note. */
+function saveNotesStore() {
+  const dir = notesDir, text = PN.storeText(notesStore), empty = PN.isEmpty(notesStore);
+  notesWrite = notesWrite.then(async () => {
+    if (!dir || dir !== notesDir) return;
+    try {
+      if (dir.requestPermission && (await dir.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error("writing into the folder was not allowed");
+      let fh;
+      if (empty) { try { fh = await dir.getFileHandle(PN.NOTES_FILE); } catch { return; } }
+      else fh = await dir.getFileHandle(PN.NOTES_FILE, { create: true });
+      await writeHandleBytes(fh, text);
+      // Home lists a hearing's page notes: told at once, in whichever window it is.
+      try { notesChannel && notesChannel.postMessage({ type: "pagenotes", folder: dir.name }); } catch { /* no channel */ }
+    } catch (e) {
+      toast(`Not saved: ${PN.NOTES_FILE} could not be written (${e && e.message ? e.message : e}). The notes stand here until the folder is closed.`, { error: true, ms: 7000 });
+    }
+  });
+  refreshNotesBtn();
+  dressNotePins();
+  return notesWrite;
+}
+/** What the box holds, kept as the note on the page it is open at; whether anything changed. */
+function commitNote() {
+  const ta = notesPop && notesPop.querySelector(".pn-text");
+  if (!ta || !notesAt || !notesOn()) return false;
+  const had = PN.noteOf(notesStore, notesAt.key, notesAt.page);
+  const text = noteKept(ta.value);
+  if (text === (had ? had.text : "")) return false;
+  notesStore = PN.withNote(notesStore, notesAt.key, notesAt.page, text, Date.now());
+  saveNotesStore();
+  return true;
+}
+function closeNotesPop({ keep = true } = {}) {
+  if (!notesPop || notesPop.hidden) return;
+  if (keep) commitNote();
+  notesPop.hidden = true;
+  notesPop.replaceChildren();
+}
+/** A note's page shown: in PDF mode its PDF at the page, else its export at the page. */
+async function goToNote(key, page) {
+  if (pdfModeOn) {
+    const pdf = notePdfOf(key);
+    const idx = pdf ? pmList.findIndex((x) => x.name === pdf) : -1;
+    if (idx < 0) { toast(`${noteLabel(key)} is not among the case folder's PDFs any more.`, { error: true }); return false; }
+    return pmShow(idx, { page });
+  }
+  const d = noteDocOf(key);
+  if (!d) {
+    toast(PN.isPdfKey(key) ? `${noteLabel(key)} has no text export: its page ${page} is shown in 📑 PDF mode.` : `${noteLabel(key)} is not among the case folder's documents any more.`, { error: true });
+    return false;
+  }
+  const find = () => {
+    if (!doc) return -1;
+    const m = reel.find((x) => x.d === d);
+    const from = m ? m.from : fileHandle === d.handle ? 0 : -1;
+    if (from < 0) return -1;
+    const to = m ? m.from + m.count : doc.pages.length;
+    let best = -1;
+    for (let i = from; i < to; i++) {
+      const n = PS.pdfPageOf(doc.pages[i]);
+      if (n === page) return i;
+      if (n && n < page) best = i;
+    }
+    return best >= 0 ? best : from;
+  };
+  let i = find();
+  if (i < 0) { if (!(await openFolderDoc(d))) return false; i = find(); }
+  if (i < 0 || !doc || !doc.pages[i]) return false;
+  goToPageFromList(doc.pages[i]);
+  return true;
+}
+function renderNotesPop(note = "", error = false) {
+  if (!notesOn()) return closeNotesPop({ keep: false });
+  const here = noteHere();
+  if (!notesAt) notesAt = here;
+  const at = notesAt;
+  const kept = at ? PN.noteOf(notesStore, at.key, at.page) : null;
+  const head = citedEl("div", "pn-head");
+  if (at) {
+    head.append(citedEl("span", "pn-on", kept ? "Note on " : "Pin a note to "), citedEl("strong", "pn-doc", noteLabel(at.key)), citedEl("span", "pn-page", `, page ${at.page}`));
+    // Shown while the page in view is another one (refreshNotesHere): the list stays open while the reading goes on.
+    const b = citedEl("button", "secondary pn-here", "Page in view");
+    b.hidden = true;
+    b.addEventListener("click", () => { const now = noteHere(); if (!now) return; commitNote(); notesAt = now; renderNotesPop(); });
+    head.append(b);
+  } else head.append(citedEl("span", "pn-on", "Go to a page of one of the folder's documents to pin a note to it."));
+  const ta = citedEl("textarea", "pn-text");
+  ta.rows = 4;
+  ta.placeholder = "A note on this page…";
+  ta.value = kept ? noteShown(kept.text) : "";
+  ta.disabled = !at;
+  ta.setAttribute("aria-label", at ? `Note on ${noteLabel(at.key)}, page ${at.page}` : "Note");
+  const noteEl = citedEl("p", "pn-note" + (error ? " error" : ""), note);
+  const btns = citedEl("div", "pn-btns");
+  const save = citedEl("button", "primary", "Save");
+  save.disabled = !at;
+  save.addEventListener("click", () => { const did = commitNote(); renderNotesPop(did ? (PN.noteOf(notesStore, at.key, at.page) ? "Saved." : "Note removed.") : "Nothing to save."); });
+  btns.append(save);
+  if (kept) {
+    const rm = citedEl("button", "secondary", "Remove note");
+    rm.addEventListener("click", () => { notesStore = PN.withNote(notesStore, at.key, at.page, ""); saveNotesStore(); renderNotesPop("Note removed."); });
+    btns.append(rm);
+  }
+  btns.append(citedEl("span", "pn-hint", `Ctrl+Enter saves · kept in ${PN.NOTES_FILE} in the case folder`));
+  ta.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save.click(); }
+    else if (e.key === "Escape") { e.preventDefault(); closeNotesPop(); }
+    // Typing a note is not the reader's keys.
+    e.stopPropagation();
+  });
+  // The list: every note of the case, the documents in the folder's order.
+  const order = folderDocs.filter((d) => !d.md).map((d) => PN.docKey(d.name));
+  const all = PN.list(notesStore, order);
+  const body = citedEl("div", "pn-body");
+  body.append(citedEl("div", "pn-section", all.length ? `Every note in this case (${all.length})` : "No notes in this case yet."));
+  let last = null;
+  for (const n of all) {
+    if (n.doc !== last) { body.append(citedEl("div", "pn-name", noteLabel(n.doc))); last = n.doc; }
+    const row = citedEl("button", "pn-row" + (at && at.key === n.doc && at.page === n.page ? " here" : ""));
+    row.title = "Show this page, and open its note";
+    row.append(citedEl("span", "pn-p", `p. ${n.page}`), citedEl("span", "pn-t", noteShown(n.text)));
+    row.addEventListener("click", async () => {
+      commitNote();
+      notesAt = { key: n.doc, page: n.page };
+      renderNotesPop();
+      await goToNote(n.doc, n.page);
+      refreshNotesHere();
+    });
+    body.append(row);
+  }
+  const foot = citedEl("div", "pn-foot");
+  const copy = citedEl("button", "secondary", "Copy list");
+  copy.title = "Every note of the case on the clipboard, a line each under its document, in the pseudonyms";
+  copy.disabled = !all.length;
+  copy.addEventListener("click", async () => {
+    commitNote();
+    const list = PN.list(notesStore, order);
+    const text = PN.listText(list, (k) => PN.docLabel(PN.isPdfKey(k) ? k : (noteDocOf(k) || { name: k }).name));
+    try {
+      await navigator.clipboard.writeText(egressText(text).text);
+      renderNotesPop(`Copied: ${list.length} note${list.length === 1 ? "" : "s"} under ${PN.SECTION_LABEL}, in the pseudonyms.`);
+    } catch (e) { renderNotesPop(`Not copied: ${e && e.message ? e.message : e}`, true); }
+  });
+  const close = citedEl("button", "secondary", "Close");
+  close.addEventListener("click", () => closeNotesPop());
+  foot.append(copy, close);
+  notesPop.replaceChildren(head, ta, btns, noteEl, body, foot);
+  notesPop.hidden = false;
+  const r = notesBtn.getBoundingClientRect();
+  notesPop.style.top = Math.min(r.bottom + 4, Math.max(4, window.innerHeight - 240)) + "px";
+  notesPop.style.maxHeight = Math.max(200, window.innerHeight - r.bottom - 12) + "px";
+  notesPop.style.left = Math.max(4, Math.min(window.innerWidth - notesPop.offsetWidth - 4, r.left)) + "px";
+  refreshNotesHere();
+  if (at && !note) setTimeout(() => { if (ta.isConnected) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }, 0);
+}
+/** "Page in view" on the open list: offered while the page being read is not the one the box is on. */
+function refreshNotesHere() {
+  const b = notesPop && !notesPop.hidden ? notesPop.querySelector(".pn-here") : null;
+  if (!b) return;
+  const here = noteHere();
+  const other = !!(here && notesAt && (here.key !== notesAt.key || here.page !== notesAt.page));
+  if (b.hidden === other) b.hidden = !other;
+  if (other) b.title = `Pin a note to the page in view instead: ${noteLabel(here.key)}, page ${here.page}`;
+}
+setInterval(() => { if (notesPop && !notesPop.hidden) refreshNotesHere(); }, 600);
+/** 📌 on a page's label: the note of that page. */
+function openNotesAt(i) {
+  const at = noteAtIndex(i);
+  if (!at || !notesOn()) return;
+  if (!notesPop.hidden) commitNote();
+  notesAt = at;
+  renderNotesPop();
+}
+/**
+ * Home's "show me this note" (pwa/app-web.js, a page note's row under a
+ * hearing): left in localStorage for the reader that has the folder, taken by
+ * the one whose folder it names, once, while it is fresh.
+ */
+async function takeNoteGo() {
+  if (!notesOn()) return;
+  let go = null;
+  try { go = JSON.parse(localStorage.getItem(NOTE_GO_KEY) || "null"); } catch { go = null; }
+  if (!go || go.folder !== notesDir.name || !(Date.now() - go.at < NOTE_GO_MS) || !go.doc || !go.page) return;
+  try { localStorage.removeItem(NOTE_GO_KEY); } catch { /* read-only storage */ }
+  const dir = notesDir;
+  // A folder just opened is still bringing its first document up.
+  for (let k = 0; k < 60 && !doc && dir === notesDir; k++) await new Promise((r) => setTimeout(r, 250));
+  if (dir !== notesDir) return;
+  if (await goToNote(go.doc, go.page)) { notesAt = { key: go.doc, page: go.page }; if (notesBtn && !notesBtn.hidden) renderNotesPop(" "); }
+}
+window.addEventListener("storage", (e) => { if (e.key === NOTE_GO_KEY && e.newValue) takeNoteGo(); });
+if (notesBtn) {
+  notesBtn.addEventListener("click", () => { if (notesPop.hidden) { notesAt = null; renderNotesPop(); } else closeNotesPop(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !notesPop.hidden) { e.preventDefault(); closeNotesPop(); } });
+  document.addEventListener("mousedown", (e) => { if (!notesPop.hidden && !notesPop.contains(e.target) && e.target !== notesBtn && !(e.target.closest && e.target.closest(".note-page"))) closeNotesPop(); });
 }
 
 // ── FACT TABLE: a separate statement's facts as a table ─────────────────────

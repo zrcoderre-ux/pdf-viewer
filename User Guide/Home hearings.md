@@ -66,6 +66,13 @@ Anything you type in a Date cell yourself that isn't just a date is also a
 note. The hearing keeps the date written above it, or the date the note names
 ("Continued to 1/5/27").
 
+**Page notes.** Notes you pin to pages in the reader (**📌 Notes**) are kept in
+the case folder. A hearing whose folder holds any shows a pin and their count
+beside its sticky note; click it, and the note panel lists them under the
+hearing's own note, by document and page. Click one to open the case folder at
+that page with its note open. Home shows them as the folder keeps them, in the
+pseudonyms.
+
 ## Download status
 
 Each hearing is matched to its case by the case number, in the case name or in

@@ -44,10 +44,32 @@ names are kept in PDF+ only, never in the case folder.
 today's date. Stars around words (`*Doe v. Roe*`) make them italic in Word.
 The blocks PDF+ starts with are placeholders: edit or delete them.
 
+## Tentative skeletons
+
+The **Skeleton** group holds a tentative's empty sections for each kind of
+motion: demurrer, motion to strike, the two combined, summary judgment,
+summary adjudication, special motion to strike, compel arbitration, attorney
+fees, set aside default, and "Other motion" for anything else.
+
+Press **Ctrl+Alt+T** in your draft, then **Enter**. The picker opens on the
+skeletons with the one for the chosen hearing's motion in front, and Enter
+pastes it. Or open the picker as usual and type `sk` and the motion
+(`skdem`, `skmsj`).
+
+Each has NATURE OF PROCEEDINGS, the disposition line, BACKGROUND, REQUEST
+FOR JUDICIAL NOTICE, EVIDENTIARY OBJECTIONS (where the motion has evidence),
+LEGAL STANDARD, ANALYSIS and CONCLUSION, with `[ ]` wherever you write.
+Nothing in one is drafted for you.
+
+They are yours to change: **Edit** one and it stays as you wrote it. Delete
+one you never use. **Settings**, **Restore the skeletons** puts them all back
+as PDF+ ships them. In the editor `**two stars**` make words bold in Word
+and `__two underscores__` underline them.
+
 ## Settings
 
 - **Open this window from any program with Ctrl+Alt+B.** Off, only the Text
-  blocks button opens it.
+  blocks button opens it. The same switch covers Ctrl+Alt+T.
 - **After Insert, paste the block into the program I was in.** Off, Insert
   copies the block and you press Ctrl+V.
 - **Export / Import** keeps your blocks as a file, `PDF+ Text Blocks.json`.

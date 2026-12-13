@@ -12,6 +12,8 @@
 //   {{Moving party}}            a blank, asked for by that name
 //   {{Pleading|Complaint}}      a blank with a value offered
 //   *Doe v. Roe*                italics (in Word; plain where there are none)
+//   **NATURE OF PROCEEDINGS**   bold, and __Protected Activity__ underlined
+//                               (a skeleton's headings; Word only, the same)
 // A blank named in FROM_HEARING is filled from the hearing chosen in the
 // picker; {{Today}} is today's date. The same name in two places is one
 // blank, whatever its capitals.
@@ -138,6 +140,12 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 // *italics*: a star hard against a word on each side, within one line, so
 // "* * *" and a footnote's lone star are left alone.
 const ITALIC_RE = /\*(?=\S)([^*\n]*?\S)\*/g;
+// **bold** and __underlined__, for a skeleton's headings: the marks hard
+// against the words, on one line, and never part of a longer run of stars or
+// underscores (a signature line "________" stays as typed). Bold is read
+// before italics, which would otherwise take its inner pair of stars.
+const BOLD_RE = /(?<!\*)\*\*(?=[^\s*])([^*\n]*[^\s*])\*\*(?!\*)/g;
+const UNDER_RE = /(?<!_)__(?=[^\s_])([^_\n]*[^\s_])__(?!_)/g;
 
 /**
  * A block with its blanks filled: { text, html, missing }. A blank left
@@ -145,7 +153,7 @@ const ITALIC_RE = /\*(?=\S)([^*\n]*?\S)\*/g;
  * dropped; `missing` names those. A value ending in a period loses it where
  * the block's own period follows. `mark` ([before, after]) is put round each
  * filled value, for the picker's preview to show them. `text` is plain (no stars); `html` carries
- * the italics and the paragraphs, for Word.
+ * the italics, bold, underlining and the paragraphs, for Word.
  */
 export function fill(text, values = {}, { mark = null } = {}) {
   const missing = [];
@@ -162,8 +170,8 @@ export function fill(text, values = {}, { mark = null } = {}) {
     if (!missing.includes(n)) missing.push(n);
     return `[${n}]`;
   }).replace(/[ \t]+\n/g, "\n").replace(/^\n+|\s+$/g, "");
-  const plain = marked.replace(ITALIC_RE, "$1");
-  const html = marked.split(/\n{2,}/).map((p) => "<p>" + esc(p).replace(ITALIC_RE, "<i>$1</i>").replace(/\n/g, "<br>") + "</p>").join("");
+  const plain = marked.replace(BOLD_RE, "$1").replace(ITALIC_RE, "$1").replace(UNDER_RE, "$1");
+  const html = marked.split(/\n{2,}/).map((p) => "<p>" + esc(p).replace(BOLD_RE, "<b>$1</b>").replace(ITALIC_RE, "<i>$1</i>").replace(UNDER_RE, "<u>$1</u>").replace(/\n/g, "<br>") + "</p>").join("");
   return { text: plain, html, missing };
 }
 
@@ -187,7 +195,11 @@ export function normalizeBlock(b, taken = new Set()) {
   return { id, name, abbr: clean(b.abbr).toLowerCase().replace(/\s+/g, "").slice(0, 24), group: clean(b.group).slice(0, 60), text };
 }
 
-/** The library from what was stored or imported: { version, blocks }, bad entries left out. */
+/**
+ * The library from what was stored or imported: { version, blocks }, bad
+ * entries left out; and `removed`, where it has any: the ids of the built-in
+ * skeletons the owner deleted, so withSkeletons does not bring one back.
+ */
 export function normalizeLibrary(data) {
   let d = data;
   if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } }
@@ -198,7 +210,8 @@ export function normalizeLibrary(data) {
     const n = normalizeBlock(b, taken);
     if (n) blocks.push(n);
   }
-  return { version: LIBRARY_VERSION, blocks };
+  const removed = d && !Array.isArray(d) && Array.isArray(d.removed) ? [...new Set(d.removed.filter((x) => typeof x === "string" && /^[\w-]{1,40}$/.test(x)))].slice(0, 200) : [];
+  return removed.length ? { version: LIBRARY_VERSION, blocks, removed } : { version: LIBRARY_VERSION, blocks };
 }
 
 /** Whether `text` is a library file at all (import refuses anything else). */
@@ -226,7 +239,7 @@ export function mergeLibraries(lib, incoming) {
     const at = base.findIndex((x) => x.id === b.id || x.name.toLowerCase() === b.name.toLowerCase());
     if (at >= 0) { base[at] = { ...b, id: base[at].id }; replaced++; } else { base.push(b); added++; }
   }
-  return { lib: normalizeLibrary({ blocks: base }), added, replaced };
+  return { lib: normalizeLibrary({ blocks: base, removed: normalizeLibrary(lib).removed }), added, replaced };
 }
 
 /**
@@ -304,3 +317,144 @@ export const PLACEHOLDER_BLOCKS = [
   { id: "ph-bp-notice", group: "Boilerplate", name: "Notice by moving party (placeholder)", abbr: "bpnot",
     text: "[Placeholder. Replace this with your closing paragraph.]\n\n{{Moving party}} is ordered to give notice of this ruling." },
 ];
+
+// ---- Tentative skeletons ----------------------------------------------------
+//
+// The owner (2026-12-13), of "Tentative skeleton by motion type. Insert the
+// empty section headings for a demurrer, MSJ, and the others in one key.
+// This is a template, not drafted text": do it. A skeleton is a block like
+// any other (group SKELETON_GROUP), so it is found, filled, inserted, edited
+// and exported the same way. What differs:
+//
+//   - They are built in and are ALWAYS in the library (withSkeletons), the
+//     owner's own blocks or not, unlike the placeholders, which go once a
+//     block is imported. One the owner edits is kept under its id and is his
+//     from then on; one he deletes is named in the library's `removed` and
+//     stays gone. restoreSkeletons puts them all back as shipped.
+//   - The one for the hearing chosen is listed first (skeletonFor reads the
+//     sheet's motion; skeletonFirst), so the skeleton key and Enter is the
+//     whole insert.
+//
+// The section order is the owner's: NATURE OF PROCEEDINGS, the disposition
+// line, BACKGROUND, REQUEST FOR JUDICIAL NOTICE and EVIDENTIARY OBJECTIONS,
+// LEGAL STANDARD, ANALYSIS, CONCLUSION. Every "[ ]" is his to write: a
+// skeleton states no law, cites nothing and decides nothing
+// (test-snippets.mjs checks that).
+
+export const SKELETON_GROUP = "Skeleton";
+// What the skeleton key types into the search box.
+export const SKELETON_QUERY = "skeleton";
+
+const GAP = "[ ]";
+const BACKGROUND = (paper, reply) => "BACKGROUND\n\n"
+  + `Plaintiff ${GAP} (Plaintiff) filed this action against Defendant ${GAP} (Defendant), alleging ${GAP}.\n\n`
+  + `The causes of action are: (1) ${GAP}; (2) ${GAP}; and (3) ${GAP}.\n\n`
+  + `{{Moving role|Defendant}} filed ${paper}. {{Opposing role|Plaintiff}} filed an Opposition.${reply ? " {{Moving role|Defendant}} filed a Reply." : ""}`;
+const RJN = `REQUEST FOR JUDICIAL NOTICE\n\n${GAP}`;
+const OBJECTIONS = `EVIDENTIARY OBJECTIONS\n\nObjection ${GAP}. ${GAP}. ${GAP}. (Evid. Code, § ${GAP}.)`;
+const STANDARD = `LEGAL STANDARD\n\n${GAP}`;
+const heads = (...titles) => titles.map((t, i) => `${["I", "II", "III", "IV", "V"][i]}. __${t}__\n\n${GAP}`).join("\n\n");
+
+/**
+ * One skeleton's text. `hearingOn` is the NATURE OF PROCEEDINGS line's motion,
+ * `line` the disposition line (also the CONCLUSION, word for word), `paper`
+ * what the moving party filed, `analysis` what stands under ANALYSIS (or, for
+ * a combined matter, the top-level sections that replace it).
+ */
+function skeleton({ hearingOn, line, paper, objections = false, reply = false, analysis = `ANALYSIS\n\n${GAP}` }) {
+  return [`**NATURE OF PROCEEDINGS:** Hearing on ${hearingOn}.`, line, BACKGROUND(paper, reply), RJN, objections ? OBJECTIONS : "", STANDARD, analysis, `CONCLUSION\n\n${line}`].filter(Boolean).join("\n\n");
+}
+
+export const SKELETON_BLOCKS = [
+  { id: "sk-dem", name: "Demurrer", abbr: "skdem",
+    text: skeleton({ hearingOn: "Demurrer", line: `The Demurrer is ${GAP}.`, paper: "a Demurrer" }) },
+  { id: "sk-mts", name: "Motion to Strike", abbr: "skmts",
+    text: skeleton({ hearingOn: "Motion to Strike", line: `The Motion to Strike is ${GAP}.`, paper: "a Motion to Strike" }) },
+  { id: "sk-dem-mts", name: "Demurrer with Motion to Strike", abbr: "skdms",
+    text: skeleton({ hearingOn: "Demurrer — with Motion to Strike", line: `The Demurrer is ${GAP}, and the Motion to Strike is ${GAP}.`, paper: "a combined Demurrer and Motion to Strike",
+      analysis: `DEMURRER\n\n${GAP}\n\nMOTION TO STRIKE\n\n${GAP}` }) },
+  { id: "sk-msj", name: "Motion for Summary Judgment", abbr: "skmsj",
+    text: skeleton({ hearingOn: "Motion for Summary Judgment", line: `The Motion for Summary Judgment is ${GAP}.`, paper: "a Motion for Summary Judgment", objections: true, reply: true,
+      analysis: "ANALYSIS\n\n" + heads("[Subject]", "[Subject]") }) },
+  { id: "sk-msa", name: "Motion for Summary Adjudication", abbr: "skmsa",
+    text: skeleton({ hearingOn: "Motion for Summary Adjudication", line: `The Motion for Summary Adjudication is ${GAP}.`, paper: "a Motion for Summary Adjudication", objections: true, reply: true,
+      analysis: "ANALYSIS\n\n" + heads("[Subject]", "[Subject]") }) },
+  { id: "sk-slapp", name: "Special Motion to Strike", abbr: "skslapp",
+    text: skeleton({ hearingOn: "Special Motion to Strike", line: `The Special Motion to Strike is ${GAP}.`, paper: "a Special Motion to Strike", objections: true,
+      analysis: "ANALYSIS\n\n" + heads("Protected Activity", "Minimal Merit", "Attorney Fees") }) },
+  { id: "sk-arb", name: "Motion to Compel Arbitration", abbr: "skarb",
+    text: skeleton({ hearingOn: "Motion to Compel Arbitration", line: `The Motion to Compel Arbitration is ${GAP}.`, paper: "a Motion to Compel Arbitration", objections: true }) },
+  { id: "sk-fees", name: "Motion for Attorney Fees", abbr: "skfees",
+    text: skeleton({ hearingOn: "Motion for Attorney Fees", line: `The Motion for Attorney Fees is ${GAP}.`, paper: "a Motion for Attorney Fees", objections: true }) },
+  { id: "sk-setaside", name: "Motion to Set Aside Default", abbr: "skset",
+    text: skeleton({ hearingOn: "Motion to Set Aside Default", line: `The Motion to Set Aside Default is ${GAP}.`, paper: "a Motion to Set Aside Default", objections: true }) },
+  { id: "sk-other", name: "Other motion", abbr: "skmot",
+    text: skeleton({ hearingOn: "{{Motion}}", line: `The {{Motion}} is ${GAP}.`, paper: "a {{Motion}}", objections: true }) },
+].map((b) => ({ ...b, group: SKELETON_GROUP }));
+
+const SKELETON_IDS = new Set(SKELETON_BLOCKS.map((b) => b.id));
+/** Whether `id` is a skeleton PDF+ ships (edited or not). */
+export const isBuiltInSkeleton = (id) => SKELETON_IDS.has(id);
+
+/**
+ * The library with every built-in skeleton it lacks added, but for those the
+ * owner deleted (`removed`). One already there, edited or not, is left as it
+ * is: the owner's wording wins over what PDF+ ships.
+ */
+export function withSkeletons(lib) {
+  const l = normalizeLibrary(lib);
+  const gone = new Set(l.removed || []);
+  const have = new Set(l.blocks.map((b) => b.id));
+  const add = SKELETON_BLOCKS.filter((b) => !have.has(b.id) && !gone.has(b.id));
+  return normalizeLibrary({ blocks: l.blocks.concat(add), removed: l.removed });
+}
+
+/** The library with `id` noted as deleted, where it is a built-in skeleton. */
+export function skeletonRemoved(lib, id) {
+  const l = normalizeLibrary(lib);
+  if (!isBuiltInSkeleton(id)) return l;
+  return normalizeLibrary({ blocks: l.blocks.filter((b) => b.id !== id), removed: [...(l.removed || []), id] });
+}
+
+/** The library with every built-in skeleton as shipped: edits undone, deleted ones back. */
+export function restoreSkeletons(lib) {
+  const l = normalizeLibrary(lib);
+  return normalizeLibrary({ blocks: l.blocks.filter((b) => !isBuiltInSkeleton(b.id)).concat(SKELETON_BLOCKS) });
+}
+
+/**
+ * The id of the built-in skeleton for a motion as the hearings sheet words
+ * it ("Demurrer", "Dem - with Motion to Strike", "MSJ"), "sk-other" for one
+ * with no skeleton of its own, and "" for no motion at all. A motion to
+ * strike or tax COSTS is its own motion, never the pleading motion.
+ */
+export function skeletonFor(motion) {
+  const m = clean(motion).toLowerCase();
+  if (!m) return "";
+  const slapp = /anti-?\s?slapp|special\s+motion\s+to\s+strike|425\.16/.test(m);
+  const strike = !slapp && /\bstrike\b|\bmts\b/.test(m) && !/\bcosts?\b|\btax\b/.test(m);
+  const dem = /\bdem(?:urrers?|\.)?(?![a-z])/.test(m);
+  if (slapp) return "sk-slapp";
+  if (dem) return strike ? "sk-dem-mts" : "sk-dem";
+  if (strike) return "sk-mts";
+  if (/summary\s+judgment|\bmsj\b/.test(m)) return "sk-msj";
+  if (/summary\s+adjudication|\bmsa\b/.test(m)) return "sk-msa";
+  if (/\bcompel\b/.test(m) && /arbitrat/.test(m)) return "sk-arb";
+  if (/attorney'?s?'?\s+fees/.test(m)) return "sk-fees";
+  if (/(?:set\s+aside|vacate)\b.*\bdefault|relief\s+from\s+default/.test(m)) return "sk-setaside";
+  return "sk-other";
+}
+
+/**
+ * `list` (a search's blocks) with the skeleton `id` moved ahead of the other
+ * skeletons, every other block where it stood. No such block listed: as it was.
+ */
+export function skeletonFirst(list, id) {
+  const l = (list || []).slice();
+  const at = id ? l.findIndex((b) => b.id === id) : -1;
+  const first = l.findIndex((b) => b.group === SKELETON_GROUP);
+  if (at < 0 || first < 0 || at <= first) return l;
+  const [b] = l.splice(at, 1);
+  l.splice(first, 0, b);
+  return l;
+}

@@ -2689,6 +2689,14 @@ PDF-Linker bookmarks each PDF at the pages the folder's separate statements and 
 
 **Cites to what is not there.** The same button checks every cite against what its source holds, and its **⚠** counts the ones that fail: a cite to an exhibit with no cover sheet in the declaration or in any other PDF of the folder ("Marsh Decl., Ex. C"; "Ex. 7"), to a paragraph past the declaration's last numbered one ("¶ 12" where it ends at ¶ 6), or to a page the source does not print or is too short to hold (page 90 of a deposition excerpt that prints 1 and 44 to 46). Each line says what the source does have and who cites it; the citing document's name opens it at the cite. A cite whose source has not been found is not judged, only listed to match. Where PDF-Linker read no exhibit cover at all, or not every page's number, the finding sits apart under **Not found, and may only be unread**. Matching an exhibit to its PDF takes its finding away. In the **▦ Fact table** a flagged cite is underlined in a red wave and says why on hover. The paragraph check needs a folder PDF-Linker has run in full since this was added; nothing is read by a model.
 
+## Page notes
+
+With the case folder open, **📌 Notes** pins a note to the page you are reading, in the text or in PDF mode (the button stays on the bar there). Type the note and press **Save** (or Ctrl+Enter); closing the list keeps what you typed. Each page label in the text has its own 📌, which reads **📌 Note** where the page carries one and opens that page's note.
+
+Under the box is every note of the case, by document and page. Click one to go to its page and open its note; **Page in view** moves the box to the page you have since scrolled to. **Copy list** puts the notes on the clipboard under `PAGE NOTES`, a line each ("p. 4: the note").
+
+The notes are kept in `Page Notes.json` in the case folder, so they stay with the folder when it is moved. They are filed under the document and the PDF's page number, so the text and PDF mode show the same note. The list shows the names you typed; the file and Copy list hold the pseudonyms. Home lists a hearing's page notes under the hearing's own note.
+
 ## Objections
 
 With the case folder open, **⚖ Objections** lists a document's numbered evidentiary objections in a grid: the number, the evidence each addresses, the material objected to, the grounds asserted, and a box each for **Sustained**, **Overruled** and **In part**. The document named for objections is shown first; choose any other export at the top. Nothing is drafted for you: the objections are found by their shape, a table drawn with ruled columns or the form "Objection Number 1 / Material Objected to: / Grounds for Objection:", and a table with no drawn rules is not read.
@@ -2707,3 +2715,22 @@ Objection 4 (Vega Decl., ¶ 6). Sustained. Lacks foundation. (Evid. Code, § 403
 Where the party cited an Evidence Code section with a ground, that section prints; otherwise the list's own does, and a ground with no one section (speculation, argumentative) prints none. Two options: one line for a run of objections ruled alike ("Objections 5 through 9. Overruled."), and, on summary judgment, one sentence that the objections left unruled need no ruling. Where more than one document carries rulings, each set is headed by its title, which the box at the top right changes. **Overrule the rest** overrules every row not yet ruled on, with an Undo.
 
 The rulings are kept in `Objection Rulings.json` in the case folder as you make them. The grid shows real names as the pages do; the file and the copy carry the pseudonyms, as every copy from the reader does.
+
+## Judicial notice
+
+With the case folder open, **🏛 Judicial notice** lists what a request for judicial notice asks the Court to notice, a row an item: the party's own number, exhibit or letter, what the item is, the basis the request states for it, and a box each for **Granted**, **Denied** and **In part**. The document named for judicial notice (or "RJN") is shown first; choose any other export at the top. Nothing is drafted for you: the items are found by their shape, a list that follows the words "judicial notice" by number ("1. …"), by exhibit ("Exhibit A: …") or by letter. A request that lists nothing is one row. A request drawn as a table is not read.
+
+Tick a box to rule. On a granted row the Evidence Code provisions the request cites appear as buttons (section 452's subdivisions, section 453, section 451's); tick the one the grant rests on (a single cited provision is ticked for you), or add one with **+ basis**. On a denied row the buttons are two reasons, neither with a cite. The line under them shows what will print, and words typed there print instead. The box at the head of the row is what the item is called in the list ("Ex. B, Grant Deed"); it is read off the request and can be typed over or cleared. On a row the keys **G**, **D** and **P** rule, **X** clears, **1**-**9** tick a button, the arrows move, and **Enter** (or the number) shows the item in its document.
+
+**Copy rulings** puts the section on the clipboard in list form, the items not ruled on skipped:
+
+```
+REQUEST FOR JUDICIAL NOTICE
+
+Request 1 (Ex. A, Complaint). Granted. (Evid. Code, § 452, subd. (d).)
+Request 3. Denied. Not relevant to the disposition of the motion.
+```
+
+A request keyed by exhibit prints "Exhibit A (Grant Deed). Granted. …". Two options: one line for a run of items ruled alike ("Requests 1 through 4. Granted. (Evid. Code, § 452, subd. (d).)"), and a closing sentence that notice reaches the documents' existence and legal effect, not the truth of what they recite. Where more than one request carries rulings, each set is headed by its title, which the box at the top right changes. **Grant the rest** grants every row not yet ruled on, with an Undo.
+
+The rulings are kept in `Judicial Notice Rulings.json` in the case folder as you make them. The grid shows real names as the pages do; the file and the copy carry the pseudonyms, as every copy from the reader does.

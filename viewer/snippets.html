@@ -53,7 +53,7 @@
         <label><span>Short name</span><input id="e-abbr" type="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="lsdem" title="Typed whole in the search box, it brings this block up first"></label>
       </div>
       <label class="grow"><span>Text</span><textarea id="e-text" spellcheck="true"></textarea></label>
-      <p class="hint">A blank is a name in double braces: <code>{{Moving party}}</code>, or <code>{{Pleading|Complaint}}</code> to offer a value. <code>{{Case name}}</code>, <code>{{Case number}}</code>, <code>{{Motion}}</code> and <code>{{Hearing date}}</code> fill from the hearing chosen; <code>{{Plaintiff}}</code>, <code>{{Defendants}}</code> and the other roles fill from the case's caption once its folder has been opened; <code>{{Today}}</code> is today's date. <code>*Stars*</code> around words make them italic in Word.</p>
+      <p class="hint">A blank is a name in double braces: <code>{{Moving party}}</code>, or <code>{{Pleading|Complaint}}</code> to offer a value. <code>{{Case name}}</code>, <code>{{Case number}}</code>, <code>{{Motion}}</code> and <code>{{Hearing date}}</code> fill from the hearing chosen; <code>{{Plaintiff}}</code>, <code>{{Defendants}}</code> and the other roles fill from the case's caption once its folder has been opened; <code>{{Today}}</code> is today's date. <code>*Stars*</code> around words make them italic in Word, <code>**two stars**</code> bold and <code>__two underscores__</code> underlined.</p>
       <p id="e-fields" class="hint"></p>
     </div>
     <footer class="foot">
@@ -69,7 +69,7 @@
     <header class="top"><h1>Settings</h1></header>
     <div class="form">
       <div id="p-native">
-        <label class="check"><input id="p-key" type="checkbox"><span>Open this window from any program with <kbd id="p-key-name">Ctrl+Alt+B</kbd></span></label>
+        <label class="check"><input id="p-key" type="checkbox"><span>Open this window from any program with <kbd id="p-key-name">Ctrl+Alt+B</kbd><span id="p-skeleton-key"></span></span></label>
         <p id="p-key-note" class="hint"></p>
         <label class="check"><input id="p-paste" type="checkbox"><span>After Insert, paste the block into the program I was in</span></label>
         <p id="p-paste-note" class="hint">Switched off, Insert copies the block and you press Ctrl+V in your draft.</p>
@@ -78,6 +78,9 @@
       <p class="hint">Export writes every block to <strong>PDF+ Text Blocks.json</strong>, to keep a copy or move them to another computer. Import adds a file's blocks to these; one with the same name replaces yours.</p>
       <p><button id="p-export" class="btn">Export…</button> <button id="p-import" class="btn">Import…</button> <span id="p-status" class="status" role="status" aria-live="polite"></span></p>
       <input id="p-file" type="file" accept="application/json,.json" hidden>
+      <h2>Tentative skeletons</h2>
+      <p class="hint">The blocks in the Skeleton group are a tentative's empty sections for each kind of motion. Edit one to make it yours, or delete one you never use. Restore puts every skeleton back as PDF+ ships it, and undoes your changes to them.</p>
+      <p><button id="p-restore" class="btn">Restore the skeletons</button> <span id="p-skeleton-status" class="status" role="status" aria-live="polite"></span></p>
     </div>
     <footer class="foot"><button id="p-done" class="btn primary">Done</button></footer>
   </div>

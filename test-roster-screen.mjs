@@ -150,6 +150,7 @@ try {
   }, hearings);
   await pick.reload();
   await pick.waitForSelector("#list .item");
+  await pick.fill("#q", "par"); // the test's block, not the built-in skeletons listed beside it
   const fieldsNow = () => pick.$$eval("#fields .cell", (cells) => cells.map((c) => [c.previousElementSibling.textContent, c.querySelector("input").value, c.querySelector(".from").textContent, c.querySelector("input").getAttribute("list") || ""]));
   check("a role's blank is filled from the caption; who moves is offered, not filled", await fieldsNow(), [
     ["Plaintiff", "Orlena Marchetti", "from the caption", "party-names"],
