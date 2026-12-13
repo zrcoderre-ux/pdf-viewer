@@ -132,7 +132,7 @@ is cut short after that, so nothing is pushed off the edge.
 ## The summary and the days
 
 The summary above the list counts what needs doing first (**not
-downloaded**, **with briefing not filed**, **with a new filing to download**,
+downloaded**, **with briefing not filed**, **with a paper filed late**, **with a new filing to download**,
 **Claude runs going**), then **to
 work up**, **downloaded** and **done**. Each count is a button: click it to
 list only those hearings, and click it again (or **to work up**) to list them
@@ -191,6 +191,9 @@ as the eCourt case page colours them:
 - plain: not due yet; dashed ?: nothing on file yet, but eCourt may not have
   posted it.
 
+A paper filed late says how late on its chip's hover, in court days ("filed
+12/10, 2 court days late").
+
 A problem is filled in solid so it stands out; a paper in order is only
 outlined. Where every chip on a row is due the same day, the date is said once,
 after the chips.
@@ -205,8 +208,18 @@ each row shows its own motion.
 Hover a chip for its filed date as well and when it was last checked. You do
 not need to open the case: the extension's hourly refresh (below) keeps every
 upcoming hearing up to date, and opening the case in eCourt or its day's agenda
-updates it at once too; Home picks it up within seconds. A dash means the
-extension has not looked at that hearing yet. The summary line counts hearings
+updates it at once too; Home picks it up within seconds. Where the extension has not looked at a hearing yet, Home works the due dates
+out itself from the hearing date and shows them as plain, dotted chips with no
+✓ or ✗: 16 court days' notice plus 2 for electronic service, opposition 9 court
+days and reply 5 court days before the hearing (Code Civ. Proc. § 1005(b)); a
+summary judgment motion on 81, 20 and 11 days (Code Civ. Proc. § 437c), or, in
+an unlawful detainer (a case number with UD in it), on Code Civ. Proc. § 1170.7
+and Cal. Rules of Court, rule 3.1351; judicial holidays skipped. These are the
+dates E-Court Suite itself uses. They say nothing of what is on file, and the
+extension's own answer replaces them as soon as it reports. A row that is not a
+motion (a conference, a trial, an order to show cause), an ex parte
+application, a motion in limine, a motion for new trial and a petition get no
+dates: a dash means the extension has not looked at that hearing yet. The summary line counts hearings
 with a paper not filed.
 
 With E-Court Suite 3.49.30 or later the extension also checks by itself: once
@@ -270,7 +283,10 @@ and Home writes them into your hearings sheet:
   hour, so a long sheet is covered over a few hours). A hearing continued or
   rescheduled turns red on its old day, which then reads **Moved to Jan 14**
   on Home, and is written under its new day at once, where its row reads
-  **Moved from Dec 2**. One taken off calendar turns red. The case needs its
+  **Moved from Dec 2**. The new row takes the old row's note with it,
+  keeps the Claude run the hearing had when it moved (past the usual week),
+  and carries a **Briefing may have reset** flag until you click it: the
+  opposition and reply dates now run from the new hearing date. One taken off calendar turns red. The case needs its
   eCourt link (on the row, or one Home found for it) to be checked.
 - **Gone with no word why**: nothing changes in the sheet. Home lists it as
   "Check …" with **Off calendar** and **Keep** buttons. Marking it off
@@ -347,3 +363,35 @@ of the folder), add the folder holding it to the Folders list.
 Once, to set it up: pull and reload the Claude extension, then run the E-Court
 Suite's `native-host\install.ps1 -ExtensionId <e-court-id> -ExtraExtensionIds
 <claude-extension-id>` and restart Chrome.
+
+## Keyboard shortcuts
+
+On Home, with nothing being typed:
+
+| Key | What it does |
+|---|---|
+| **N** | Holds the next hearing still to work (today or later, not done, not off calendar). It is outlined. Pressed again, the one after. |
+| **J** or **↓**, **K** or **↑** | Holds the hearing below, or above. |
+| **E** | Opens the held hearing's eCourt page, in a Chrome window, as its eCourt button does. |
+| **O** or **Enter** | Opens the held hearing's case folder, as Open case folder does (or asks for the folder where there is none). |
+| **Esc** | Lets go of the hearing. |
+
+A click on a hearing holds it too. With no hearing held, **E** and **O** take
+the next hearing still to work. Every button works as before. To switch the
+keys off, pick **Turn keyboard shortcuts off** in the settings menu at the
+right of the tab strip; the same item turns them on again.
+
+## How long a case took
+
+PDF+ quietly logs the time you spend with each case folder open. Once a
+hearing is marked **Done**, its row says how long, twice over: the total, and
+the time without text mode, as in **Took 2 h 15 min · 1 h 5 min without text
+mode**. Hover over it for each day.
+
+The clock runs while the case's window is the PDF+ window you used last, is
+not minimized, and you have touched the keyboard or mouse in the last five
+minutes in any program, so time typing the ruling in Word with the case open
+counts. Going back to Home stops it. Time is counted as text mode while the
+case window shows the text, and not while it is in PDF mode. The log stays on
+your computer. **Turn off case timing**, in Home's settings menu, stops the
+logging and takes the times off the rows.

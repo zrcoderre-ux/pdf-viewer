@@ -374,6 +374,40 @@ async function browserPart() {
     await caseWin.waitForFunction(() => document.getElementById("case-strip").hidden, null, { timeout: 10000 });
     check("…and gone with them", true, true);
     check("…Home still on screen here, no tab opened in its window", [await shell.evaluate(() => document.getElementById("dropzone").hidden), await shell.evaluate(() => document.querySelectorAll("iframe.tab-view").length)], [false, 0]);
+    // The owner (2026-12-13): the time spent with each case open, logged silently.
+    const timeOf = () => caseWin.evaluate(() => JSON.parse(localStorage.getItem("pdfplusCaseTime") || '{"cases":{}}').cases);
+    const T0 = Date.now();
+    await caseWin.evaluate(async (t) => {
+      localStorage.removeItem("pdfplusCaseTime");
+      localStorage.setItem("pdfplusCaseTimeFront", "another window");
+      window.pdfplusNative = { activity: async () => window.__activity };
+      window.__activity = { idle: 3, locked: false, minimized: false };
+      window.dispatchEvent(new Event("focus")); // this window is the one used last
+      await window.__caseTimeTick(t);
+      await window.__caseTimeTick(t + 15000);
+      await window.__caseTimeTick(t + 30000);
+    }, T0);
+    check("the case window's looks credit its case folder, a look at a time", Object.entries(await timeOf()).map(([n, c]) => [n, Object.values(c.days).reduce((a, b) => a + b, 0)]), [["Case Beta", 30]]);
+    check("…in text mode, the reader showing the text", Object.values((await timeOf())["Case Beta"].text)[0], 30);
+    await caseWin.evaluate(async (t) => { window.__activity = { idle: 400, locked: false, minimized: false }; await window.__caseTimeTick(t + 45000); }, T0);
+    check("…not with nobody at the computer", Object.values((await timeOf())["Case Beta"].days)[0], 30);
+    await caseWin.evaluate(async (t) => { window.__activity = { idle: 3, locked: false, minimized: true }; await window.__caseTimeTick(t + 60000); }, T0);
+    check("…nor minimized", Object.values((await timeOf())["Case Beta"].days)[0], 30);
+    await caseWin.evaluate(async (t) => { window.__activity = { idle: 3, locked: false, minimized: false }; localStorage.setItem("pdfplusCaseTimeOff", "1"); await window.__caseTimeTick(t + 75000); localStorage.removeItem("pdfplusCaseTimeOff"); }, T0);
+    check("…nor switched off", Object.values((await timeOf())["Case Beta"].days)[0], 30);
+    await caseWin.evaluate(async (t) => {
+      const w = document.querySelector("iframe.tab-view").contentWindow, real = w.__textReaderSource;
+      w.__textReaderSource = () => ({ ...real(), pdfMode: true });
+      await window.__caseTimeTick(t + 90000);
+      w.__textReaderSource = real;
+      delete window.pdfplusNative;
+    }, T0);
+    check("…and on again it goes on; in PDF mode, on the total alone", [Object.values((await timeOf())["Case Beta"].days)[0], Object.values((await timeOf())["Case Beta"].text)[0]], [45, 30]);
+    check("the reader says which mode it is in", await reader.evaluate(() => window.__textReaderSource().pdfMode), false);
+    await shell.evaluate(async (t) => { window.dispatchEvent(new Event("focus")); await window.__caseTimeTick(t); await window.__caseTimeTick(t + 15000); }, T0 + 100000);
+    check("Home's own looks credit nothing", Object.keys(await timeOf()), ["Case Beta"]);
+    await caseWin.evaluate(async (t) => { document.hasFocus = () => false; window.pdfplusNative = { activity: async () => ({ idle: 3, locked: false, minimized: false }) }; await window.__caseTimeTick(t); await window.__caseTimeTick(t + 15000); delete window.pdfplusNative; }, T0 + 200000);
+    check("…and with Home the PDF+ window used last, the case's clock is stopped", Object.values((await timeOf())["Case Beta"].days)[0], 45);
 
     console.log("8. back at Home: the folder opened is one row, as both");
     await shell.waitForFunction(() => [...document.querySelectorAll("#case-list .case-item .ci-where")].some((e) => e.textContent.includes("Opened")), null, { timeout: 10000 });

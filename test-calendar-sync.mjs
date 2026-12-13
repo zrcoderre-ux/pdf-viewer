@@ -126,6 +126,32 @@ check("no calendar, no plan", planCalendar({ hearings, calendar: null }).adds.le
   check("…a link filled in counts", sheetHearingsList([{ ...doe, url: "", ecourtUrl: URL(77) }], NOW).map((h) => h.caseId), ["77"]);
   check("…its file's name", SHEET_HEARINGS_FILE, "PDF+ Hearings Sheet.json");
 }
+// The owner (2026-12-13, the continuance tracker: "do it"): a hearing
+// continued takes its note to the new date.
+{
+  const far = (await readHearings(await book(headingRows, { links: headingLinks }), NOW)).hearings
+    .map((h) => (h.caseNumber === "24STCV00003" ? { ...h, date: day(2027, 1, 6), note: "Check POS" } : h));
+  const g = { day: "2027-01-06", caseId: "13", caseText: "24STCV00003 ROE v. INITECH", reason: "moved", status: "Continued", newDay: "2027-02-10", from: "sheet" };
+  const calFar = { days: cal.days, gone: [g] };
+  let p = planCalendar({ hearings: far, calendar: calFar, now: NOW });
+  check("a moved hearing's add takes the old row's note", p.adds.filter((a) => a.movedFrom).map((a) => a.note), ["Check POS"]);
+  check("…nothing to carry while the new row is not in the sheet", p.carries.length, 0);
+  const roe = far.find((h) => h.caseNumber === "24STCV00003");
+  const typed = far.map((h) => (h === roe ? { ...h, mark: "off" } : h)).concat([{ ...roe, date: day(2027, 2, 10), row: 40, note: "" }]);
+  p = planCalendar({ hearings: typed, calendar: calFar, now: NOW });
+  check("the new day's row already in the sheet: tied to the old day, the note carried", p.carries.map((c) => [c.key, c.movedFrom, c.note, c.hg.row]), [["2027-02-10|id:13", "2027-01-06", "Check POS", 40]]);
+  check("…a note of its own is kept", planCalendar({ hearings: typed.map((h) => (h.row === 40 ? { ...h, note: "Mine" } : h)), calendar: calFar, now: NOW }).carries.map((c) => c.note), [""]);
+  check("…once: not after it was carried", planCalendar({ hearings: typed, calendar: calFar, now: NOW, log: [{ key: "2027-02-10|id:13", kind: "carried" }] }).carries.length, 0);
+  check("…nor where the add itself carried it", planCalendar({ hearings: typed, calendar: calFar, now: NOW, log: [{ key: "2027-02-10|id:13", kind: "added", carried: true }] }).carries.length, 0);
+  check("…a row an older build added is tied now", planCalendar({ hearings: typed, calendar: calFar, now: NOW, log: [{ key: "2027-02-10|id:13", kind: "added", movedFrom: "2027-01-06" }] }).carries.length, 1);
+  // Continued to a day E-Court read: the add comes from that day's agenda.
+  const near = (await readHearings(await book(headingRows, { links: headingLinks }), NOW)).hearings.map((h) => (h.caseNumber === "25STCV00002" ? { ...h, note: "Sur-reply allowed" } : h));
+  const calNear = { days: cal.days.map((d) => (d.day === "2026-11-25" ? { ...d, rows: d.rows.concat([{ motion: "Demurrer", caseText: "25STCV00002 DOE v. ROE", caseId: "12", url: URL(12) }]) } : d)),
+    gone: [{ day: "2026-11-20", caseId: "12", caseText: "25STCV00002 DOE v. ROE", reason: "moved", status: "Continued", newDay: "2026-11-25" }] };
+  p = planCalendar({ hearings: near, calendar: calNear, now: NOW });
+  check("continued to a day on the agenda: that add says where from, with the note", p.adds.filter((a) => a.caseId === "12").map((a) => [a.day, a.movedFrom, a.note]), [["2026-11-25", "2026-11-20", "Sur-reply allowed"]]);
+  check("…a new case that day says nothing of a move", p.adds.filter((a) => a.caseId === "20").map((a) => a.movedFrom || ""), [""]);
+}
 check("the file's calendar passes through", parseBriefingFile(JSON.stringify({ entries: [], calendar: cal })).calendar.days.length, 5);
 
 console.log("3. the layout read off the sheet");
@@ -234,11 +260,20 @@ check("taken off: the date a date again, in its date style", /<c r="A2" s="1"><v
 const cleared2 = await setHearingNote(cleared, (await readHearings(cleared, NOW)).hearings[1], "");
 check("taken off a row under the date: the cell empty", (await readHearings(cleared2, NOW)).hearings.map((h) => h.note), ["", ""]);
 check("and edited", (await readHearings(await setHearingNote(noted, (await readHearings(noted, NOW)).hearings[0], "Check the POS again"), NOW)).hearings[0].note, "Check the POS again");
+{
+  // A carried note whose words name a date, into a cell with no date: the row's own date goes in front.
+  const rows2 = (await readHearings(firstBook, NOW)).hearings;
+  const led = await readHearings(await setHearingNote(firstBook, rows2[1], "Opp due 12/1", { lead: rows2[1].date }), NOW);
+  check("a carried note naming a date keeps its row on its own day", led.hearings.map((h) => [h.row, new Date(h.date).getDate(), h.note]), [[2, 20, ""], [4, 20, "Opp due 12/1"]]);
+  const plain = await readHearings(await setHearingNote(firstBook, rows2[1], "Check POS", { lead: rows2[1].date }), NOW);
+  check("…one naming none is written alone, as a typed note is", plain.hearings.map((h) => [h.row, new Date(h.date).getDate(), h.note]), [[2, 20, ""], [4, 20, "Check POS"]]);
+}
 
 console.log("11. the words of a change");
 check("added", changeText({ kind: "added", day: "2026-11-25", caseText: "26STCV00010 LATER v. DAY" }).text, "Added 26STCV00010 LATER v. DAY, Wed, Nov 25");
 check("off, moved", changeText({ kind: "off", day: "2026-11-20", caseText: "DOE v. ROE", reason: "moved", newDay: "2026-12-18" }).text, "Moved Fri, Nov 20 → Fri, Dec 18: DOE v. ROE");
 check("off, taken off", changeText({ kind: "off", day: "2026-11-20", caseText: "DOE v. ROE", reason: "off" }).text, "Off calendar Fri, Nov 20: DOE v. ROE (taken off calendar)");
+check("a note carried", changeText({ kind: "carried", day: "2026-12-18", movedFrom: "2026-11-20", caseText: "DOE v. ROE", note: "Check POS" }).text, "Note carried DOE v. ROE: Fri, Nov 20 → Fri, Dec 18");
 check("added under its new day", changeText({ kind: "added", day: "2026-12-18", movedFrom: "2026-11-20", caseText: "DOE v. ROE" }).text, "Moved DOE v. ROE: Fri, Nov 20 → Fri, Dec 18");
 check("held", changeText({ kind: "held", day: "2026-11-23", caseText: "ROE v. INITECH" }).text, "Check ROE v. INITECH, Mon, Nov 23: not on that day's agenda");
 check("dayAt", dayAt("2026-11-20"), day(2026, 11, 20));

@@ -96,3 +96,63 @@ kept in `expect`, and the scroll event that comes back from it is recognized
 and not passed on. In PDF mode the left viewer changes with ‹ ›; the first
 scroll seen from a new one (`lastLeft`) is its landing, a new starting point,
 not a scroll to pass on.
+
+## Compare
+
+The divider's Compare button (`compare()` in `split-view.js`) marks what the
+PDF on the right removes, adds or changes in the text of the one on the left.
+Three files, and the tests are `test-text-diff.mjs` (node) and
+`test-compare.mjs` (browser, two versions of an invented order on pleading
+paper).
+
+- **`viewer/text-diff.js`**, pure. `compareDocuments(pagesA, pagesB)` takes
+  each document as `[{ pn, raw, w, h, pieces }]` and returns the changes
+  (`kind`, each side's `text`, `page`, `spans` to paint and `at` to stand on,
+  and the words `before` and `after`) and the counts.
+  - *Words, not lines* (`wordsOf`, `wordKey`): two versions break their lines
+    and pages in different places. A word a font change cut into two pieces
+    is one word only where the second piece stands where the first ends (a
+    margin number glued to its line in the text is not); "judg-" at a line's
+    end with a lower-case word opening the next is "judgment"; a hyphen
+    inside a word is not compared, so the compound reads the same hyphenated
+    at the line end or not; quotes, dashes and ligatures compare plain.
+    Capitals count.
+  - *Furniture* (`furniture`): eight or more one- or two-digit numbers by
+    themselves in the left eighth of a page are its numbered margin; a line
+    whose middle is in the top 6% or bottom 8.5% of the page is furniture
+    when it is a page number, or when half the pages (two at least) carry it
+    with its digits blanked. A low line only one page has is text. Left out
+    of both sides by default; the list's checkbox compares them
+    (`pdfSplitCompareAll` in `localStorage`).
+  - *The diff* (`matchSequences`): common prefix and suffix, then patience
+    anchors (words standing once in each stretch, in their longest common
+    order), then each stretch with no anchor solved exactly (`lcs`) up to
+    `DP_MAX` cells, and one past that reported whole. Anchors come FIRST even
+    where the exact solver could take the stretch: the longest common
+    subsequence of two paragraphs that changed places threads through every
+    "the" and "of" they share (97 edits in the test's moved block, against
+    two). The work is an explicit stack, not recursion.
+  - *Tidying* (`editsOf`): a run of equal words shorter than the edits on
+    both sides of it joins them; an insertion or removal between text that
+    repeats is slid to start after a sentence's end. `compareDocuments` then
+    groups edits two words apart or less into one change to step through,
+    each edit still painted by itself.
+- **`viewer/compare-marks.js`**, in each viewer (`window.__pdfViewerCompare`:
+  `ready`, `read`, `paint`, `show`, `clear`). It reads the text layers, as
+  Find does (`indexTextLayer`, so recognized scans are in), with each text
+  node's box on its page for the furniture test. A place is a page number and
+  an offset into that page's joined text, which is what lets
+  `pagesRebuilt()` put the marks back after a zoom. Marks are Ranges under
+  `::highlight(compare-removed | compare-added | compare-current)`; nothing
+  is added to the page or the PDF. `ready()` is `pagesTextReady` in
+  `viewer.js`: false from a new document or a rebuild until every page's
+  text, recognized ones included, is in.
+- **`split-view.js`** waits for both viewers to be ready, runs the diff in
+  the host's realm (the pages are plain objects), hands each viewer its
+  side, and draws the bar (`.pdf-split-compare`, over the foot of the stage;
+  the frames keep their size). `go(i)` shows the change in both viewers and
+  records where it left each in `expect`, so Scroll together does not pass
+  the jump on. A comparison is of two particular viewer windows: PDF mode's
+  ‹ › putting another PDF on the left ends it at the next step
+  (`stillThese`), and loading another PDF on the right ends it at once.
+

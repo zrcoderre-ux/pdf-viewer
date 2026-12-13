@@ -22,6 +22,25 @@ In addition to citation linking, the viewer supports:
   own, the button reopens the PDF at the same address in a page made for the
   two (a PDF dropped on the viewer is carried over too); unsaved changes are
   asked about first, as when leaving any page.
+- **Compare two PDFs** — with two PDFs side by side, the **Compare** button
+  on the bar between them (under the link) reads the text of both and marks
+  what differs: in red on the left, what the PDF on the right no longer has;
+  in green on the right, what it adds. A bar at the foot steps through the
+  changes (the up and down arrows; each change is brought on screen on both
+  sides and drawn in a stronger colour), shows the one you are on as the
+  words struck and the words put in, and **List every change** opens them
+  all, each with its page and the words round it; a click on one goes there.
+  It compares words, not lines, so text that only moved to another line or
+  page is not a change, and a word hyphenated at a line's end is read whole.
+  Capitals count. Pleading paper's margin numbers and each page's header and
+  footer are left out, since they fall beside different words whenever the
+  text moves; untick **Ignore line numbers, headers and footers** in the list
+  to compare them too. A paragraph moved to another place shows as removed
+  where it was and added where it is. Only text is compared: a picture, a
+  signature or formatting that changed is not seen, and a scan is compared as
+  it was recognized, so run Recognize text on one first. **Compare again**
+  (the round arrow) reads both again after an edit; × closes the comparison
+  and takes the marks off. Nothing is written into either PDF.
 - **Web addresses are clickable** — the PDF's own links work as they do in
   Acrobat, and an address written out in the text (`https://…`, `http://…`,
   `www.…`) is a link too where the PDF has none over it, including one wrapped
@@ -163,6 +182,15 @@ In addition to citation linking, the viewer supports:
   "Table of Authorities" has separate checkboxes for the PDF viewer and
   websites (default: **off** for PDFs, **on** for websites); in-text links are
   unaffected either way.
+  In the viewer, **More → Table of Authorities** switches it on and off too.
+  Each authority is written in California Style Manual form (`Code Civ. Proc.,
+  § 430.41, subd. (a)`, `Smith v. Jones (9th Cir. 2015) 800 F.3d 100`), and
+  the foot of the panel has **Copy list** and **Save list**: the whole table
+  as text for a Lexis check, one authority a line, each case followed by the
+  pages the document cites it to. Save list writes `Authorities to check -
+  <document>.txt` with a box to tick beside each line. In the text reader a
+  case whose party names the file holds as pseudonyms is listed by its
+  reporter cite alone.
 - **Auto-scroll while reading** — the **↓ Auto-scroll** toolbar button (or the
   **A** key) creeps the document upward at your reading pace, so a long brief
   reads without touching the wheel. See below.

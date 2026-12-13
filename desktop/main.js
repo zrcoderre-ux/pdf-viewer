@@ -34,7 +34,7 @@
 
 "use strict";
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, session, shell } = require("electron");
+const { app, BrowserWindow, ClipboardItem, Menu, clipboard, dialog, globalShortcut, ipcMain, powerMonitor, protocol, screen, session, shell } = require("electron");
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
@@ -354,7 +354,7 @@ function deliverFiles(paths) {
   if (!paths.length) return;
   for (const p of paths) grant(p);
   const files = paths.map((p) => ({ path: p, name: path.basename(p) }));
-  const win = (lastWindow && !lastWindow.isDestroyed() && lastWindow) || BrowserWindow.getAllWindows()[0];
+  const win = (lastWindow && !lastWindow.isDestroyed() && lastWindow) || documentWindows()[0];
   if (win && readyContents.has(win.webContents.id)) {
     win.webContents.send("pdfplus:open-files", files);
   } else {
@@ -850,6 +850,20 @@ function registerUpdateIpc() {
     return got.path;
   });
 
+  // Whether someone is at the computer (viewer/case-time.js): how long since
+  // a key or the mouse was touched in any program, whether the screen is
+  // locked, and whether the asking window is minimized. The papers are read
+  // in PDF+ and the ruling is typed in Word, so the page's own focus would
+  // leave most of a case's time out. Nothing of the case goes either way.
+  ipcMain.handle("pdfplus:activity", (event) => {
+    if (!fromApp(event)) return null;
+    let idle = 0, locked = false, minimized = false;
+    try { idle = powerMonitor.getSystemIdleTime(); } catch { idle = 0; }
+    try { locked = powerMonitor.getSystemIdleState(1) === "locked"; } catch { locked = false; }
+    try { const w = BrowserWindow.fromWebContents(event.sender); minimized = !!w && w.isMinimized(); } catch { minimized = false; }
+    return { idle, locked, minimized };
+  });
+
   ipcMain.handle("pdfplus:version", (event) => (fromApp(event) ? app.getVersion() : ""));
 
   ipcMain.handle("pdfplus:update-check", async (event) => {
@@ -949,6 +963,143 @@ function registerSourceIpc() {
   });
 }
 
+// ---- Text blocks ------------------------------------------------------------
+//
+// The owner's standard paragraphs with their blanks filled in
+// (viewer/snippets.js; the owner, 2026-12-13, of where they go: "Both Word
+// and the Claude chat"). So the picker is a window of PDF+'s that comes up
+// over whatever program is in front, on one key, and hands the filled block
+// to that program:
+//
+//   BLOCKS_KEY (a system-wide shortcut, while PDF+ runs) or Home's Text
+//   blocks button opens the picker (viewer/snippets.html), small, on top, on
+//   the screen the pointer is on. Insert copies the block (plain text, and
+//   HTML for Word's italics and paragraphs), puts the picker away so the
+//   program that was in front is in front again, and presses Ctrl+V there.
+//
+// Both can be switched off in the picker's Settings (settings.json's
+// blocksKey and blocksPaste, each on unless false): with the key off the
+// button on Home still opens it, and with pasting off Insert copies and the
+// owner presses Ctrl+V. Pasting is Windows only: the keypress is sent by
+// Windows' own script host, since Electron cannot type into another program.
+// The picker is made new each time and destroyed when put away, so a hidden
+// one never keeps PDF+ running after its last document window closes.
+
+const BLOCKS_KEY = "Control+Alt+B";
+const BLOCKS_KEY_NAME = "Ctrl+Alt+B";
+const BLOCKS_PAGE = `${ORIGIN}/viewer/snippets.html`;
+let blocksWin = null;
+let blocksKeyWorks = false;
+
+/** Every window but the picker: the ones a document can be opened in. */
+function documentWindows() {
+  return BrowserWindow.getAllWindows().filter((w) => w !== blocksWin && !w.isDestroyed());
+}
+
+function openBlocks() {
+  if (blocksWin && !blocksWin.isDestroyed()) {
+    if (blocksWin.isMinimized()) blocksWin.restore();
+    blocksWin.show();
+    blocksWin.focus();
+    return;
+  }
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  const width = Math.min(860, area.width - 40), height = Math.min(600, area.height - 40);
+  const win = new BrowserWindow(windowOptions({
+    width, height, minWidth: 560, minHeight: 380,
+    x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + (area.height - height) / 3),
+    show: false, alwaysOnTop: true, minimizable: false, maximizable: false, fullscreenable: false,
+    title: "Text blocks",
+  }));
+  blocksWin = win;
+  win.on("page-title-updated", (e) => e.preventDefault());
+  win.on("closed", () => { if (blocksWin === win) blocksWin = null; });
+  win.once("ready-to-show", () => { win.show(); win.focus(); });
+  win.loadURL(BLOCKS_PAGE);
+}
+
+/** The picker put away, so the program that was in front is in front again. */
+function putBlocksAway() {
+  const win = blocksWin;
+  if (!win || win.isDestroyed()) return;
+  // Windows hands the front to the window behind when one is minimized; a
+  // window merely hidden can leave the front with PDF+'s own window.
+  if (process.platform === "win32") { win.setMinimizable(true); win.minimize(); }
+  win.hide();
+  if (process.platform === "darwin") app.hide();
+  setTimeout(() => { if (!win.isDestroyed()) win.destroy(); }, 50);
+}
+
+/** Ctrl+V pressed in the program in front (Windows). Resolves whether it was sent. */
+function pressPaste() {
+  if (process.platform !== "win32") return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let done = false;
+    const end = (ok) => { if (!done) { done = true; resolve(ok); } };
+    try {
+      const exe = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+      // The pause lets the picker go and the key that pressed Insert come up.
+      const child = require("node:child_process").spawn(exe, ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command",
+        "Start-Sleep -Milliseconds 150; (New-Object -ComObject WScript.Shell).SendKeys('^v')"], { stdio: "ignore", windowsHide: true });
+      child.on("error", () => end(false));
+      child.on("exit", (code) => end(code === 0));
+      setTimeout(() => end(false), 8000);
+    } catch { end(false); }
+  });
+}
+
+function blocksSettings() {
+  return {
+    key: BLOCKS_KEY_NAME,
+    keyOn: settings.blocksKey !== false,
+    keyWorks: blocksKeyWorks,
+    paste: settings.blocksPaste !== false && process.platform === "win32",
+    canPaste: process.platform === "win32",
+  };
+}
+
+function applyBlocksKey() {
+  try { globalShortcut.unregister(BLOCKS_KEY); } catch { /* none held */ }
+  blocksKeyWorks = false;
+  if (settings.blocksKey === false) return;
+  try { blocksKeyWorks = globalShortcut.register(BLOCKS_KEY, openBlocks); } catch { blocksKeyWorks = false; }
+}
+
+function registerBlocksIpc() {
+  ipcMain.handle("pdfplus:blocks-open", (event) => { if (fromApp(event)) openBlocks(); return true; });
+  ipcMain.handle("pdfplus:blocks-close", (event) => {
+    if (fromApp(event) && blocksWin && !blocksWin.isDestroyed() && event.sender === blocksWin.webContents) blocksWin.destroy();
+    return true;
+  });
+  ipcMain.handle("pdfplus:blocks-settings", (event) => (fromApp(event) ? blocksSettings() : null));
+  ipcMain.handle("pdfplus:blocks-set", (event, p) => {
+    if (!fromApp(event)) return null;
+    if (p && typeof p.keyOn === "boolean") settings.blocksKey = p.keyOn;
+    if (p && typeof p.paste === "boolean") settings.blocksPaste = p.paste;
+    try { saveSettings(); } catch { /* kept for this run */ }
+    applyBlocksKey();
+    return blocksSettings();
+  });
+  // The filled block, copied; and, from the picker itself, pasted into the
+  // program it came up over. Only the picker is put away and only it pastes:
+  // any other page of the app gets a copy and nothing more.
+  ipcMain.handle("pdfplus:blocks-insert", async (event, p) => {
+    if (!fromApp(event)) return { copied: false, pasted: false };
+    const text = String((p && p.text) || "").slice(0, 200000);
+    const html = String((p && p.html) || "").slice(0, 400000);
+    if (!text) return { copied: false, pasted: false };
+    // Electron 45's clipboard is the web's: items by MIME type, written
+    // together. A copy that fails is said, and the page makes its own.
+    try { await clipboard.write([new ClipboardItem(html ? { "text/plain": text, "text/html": html } : { "text/plain": text })]); }
+    catch { return { copied: false, pasted: false }; }
+    const fromPicker = !!blocksWin && !blocksWin.isDestroyed() && event.sender === blocksWin.webContents;
+    if (!(p && p.paste) || !fromPicker || !blocksSettings().paste) return { copied: true, pasted: false };
+    putBlocksAway();
+    pressPaste();
+    return { copied: true, pasted: true };
+  });
+}
+
 // ---- Start ------------------------------------------------------------------
 
 function lockDownSession(ses) {
@@ -1039,13 +1190,14 @@ function start() {
     const files = filesFromArgv(argv, cwd);
     if (files.length) deliverFiles(files);
     else {
-      const win = (lastWindow && !lastWindow.isDestroyed() && lastWindow) || BrowserWindow.getAllWindows()[0];
+      const win = (lastWindow && !lastWindow.isDestroyed() && lastWindow) || documentWindows()[0];
       if (win) { if (win.isMinimized()) win.restore(); win.focus(); } else createWindow();
     }
   });
 
   app.on("web-contents-created", (_e, contents) => guardContents(contents));
   app.on("window-all-closed", () => app.quit());
+  app.on("will-quit", () => { try { globalShortcut.unregisterAll(); } catch { /* none held */ } });
 
   app.whenReady().then(() => {
     loadGrants();
@@ -1056,6 +1208,8 @@ function start() {
     registerIpc();
     registerUpdateIpc();
     registerSourceIpc();
+    registerBlocksIpc();
+    applyBlocksKey();
     const first = filesFromArgv(process.argv, process.cwd());
     for (const p of first) grant(p);
     pending.push(...first.map((p) => ({ path: p, name: path.basename(p) })));

@@ -1172,3 +1172,133 @@ The owner: "Add the ability in settings to hide the Claude run buttons."
 Tests: `test-hearing-sheet.mjs` part 14e (the menu's item and its two
 wordings, the buttons off every hearing and still off at the next look, back
 on a second press, no item in a browser).
+
+## Keyboard shortcuts for the hearings (2026-12-13)
+
+The owner, of hotkeys to "jump to the next hearing, open its E-Court page, or
+open its folder without the mouse": "yes, but keep mouse options too, and make
+it a setting I can turn off."
+
+- One hearing is **held** (`heldHearing`, by `noteKey`; `.kb-cursor`, a ring
+  on its row, kept across redraws; `holdHearing`). **N** holds the next
+  hearing still to work (`hearingToWork`: today or later, neither done nor
+  off, round again from the top after the last), **J**/**↓** and **K**/**↑**
+  the row below or above, a click the row clicked. **E** opens its eCourt
+  page, **O** or **Enter** its case folder; **Esc** lets go. With none held, E
+  and O take the next hearing still to work; Enter does nothing (a stray Enter
+  must not open a case).
+- A key runs the code its button runs: E is `openEcourt(hg)` (so the page
+  opens in a Chrome window, the case's own: `caseWindowUrl`), O is the row's
+  `openIt` (`row.__open`: the case folder in a window of its own, or
+  `locateCase` where there is none). Nothing is opened a second way.
+- Which key means what is pure, in `hearing-sheet.js` (`homeKeyAction`,
+  `HOME_KEYS` for the help and the settings item's hover). It answers nothing
+  for a key with Ctrl, Alt or the Windows key (Ctrl+O and Ctrl+N are the
+  shell's), a key typed into a field, Enter on a button that is not a hearing
+  (that button's own press), or an arrow pressed outside the Hearings list.
+  The handler in `app-web.js` also stands down with a tab in front of Home or
+  a dialog open. No key marks a hearing done or off: those write the sheet.
+- **Turn keyboard shortcuts off / on** in Home's settings menu
+  (`#home-keys-toggle`), `localStorage` `pdfplusHomeKeysOff` ("1" off, absent
+  on; `homeKeysOn`), heard by the other PDF+ windows over `storage`. On is the
+  default. Off, nothing is held (a click included), no key is taken, and the
+  buttons' hovers do not name a key.
+- No mouse path changed: every button is where it was.
+
+Tests: `test-hearing-sheet.mjs` part 6 (the keys, the next hearing to work)
+and part 10b (each key on Home, a field, the setting off and on).
+
+## Due dates worked out on Home, and papers filed late (2026-12-13)
+
+The owner approved "compute the opposition and reply deadlines from the hearing
+date … then flag late papers on Home", adding: "look at e-court repo. It
+already does some of that." It does nearly all of it: the chips, their due
+dates and their late and missing colours above are E-Court Suite's own answer
+(`briefingSummary`). Two things were left.
+
+- **A hearing the extension has not reported** showed a dash. It now shows the
+  dates alone, worked out from the row's Date and Motion Type
+  (`viewer/deadlines.js`, `computedBriefings`; `computedBriefingsFor` in
+  hearing-sheet.js leaves out a row off calendar or done). The entries have the
+  briefing file's shape with `computed: true`, every paper "pending", so
+  `briefingChips` and `briefingCell` draw them as they draw the rest: no mark,
+  `.ci-brief.computed` dotted and quieter, never stale, the hover naming the
+  rule and saying nothing is known of what is on file. They need no briefing
+  file. A reported entry always wins (`briefShown` in app-web.js), and only
+  reported entries feed the counts, the ⚠ N motions badge and the new-filing
+  flag (`briefingsOf`).
+- `deadlines.js` is a PORT of E-Court Suite's `lib/deadlines.js` (court days,
+  judicial holidays, the § 1005(b), § 437c and § 1170.7 schedules,
+  `classifyMotion`) and of `computeDueDatesFor`'s choice among them. KEEP IN
+  SYNC with it. `test-deadlines.mjs` pins dates that engine gave, and, where
+  the E-Court repo is checked out beside this one, compares every court day of
+  four years.
+- **Which rows get dates** (`isBriefedMotion`): one that leads with Motion,
+  Demurrer, Application, Joinder or an abbreviation (MSJ, MTC, …), "Hearing on"
+  before it or not; several on one row are split at ";" and share an entry
+  where their dates agree. In doubt, none, and the dash stays: a conference,
+  trial or OSC; ex parte; in limine; new trial, JNOV and vacating the judgment
+  (no hearing-keyed schedule); a petition (a motion in a case with a complaint,
+  the pleading in one without, which the sheet cannot tell apart; so a minor's
+  compromise gets none either). The sheet has no case type, so an unlawful
+  detainer is known only by "UD" in its case number (`UD_CASE_RE`).
+- **Late papers.** `briefingChips` adds how late to a late chip's hover
+  (`courtDaysLate`, `lateBy`), and the summary has a **with a paper filed
+  late** pill and filter (`hasLatePaper`, `briefingLate`, filter key `late`):
+  a Mot, Opp or Rep chip in the "late" state. "Not filed" keeps its own pill;
+  amber "personal" is not counted.
+
+Tests: `test-deadlines.mjs`; `test-hearing-sheet.mjs` 14c (the worked-out
+chips on an unreported row, the late pill, its filter).
+
+## Time per case (2026-12-13)
+
+The owner, of a time-per-matter log kept silently: "yes. And display how long
+it took after I mark finished." And then: "Track time spent using text mode
+separately. I want both a total number and time without counting text mode".
+
+`viewer/case-time.js` holds the rules; `pwa/app-web.js` ("Home: time per
+case") does the looking. Every PDF+ window looks each 15 seconds
+(`caseTimeTick`) and credits the time since its last look to the case folder
+its front tab reads (`activeCaseDir`), by the folder's name and the local
+day, where `shouldCount` says the case is being worked:
+
+- the window is the PDF+ window used last (`pdfplusCaseTimeFront` in
+  localStorage, claimed on a focus event and by any look that finds
+  `document.hasFocus()`, since the focus may be in a tab's frame). Home used
+  after a case window stops that case's clock;
+- it is not minimized, the screen is not locked, and a key or the mouse was
+  touched in ANY program in the last five minutes. The desktop app answers
+  that (`pdfplusNative.activity`, main.js `pdfplus:activity`:
+  `powerMonitor.getSystemIdleTime`). The page's own focus was not used as the
+  test: the papers are read in PDF+ and the ruling is typed in Word, which
+  would have left most of a case's time out. In a browser, or under a desktop
+  shell older than the bridge call (App files from a checkout), the window
+  must have the focus instead.
+
+A late look (a covered window's timers are held back, the computer slept)
+credits two minutes at most. Only the window used last writes, so two
+windows never write the log at once.
+
+Text mode apart: the reader says whether it is in PDF mode
+(`__textReaderSource().pdfMode`), and a look made while it shows the text
+adds to the day's `text` seconds as well as its total. The time without text
+mode is the total less that; side by side (the text with its PDF beside it)
+is text mode.
+
+The log is `pdfplusCaseTime` in localStorage, shared by every PDF+ window,
+never in a case folder and never sent anywhere; a case not touched in 400
+days is dropped. It is by FOLDER, so two hearings matched to one folder say
+the same time, and time after Done is added.
+
+Nothing shows until a hearing is marked done (in PDF+ or in Excel): its row's
+second line then ends "Took 2 h 15 min · 1 h 5 min without text mode"
+(`tookText`, `.ci-took`), each day on the hover; under a minute logged says
+nothing. The Downloads marker on a done row is untouched. Home's settings
+menu has "Turn off case timing" (`pdfplusCaseTimeOff`): off, nothing is
+logged or shown, and what was logged is kept.
+
+Tests: `test-case-time.mjs` (the rules), `test-case-folders.mjs` part 7 (a
+case window's looks, idle, minimized, off, PDF mode, Home in front),
+`test-hearing-sheet.mjs` (the done row, the settings item), `test-desktop.mjs`
+part 5 (the bridge).

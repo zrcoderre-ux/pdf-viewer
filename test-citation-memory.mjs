@@ -539,7 +539,7 @@ console.log("\n--- a code named in prose is enough for a bare section ---");
     ),
   ], {});
   check("the section inherits the code named in the sentence before it",
-    page.toaKeys(), ["CCP § 871.29"]);
+    page.toaKeys(), ["Code Civ. Proc., § 871.29"]);
   check("the code name itself is not a link", page.linkKeys(), ["CCP § 871.29"]);
 }
 {
@@ -548,13 +548,13 @@ console.log("\n--- a code named in prose is enough for a bare section ---");
     para("Section 1152 excludes the offer, and § 664.6 is not in play."),
   ], {});
   check("carry-forward reaches across paragraphs too",
-    page.toaKeys(), ["EVID § 1152", "EVID § 664.6"]);
+    page.toaKeys(), ["Evid. Code, § 664.6", "Evid. Code, § 1152"]);
 }
 {
   const page = await loadPage("https://claude.ai/chat/code3", [
     para("Under the Civil Code, and later under the Penal Code, section 1542 recurs."),
   ], {});
-  check("the nearest code named before it wins", page.toaKeys(), ["PEN § 1542"]);
+  check("the nearest code named before it wins", page.toaKeys(), ["Pen. Code, § 1542"]);
 }
 {
   const page = await loadPage("https://claude.ai/chat/code4", [

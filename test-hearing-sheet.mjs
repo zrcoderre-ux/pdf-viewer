@@ -18,13 +18,14 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as caseLib from "./viewer/case-folders.js";
+import { scheduleFor } from "./viewer/deadlines.js";
 import { makeZip } from "./viewer/zip.js";
 import { zipEntries, readEntry } from "./viewer/xlsx-read.js";
 import {
   readHearings, parseStyles, caseNumbersIn, caseNumberOfUrl, markOfColor, serialToDate, textToDate, headerColumns,
   hyperlinkOfFormula, dateNote, namesMatch, parseBriefing, briefingFor, briefingChips, BRIEFING_FILE, parseBriefingFile, refreshText, markHearing, looseFileCounts, placeMatches, findPlace, placeText, placeStale, PLACE_STALE_MS, upcoming, dayText, daysAway, daysAwayText, buttonsPinned, shortDate, hearingForPlace, nameWords,
   fillEcourtLinks, ecourtUrlOf, briefingsFor, motionTag, caseWindowUrl, caseWindowKey,
-  pdfCountAt, logPdfCount, newPostings, newFilingFlag,
+  pdfCountAt, logPdfCount, newPostings, newFilingFlag, homeKeyAction, hearingToWork, HOME_KEYS,
 } from "./viewer/hearing-sheet.js";
 
 let fails = 0, passes = 0;
@@ -269,7 +270,7 @@ const chips = briefingChips(entries[0]);
 check("chips as the case page colours them", chips.map((c) => [c.label, c.state, c.mark]), [["Mot", "filed", "✓"], ["Opp", "late", "!"], ["Rep", "missing", "✗"]]);
 check("…each with its due date to show under it", chips.map((c) => c.due), ["Due 11/1", "Due 11/1", "Due 11/1"]);
 check("…none where the file gives none; an OSC has none", [briefingChips({ kind: "motion", motion: slot("filed", "", { due: null }) })[0].due, briefingChips(entries[2])[0].due], ["", undefined]);
-check("…each one's hover says what and when", [chips[1].title, chips[2].title], ["Opposition: filed late, due 11/1, filed 11/2", "Reply: not filed, due 11/1"]);
+check("…each one's hover says what and when", [chips[1].title, chips[2].title], ["Opposition: filed late, due 11/1, filed 11/2, 1 court day late", "Reply: not filed, due 11/1"]);
 check("not posted yet is unsure, not missing", briefingChips({ kind: "motion", opp: slot("filed"), reply: slot("pending", "Not Posted Yet") }).map((c) => [c.state, c.mark]), [["filed", "✓"], ["unposted", "?"]]);
 {
   // The owner, 2026-11-26: no opposition on file, no reply expected, on any motion.
@@ -378,6 +379,20 @@ check("days said", [dayText(day(2026, 11, 18), NOW), dayText(day(2026, 11, 19), 
 check("how far off a day is, for its heading", [daysAwayText(day(2026, 11, 18), NOW), daysAwayText(day(2026, 11, 19), NOW), daysAwayText(day(2026, 11, 20), NOW), daysAwayText(day(2026, 11, 17), NOW), daysAwayText(day(2026, 11, 15), NOW), daysAway(day(2026, 12, 18), NOW)], ["", "", "in 2 days", "yesterday", "3 days ago", 30]);
 // The owner (2026-12-04): "show them on all cases except those that are marked done".
 check("buttons open on every hearing but one done", [buttonsPinned({ date: day(2026, 11, 19) }), buttonsPinned({ date: day(2026, 12, 30) }), buttonsPinned({ note: "Check POS" }), buttonsPinned({ date: day(2026, 11, 19), mark: "off" }), buttonsPinned({ date: day(2026, 11, 19), mark: "done" })], [true, true, true, true, false]);
+// The owner (2026-12-13): hotkeys to "jump to the next hearing, open its
+// E-Court page, or open its folder without the mouse".
+{
+  const act = (key, mods = {}, where = { list: true }) => homeKeyAction({ key, ...mods }, where);
+  check("Home's keys: N, J K and the arrows, E, O and Enter", ["n", "N", "j", "k", "ArrowDown", "ArrowUp", "e", "o", "Enter"].map((k) => act(k)), ["work", "work", "down", "up", "down", "up", "ecourt", "open", "open"]);
+  check("…no other key, and none with Ctrl, Alt or the Windows key (Ctrl+O opens a file, Ctrl+N a window)", [act("x"), act(" "), act("F5"), act("o", { ctrlKey: true }), act("n", { ctrlKey: true }), act("e", { altKey: true }), act("j", { metaKey: true })], ["", "", "", "", "", "", ""]);
+  check("…none while typing", ["n", "e", "o", "Enter", "ArrowDown"].map((k) => act(k, {}, { field: true, list: true })), ["", "", "", "", ""]);
+  check("…Enter on a button is that button's press, on a hearing opens it", [act("Enter", {}, { button: true }), act("Enter", {}, { button: true, hearing: true, list: true }), act("e", {}, { button: true })], ["", "open", "ecourt"]);
+  check("…the arrows scroll anything else they are pressed in", [act("ArrowDown", {}, { list: false }), act("j", {}, { list: false })], ["", "down"]);
+  const list = [{ date: day(2026, 11, 18), mark: "done" }, { date: day(2026, 11, 18) }, { date: day(2026, 11, 19), mark: "off" }, { date: day(2026, 11, 20) }, { date: day(2026, 11, 10) }];
+  check("the next hearing still to work: not done, not off, not past; round again after the last", [hearingToWork(list, -1, NOW), hearingToWork(list, 1, NOW), hearingToWork(list, 3, NOW), hearingToWork(list, 4, NOW)], [1, 3, 1, 1]);
+  check("…none where every one is done", [hearingToWork([{ mark: "done" }, { mark: "off" }], -1, NOW), hearingToWork([], -1, NOW)], [-1, -1]);
+  check("…and the keys are listed for the help", HOME_KEYS.length >= 4 && HOME_KEYS.every((k) => k.keys && k.does), true);
+}
 check("Date Submitted said short", [shortDate(day(2026, 11, 12), NOW), shortDate(day(2025, 11, 12), NOW)], ["11/12", "11/12/25"]);
 check("a folder's hearing: the next one for its case", hearingForPlace(hearings, { name: "Jane Doe Initech", numbers: ["26STCV09999"] }, NOW).row, 5);
 check("…else the latest past one", hearingForPlace(hearings, { name: "Doe Initech", numbers: ["99STCV99999"] }, NOW).row, 8);
@@ -796,6 +811,76 @@ async function browserPart() {
       return JSON.parse(await f.text()).rank;
     }), 1);
 
+    console.log("10b. keyboard shortcuts: the next hearing, its eCourt page, its folder");
+    {
+      const held = () => shell.$$eval("#hearing-list .hearing-row", (rs) => rs.map((r) => r.classList.contains("kb-cursor")).indexOf(true));
+      const numOf = (i) => shell.$$eval("#hearing-list .hearing-row", (rs, i) => rs[i].querySelector(".ci-num").textContent, i);
+      const key = async (k) => { await shell.keyboard.press(k); await shell.waitForTimeout(60); };
+      await shell.evaluate(() => { document.activeElement && document.activeElement.blur(); window.__opened.length = 0; window.__asked = 0; window.showDirectoryPicker = async () => { window.__asked++; throw new DOMException("no", "AbortError"); }; });
+      await key("Escape");
+      check("no hearing is held to begin with", await held(), -1);
+      await key("Enter");
+      check("…and Enter on nothing opens nothing", [await shell.evaluate(() => window.__asked), await shell.evaluate(() => window.__opened.length)], [0, 0]);
+      await key("n");
+      check("N holds the next hearing still to work: the first on the list", await held(), 0);
+      await key("n");
+      check("…N again the one after", await held(), 1);
+      await key("j"); await key("ArrowDown");
+      check("…J and ↓ step down a hearing each, onto the done one too", [await held(), await numOf(3)], [3, "23STCV04444"]);
+      await key("n");
+      check("…N passes over the one done", await held(), 4);
+      await key("n");
+      if (process.env.SHOT_DIR) { await shell.evaluate(() => { window.__noPin = false; window.dispatchEvent(new Event("focus")); }); await shell.waitForSelector("#hearing-list .hearing-row.pinned"); await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with a hearing held by the keyboard.png") }); await shell.evaluate(() => { window.__noPin = true; window.dispatchEvent(new Event("focus")); }); await shell.waitForFunction(() => !document.querySelector("#hearing-list .hearing-row.pinned")); }
+      check("…and starts again from the top after the last", await held(), 0);
+      await key("k"); await key("ArrowUp");
+      check("…K and ↑ stop at the top", await held(), 0);
+      await key("e");
+      check("E opens the held hearing's eCourt page, as its button does (a Chrome window of its own, marked with its case)", await shell.evaluate(() => window.__opened), [await shell.evaluate(() => { const r = document.querySelector("#hearing-list .hearing-row.kb-cursor"); return r.__hg.url + "#pdfplus-case=" + r.__hg.caseNumber; })]);
+      await key("j"); await key("j"); await key("j"); await key("j");
+      await key("e");
+      await shell.waitForFunction(() => /^No eCourt link for/.test(document.getElementById("shell-toast").textContent), null, { timeout: 5000 });
+      check("…and says so on a hearing with no link", [await shell.textContent("#shell-toast"), await shell.evaluate(() => window.__opened.length)], ["No eCourt link for 22STCV05555.", 1]);
+      await key("o");
+      await shell.waitForFunction(() => window.__asked === 1, null, { timeout: 5000 });
+      check("O opens the held hearing's folder: one not downloaded is asked for, as its button asks", await shell.evaluate(() => window.__asked), 1);
+      await key("Enter");
+      await shell.waitForFunction(() => window.__asked === 2, null, { timeout: 5000 });
+      check("…Enter too", await shell.evaluate(() => window.__asked), 2);
+      await key("Control+e");
+      check("…Ctrl+E is not Home's", await shell.evaluate(() => window.__opened.length), 1);
+      await shell.evaluate(() => { const i = document.createElement("input"); i.id = "kb-probe"; document.body.appendChild(i); i.focus(); });
+      await key("n"); await key("e");
+      check("a key typed into a field is typed, not acted on", [await shell.$eval("#kb-probe", (i) => i.value), await held(), await shell.evaluate(() => window.__opened.length)], ["ne", 4, 1]);
+      await shell.evaluate(() => document.getElementById("kb-probe").remove());
+      await key("Escape");
+      check("Esc lets go of the hearing", await held(), -1);
+      await key("e");
+      check("with none held, E takes the next hearing still to work", [await held(), await shell.evaluate(() => window.__opened.length)], [0, 2]);
+      await shell.locator("#hearing-list .hearing-row").nth(2).locator(".ci-num").click();
+      check("a click holds the hearing clicked, and its buttons open as before", [await held(), await shell.locator("#hearing-list .hearing-row").nth(2).locator(".hearing-tools").count()], [2, 1]);
+      await shell.evaluate(() => document.activeElement && document.activeElement.blur());
+      // "make it a setting I can turn off"
+      await shell.click("#home-settings");
+      check("the settings menu offers to turn the keys off, and lists them", await shell.$eval("#home-keys-toggle", (b) => [b.textContent, /N: the next hearing still to work/.test(b.title), /E: open its eCourt page/.test(b.title)]), ["Turn keyboard shortcuts off", true, true]);
+      await shell.click("#home-keys-toggle");
+      await shell.waitForFunction(() => !document.querySelector("#hearing-list .kb-cursor"), null, { timeout: 5000 });
+      await shell.waitForTimeout(500);
+      await shell.evaluate(() => document.activeElement && document.activeElement.blur());
+      await key("n"); await key("e"); await key("o");
+      check("off: no key holds or opens anything", [await held(), await shell.evaluate(() => window.__opened.length), await shell.evaluate(() => window.__asked), await shell.evaluate(() => localStorage.getItem("pdfplusHomeKeysOff"))], [-1, 2, 2, "1"]);
+      await shell.locator("#hearing-list .hearing-row").nth(0).locator(".ci-num").click();
+      check("…a click still opens a case's buttons, and holds nothing", [await shell.locator("#hearing-list .hearing-row").nth(0).locator(".hearing-tools").count(), await held(), /Keyboard:/.test(await shell.locator("#hearing-list .hearing-row").nth(0).locator(".ht-open").getAttribute("title"))], [1, -1, false]);
+      await shell.click("#home-settings");
+      check("…and the menu offers to turn them on", await shell.$eval("#home-keys-toggle", (b) => b.textContent), "Turn keyboard shortcuts on");
+      await shell.click("#home-keys-toggle");
+      await shell.waitForTimeout(500);
+      await shell.evaluate(() => document.activeElement && document.activeElement.blur());
+      await key("n");
+      check("on again: N holds the first hearing to work, and its buttons say their keys", [await held(), await shell.evaluate(() => localStorage.getItem("pdfplusHomeKeysOff"))], [0, null]);
+      await key("Escape");
+      await shell.evaluate(() => { window.__opened.length = 1; });
+    }
+
     console.log("11. Show off calendar");
     check("the button counts them", await shell.textContent("#hearings-all"), "Show off calendar (1)");
     await shell.click("#hearings-all");
@@ -948,7 +1033,7 @@ async function browserPart() {
       { caseNumber: "25STCV12345", day: iso(inDays(2)), motionType: "Demurrer", key: "a", kind: "motion", motion: st("filed", "", -12), opp: st("filed", "", -6), reply: st("missing", "Not Filed"), at: Date.now() },
       { caseNumber: "24STCV00777", day: iso(inDays(2)), motionType: "MSJ", key: "b", kind: "motion", motion: st("filed"), opp: st("pending", "Not Posted Yet"), reply: null, at: Date.now() },
     ]);
-    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-chip").length >= 5, null, { timeout: 15000 });
+    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-brief:not(.computed) .ci-chip").length >= 5, null, { timeout: 15000 });
     check("each hearing's Motion, Opposition and Reply, as the case page colours them", await chipsOf(acmeRowB), [["Mot ✓", "filed"], ["Opp ✓", "filed"], ["Rep ✗", "missing"]]);
     check("…an opposition not posted yet is unsure, not missing", await chipsOf(doeRowB), [["Mot ✓", "filed"], ["Opp ?", "unposted"]]);
     // The owner (2026-11-20): "It should also show the time of most recent update".
@@ -964,7 +1049,17 @@ async function browserPart() {
     check("…one date every chip shares, said once after them", [await doeRowB.locator(".cc-due").count(), await doeRowB.locator(".cc-due-once").textContent()], [0, dueWant]);
     check("…a paper missing filled solid, one filed outlined", await acmeRowB.locator(".ci-chip").evaluateAll((cs) => cs.map((c) => getComputedStyle(c).backgroundColor === "rgba(0, 0, 0, 0)")), [true, true, false]);
     check("…and the chips whole in their column", await shell.$$eval("#hearing-list .ci-brief", (bs) => bs.every((b) => b.scrollWidth <= b.clientWidth + 0.5)), true);
-    check("…a hearing the extension has not reported: a dash that says how to get it", [await janeRowB.locator(".ci-brief").textContent(), /Refresh from eCourt/.test(await janeRowB.locator(".ci-brief").getAttribute("title"))], ["—", true]);
+    // The owner (2026-12-13): the opposition and reply due dates from the hearing
+    // date. A hearing the extension has not reported shows them worked out
+    // (viewer/deadlines.js), plain and dotted, and says where they came from.
+    {
+      const want = scheduleFor("Motion to Compel", inDays(3), "26STCV09999");
+      const dues = await Promise.all([want.motionDue, want.oppDue, want.replyDue].map(dueOf));
+      check("…a hearing the extension has not reported: its due dates worked out from the hearing day, no ✓ or ✗", await janeRowB.locator(".ci-chip").evaluateAll((cs) => cs.map((c) => [c.querySelector(".cc-label").textContent, c.querySelector(".cc-due").textContent, c.className.includes("st-pending")])),
+        [["Mot", dues[0], true], ["Opp", dues[1], true], ["Rep", dues[2], true]]);
+      check("…dotted, and the hover says PDF+ worked them out and how to get the rest", [await janeRowB.locator(".ci-brief").evaluate((b) => b.classList.contains("computed") && getComputedStyle(b.querySelector(".ci-chip")).borderTopStyle), /Worked out by PDF\+ from the hearing date under Code Civ\. Proc\. § 1005\(b\)/.test(await janeRowB.locator(".ci-brief").getAttribute("title")), /Refresh from eCourt/.test(await janeRowB.locator(".ci-brief").getAttribute("title"))], ["dotted", true, true]);
+      check("…a row done or off calendar gets none", await shell.$$eval("#hearing-list .hearing-row", (rs) => rs.filter((r) => r.querySelector(".ci-done-mark") || r.classList.contains("off")).every((r) => !r.querySelector(".ci-brief.computed"))), true);
+    }
     await shell.setViewportSize({ width: 2560, height: 1400 }); await shell.waitForTimeout(300);
     check("…the briefing in one column down the list, whatever the status beside it", await shell.$$eval("#hearing-list .ci-brief", (bs) => new Set(bs.map((b) => Math.round(b.getBoundingClientRect().left))).size), 1);
     await shell.setViewportSize({ width: 1200, height: 1000 }); await shell.waitForTimeout(300);
@@ -974,7 +1069,7 @@ async function browserPart() {
       { caseNumber: "25STCV12345", day: iso(inDays(2)), motionType: "Demurrer", key: "a", kind: "motion", motion: st("filed", "", -12), opp: st("filed", "", -6), reply: st("missing", "Not Filed"), defaultConflict: { label: "OSC Re: Default Judgment", day: "", iso: iso(inDays(9)), caption: "Order to Show Cause Re: Default Judgment" }, at: Date.now() },
       { caseNumber: "24STCV00777", day: iso(inDays(2)), motionType: "MSJ", key: "b", kind: "motion", motion: st("filed"), opp: st("pending", "Not Posted Yet"), reply: null, at: Date.now() },
     ]);
-    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-chip").length >= 6, null, { timeout: 15000 });
+    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-brief:not(.computed) .ci-chip").length >= 6, null, { timeout: 15000 });
     const setWant = (await dueOf(inDays(9))).replace(/^Due/, "Set");
     check("a default-judgment OSC set in the same case: a red chip after the briefing, its date under it", await acmeRowB.locator(".ci-chip").evaluateAll((cs) => cs.map((c) => [c.querySelector(".cc-label").textContent, c.className.includes("st-missing"), c.querySelector(".cc-due").textContent])).then((l) => l[3]), ["OSC DJ !", true, setWant]);
     check("…every chip whole in its column", await shell.$$eval("#hearing-list .ci-brief", (bs) => bs.every((b) => { const c = b.getBoundingClientRect(); return [...b.querySelectorAll(".ci-chip")].every((x) => x.getBoundingClientRect().right <= c.right + 0.5); })), true);
@@ -1002,6 +1097,24 @@ async function browserPart() {
     await shell.waitForFunction(() => [...document.querySelectorAll("#hearing-list .ci-chip .cc-label")].some((c) => c.textContent === "Rep ✓"), null, { timeout: 15000 });
     check("updated: the file written again, the row says so on the next look", await chipsOf(acmeRowB), [["Mot ✓", "filed"], ["Opp ✓", "filed"], ["Rep ✓", "filed"]]);
     check("…and the count goes", /briefing not filed/.test(await shell.textContent("#hearings-summary")), false);
+    // The owner (2026-12-13): "flag late papers on Home". An opposition filed two days after its date.
+    await putBriefing([
+      { caseNumber: "25STCV12345", day: iso(inDays(2)), motionType: "Demurrer", key: "a", kind: "motion", motion: st("filed", "", -20), opp: { due: inDays(-9), filed: inDays(-7), state: "late", note: "", manual: false }, reply: st("pending", "", 1), at: Date.now() },
+      { caseNumber: "24STCV00777", day: iso(inDays(2)), motionType: "MSJ", key: "b", kind: "motion", motion: st("filed"), opp: st("filed"), reply: st("missing", "Not Filed"), at: Date.now() },
+    ]);
+    await shell.waitForFunction(() => /with a paper filed late/.test(document.getElementById("hearings-summary").textContent), null, { timeout: 15000 });
+    check("a paper filed late: counted in the summary, apart from one not filed", [/1 with a paper filed late/.test(await shell.textContent("#hearings-summary")), /1 with briefing not filed/.test(await shell.textContent("#hearings-summary"))], [true, true]);
+    check("…its chip red, the hover saying how many court days late", [await chipsOf(acmeRowB), /court days? late/.test(await acmeRowB.locator(".ci-chip").nth(1).getAttribute("title"))], [[["Mot ✓", "filed"], ["Opp !", "late"], ["Rep", "pending"]], true]);
+    if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with a late paper and worked out dates.png") });
+    await shell.locator("#hearings-summary .hs-pill", { hasText: "filed late" }).click();
+    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-row").length === 1, null, { timeout: 10000 });
+    check("…the pill shows only those hearings", await shell.$$eval("#hearing-list .hearing-row .ri-name", (ns) => ns.map((n) => n.textContent.slice(0, 11))), ["25STCV12345"]);
+    await shell.locator("#hearings-summary .hs-pill", { hasText: "filed late" }).click();
+    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-row").length > 1, null, { timeout: 10000 });
+    await putBriefing([
+      { caseNumber: "25STCV12345", day: iso(inDays(2)), motionType: "Demurrer", key: "a", kind: "motion", motion: st("filed"), opp: st("filed"), reply: st("filed"), at: Date.now() },
+    ]);
+    await shell.waitForFunction(() => !/filed late/.test(document.getElementById("hearings-summary").textContent), null, { timeout: 15000 });
 
     console.log("14d. the background refresh, and Refresh briefing");
     await putBriefing([
@@ -1189,6 +1302,31 @@ async function browserPart() {
     const roeRowB = shell.locator('#hearing-list .hearing-row:has(.ri-name:has-text("23STCV04444"))');
     check("…one marked done and still in Downloads: marked, to be filed", await roeRowB.evaluate((r) => [r.classList.contains("in-downloads"), !!r.querySelector(".ci-dl-chip")]), [true, true]);
     check("…one not in Downloads is not", await janeRowB.evaluate((r) => r.classList.contains("in-downloads")), false);
+    // The owner (2026-12-13), of the time logged for each case: "display how long it took after I mark finished".
+    await shell.evaluate(() => {
+      const d = new Date(), k = (n) => { const x = new Date(d.getTime() - n * 86400000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+      localStorage.setItem("pdfplusCaseTime", JSON.stringify({ v: 1, cases: {
+        "23STCV04444 Umbrella": { days: { [k(1)]: 2400, [k(0)]: 5700 }, text: { [k(0)]: 4200 }, last: Date.now() },
+        "25STCV12345 ACME": { days: { [k(0)]: 3600 }, last: Date.now() },
+      } }));
+      window.dispatchEvent(new Event("focus"));
+    });
+    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-took").length > 0, null, { timeout: 15000 });
+    check("a hearing marked done says how long its case folder took", await roeRowB.locator(".ci-took").textContent(), "Took 2 h 15 min · 1 h 5 min without text mode");
+    check("…the days on its hover", /^2 h 15 min with 23STCV04444 Umbrella open in PDF\+ over 2 days \(/.test(await roeRowB.locator(".ci-took").getAttribute("title")), true);
+    check("…one not done says nothing, whatever is logged", await acmeRowB.locator(".ci-took").count(), 0);
+    check("…and its Downloads marker is as it was", await roeRowB.locator(".ci-dl-chip").count(), 1);
+    if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with the time a done case took.png") });
+    await shell.click("#home-settings");
+    check("the settings menu turns case timing off", await shell.$eval("#case-time-toggle", (b) => [b.hidden, b.textContent]), [false, "Turn off case timing"]);
+    await shell.click("#case-time-toggle");
+    await shell.waitForFunction(() => !document.querySelectorAll("#hearing-list .ci-took").length, null, { timeout: 15000 });
+    check("…off, no row says a time, and what was logged is kept", [await shell.$$eval("#hearing-list .ci-took", (x) => x.length), await shell.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("pdfplusCaseTime")).cases).length)], [0, 2]);
+    await shell.click("#home-settings");
+    check("…the menu then offers to turn it on", await shell.$eval("#case-time-toggle", (b) => b.textContent), "Turn on case timing");
+    await shell.click("#case-time-toggle");
+    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-took").length > 0, null, { timeout: 15000 });
+    check("…and on again, the time is back", await roeRowB.locator(".ci-took").textContent(), "Took 2 h 15 min · 1 h 5 min without text mode");
     // Undo: the row taken back out, and not added again on the next look.
     await shell.locator("#calendar-changes .cal-item.k-added button", { hasText: "Undo" }).click();
     for (let k = 0; k < 100 && (await sheetRows()).some((h) => h.caseName === "26STCV07070 NEW v. ARRIVAL"); k++) await new Promise((r) => setTimeout(r, 100));
@@ -1209,6 +1347,14 @@ async function browserPart() {
     });
     check("Home hands E-Court the sheet's hearings to check", !!listed && listed.some((h) => h.caseId === "333" && h.caseNumber === "26STCV09999"), true);
     const farDay = iso(inDays(40));
+    // The owner (2026-12-13, the continuance tracker): its note goes with it.
+    {
+      const jane = shell.locator('#hearing-list .hearing-row:not(.mark-off):has(.ri-name[title*="Jane Doe v. Initech"])').first();
+      await jane.locator(".ci-note").click();
+      await shell.locator(".hearing-note:not([hidden]) textarea").fill("Sur-reply due 12/1");
+      await shell.locator(".hearing-note:not([hidden]) .note-save").click();
+      for (let k = 0; k < 100 && (await sheetRows()).find((h) => h.caseNumber === "26STCV09999").note !== "Sur-reply due 12/1"; k++) await new Promise((r) => setTimeout(r, 100));
+    }
     await putCalendar({ at: Date.now(), windowDays: 10, days: [], gone: [
       { day: iso(inDays(3)), caseId: "333", caseNumber: "26STCV09999", caseText: "26STCV09999 Jane Doe v. Initech", motion: "Motion to Compel", reason: "moved", status: "Not Held - Continued - Stipulation", newDay: farDay, from: "sheet" }] });
     for (let k = 0; k < 150 && !(await sheetRows()).some((h) => h.caseNumber === "26STCV09999" && iso(h.date) === farDay); k++) await new Promise((r) => setTimeout(r, 100));
@@ -1217,12 +1363,21 @@ async function browserPart() {
     const janeNew = rowsNow.find((h) => h.caseNumber === "26STCV09999" && iso(h.date) === farDay);
     check("a hearing moved past the ten days: its old row marked red", janeOld && janeOld.mark, "off");
     check("…and written under its new day, linked", janeNew ? [janeNew.motion, janeNew.url] : null, ["Motion to Compel", "https://civil.lacourt.org/ecourt/ecms/case?id=333"]);
+    check("…its note carried to the new row, which keeps its day", janeNew ? janeNew.note : null, "Sur-reply due 12/1");
+    check("…and left on the old one", janeOld && janeOld.note, "Sur-reply due 12/1");
     await shell.waitForFunction(() => [...document.querySelectorAll("#calendar-changes .cal-item .cal-text")].some((t) => /^Moved /.test(t.textContent)), null, { timeout: 15000 });
     check("…listed as a move", await shell.$$eval("#calendar-changes .cal-item .cal-text", (x) => x.filter((t) => /^Moved /.test(t.textContent)).length), 2);
     await shell.evaluate(() => { const b = [...document.querySelectorAll("#hearing-list-toggle, #hearings-show-off, button")].find((x) => /^Show off calendar$/.test(x.textContent.trim())); if (b) b.click(); });
     await shell.waitForFunction(() => [...document.querySelectorAll("#hearing-list .ci-status")].some((p) => /^Moved to /.test(p.textContent)), null, { timeout: 15000 });
     check("the old row says where it went", await shell.$$eval("#hearing-list .ci-status", (ps) => ps.filter((p) => /^Moved to /.test(p.textContent)).length), 1);
     check("…the new one where it came from", await shell.$$eval("#hearing-list .ci-where", (ws) => ws.some((w) => /Moved from /.test(w.textContent))), true);
+    const resetChips = () => shell.$$eval("#hearing-list .hearing-row .ci-reset-chip", (cs) => cs.map((c) => [c.textContent, /Jane Doe v\. Initech/.test(c.closest(".hearing-row").querySelector(".ri-name").title), c.closest(".hearing-row").classList.contains("mark-off")]));
+    check("the new row flags that the briefing schedule may have reset; the old row does not", await resetChips(), [["Briefing may have reset", true, false]]);
+    check("…its hover says from when to when", /Continued from .+ to .+Code Civ\. Proc\. § 1005\(b\)/.test(await shell.locator("#hearing-list .ci-reset-chip").getAttribute("title")), true);
+    if (process.env.SHOT_CONTINUED) { await shell.locator("#hearing-list .ci-reset-chip").scrollIntoViewIfNeeded(); await shell.screenshot({ path: process.env.SHOT_CONTINUED }); }
+    await shell.locator("#hearing-list .ci-reset-chip").click();
+    await shell.waitForFunction(() => !document.querySelector("#hearing-list .ci-reset-chip"), null, { timeout: 10000 });
+    check("…a click says it was checked, and it stays gone", (await (async () => { await shell.evaluate(() => window.dispatchEvent(new Event("focus"))); await shell.waitForTimeout(1500); return resetChips(); })()).length, 0);
     await shell.evaluate(() => { const b = [...document.querySelectorAll("button")].find((x) => /^Hide off calendar$/.test(x.textContent.trim())); if (b) b.click(); });
     for (const kind of ["added", "off"]) {
       const undo = shell.locator(`#calendar-changes .cal-item.k-${kind}:not(.undone) button`, { hasText: "Undo" }).first();
