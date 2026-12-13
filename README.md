@@ -246,6 +246,7 @@ viewer/never-fake-words.js           PDF-Linker's never-fake list, built by buil
 viewer/xlsx-read.js                  Minimal .xlsx reader (pure; test-xlsx-read.mjs)
 viewer/xlsx-write.js                 Writes cells back into an .xlsx, the rest copied through (pure; test-xlsx-write.mjs)
 viewer/cited-pages.js                Text reader's Cited pages: a cite's source matched to a PDF, the Cited bookmark branch (pure; test-cited-pages.mjs)
+viewer/separate-statement.js         Text reader's Fact table: a separate statement's rows, evidence, status, filter and sort (pure; test-separate-statement.mjs)
 viewer/leaks.js                      Text reader's LEAKS.xlsx model: rows, Fix? cells, where a row points (pure; test-leaks.mjs)
 viewer/web-shim.js                   chrome.* shim for the hosted (PWA) pages
 viewer/theme-boot.js                 Saved theme applied before first paint (viewer + reader)

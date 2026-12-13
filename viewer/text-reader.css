@@ -1498,6 +1498,60 @@ li:hover > .reorder-btns, li:focus-within > .reorder-btns, .pm-order-panel .reor
 .table-pick-grid > span.off { opacity: .3; cursor: not-allowed; }
 .table-pick-size { margin-top: 6px; font-size: 12px; text-align: center; white-space: nowrap; }
 
+/* FACT TABLE (text-reader.js): a separate statement's rows as a table over
+   the pages. Statuses wear the four state colours as a dot and words; only a
+   dispute is filled. */
+#ss-panel {
+  position: fixed; z-index: 36; inset: calc(var(--toolbar-height) + 6px) 12px calc(var(--status-height) + 8px) 12px; display: flex; flex-direction: column;
+  background: var(--chrome); color: var(--text); border: 1px solid var(--btn-border); border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); font-size: 13px; box-sizing: border-box;
+}
+#ss-panel[hidden], #ss-panel [hidden] { display: none; }
+#ss-panel .ss-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--btn-border); }
+#ss-panel .ss-title { font-weight: 600; }
+#ss-panel .ss-doc { font: inherit; max-width: 360px; background: var(--btn); color: var(--text); border: 1px solid var(--btn-border); border-radius: 4px; padding: 3px 5px; }
+#ss-panel .ss-docname { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; }
+#ss-panel .ss-filters { display: inline-flex; gap: 0; margin-left: 6px; }
+#ss-panel button { background: var(--btn); color: var(--text); border: 1px solid var(--btn-border); border-radius: 4px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: 12px; }
+#ss-panel button:hover { background: var(--btn-hover); }
+#ss-panel .ss-filters button { border-radius: 0; margin-left: -1px; }
+#ss-panel .ss-filters button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+#ss-panel .ss-filters button:last-child { border-radius: 0 4px 4px 0; }
+#ss-panel .ss-filters button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; position: relative; }
+#ss-panel .ss-filters button:disabled { opacity: 0.5; cursor: default; }
+#ss-panel .ss-search { font: inherit; font-size: 12px; width: 200px; background: var(--inset); color: var(--text); border: 1px solid var(--btn-border); border-radius: 4px; padding: 4px 6px; }
+#ss-panel .ss-count { color: var(--text-muted); font-size: 12px; margin-left: auto; }
+#ss-panel .ss-close { background: transparent; border-color: transparent; color: var(--text-muted); }
+#ss-panel .ss-body { flex: 1; overflow: auto; min-height: 0; }
+#ss-panel table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+#ss-panel th { position: sticky; top: 0; z-index: 1; background: var(--chrome-2); text-align: left; font-weight: 600; font-size: 12px; padding: 0; border-bottom: 1px solid var(--btn-border); }
+#ss-panel th button { width: 100%; text-align: left; background: transparent; border: 0; border-radius: 0; padding: 7px 8px; font-weight: 600; color: var(--text); white-space: nowrap; }
+#ss-panel th button .ss-arrow { color: var(--accent); margin-left: 4px; }
+#ss-panel td { vertical-align: top; padding: 7px 8px; border-bottom: 1px solid var(--btn-border); line-height: 1.45; overflow-wrap: anywhere; user-select: text; }
+#ss-panel tbody tr:hover td { background: var(--btn-hover); }
+#ss-panel col.ss-c-n { width: 58px; }
+#ss-panel col.ss-c-status { width: 176px; }
+#ss-panel td.ss-n { white-space: nowrap; }
+#ss-panel td.ss-n button { padding: 1px 7px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#ss-panel .ss-part { display: block; color: var(--text-muted); font-size: 11px; margin-top: 2px; }
+#ss-panel .ss-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; border-radius: 10px; padding: 1px 8px 1px 6px; }
+#ss-panel .ss-pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); flex: none; }
+#ss-panel .ss-pill.undisputed::before, #ss-panel .ss-pill.qualified::before { background: #2e9e5b; }
+#ss-panel .ss-pill.partial::before, #ss-panel .ss-pill.objection::before { background: #d99a1c; }
+#ss-panel .ss-pill.disputed { background: #c62828; color: #fff; }
+#ss-panel .ss-pill.disputed::before { background: #fff; }
+#ss-panel .ss-pill.none, #ss-panel .ss-pill.unclear { color: var(--text-muted); }
+#ss-panel .ss-pn { background: var(--pn-bg); border-radius: 2px; }
+#ss-panel a.ss-cite { color: var(--accent); text-decoration: underline; cursor: pointer; }
+:root:not([data-theme="light"]) #ss-panel a.ss-cite { color: #8fb4f5; }
+#ss-panel .ss-cite.open { text-decoration: underline dotted var(--text-muted); cursor: help; }
+#ss-panel .ss-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; user-select: none; }
+#ss-panel .ss-chip { font-size: 11px; border: 1px solid var(--btn-border); border-radius: 10px; padding: 0 7px; color: var(--accent); cursor: pointer; text-decoration: none; }
+:root:not([data-theme="light"]) #ss-panel .ss-chip { color: #8fb4f5; }
+#ss-panel .ss-empty { color: var(--text-muted); padding: 18px 10px; }
+#ss-panel .ss-foot { padding: 6px 10px; border-top: 1px solid var(--btn-border); color: var(--text-muted); font-size: 12px; }
+@media print { #ss-panel { display: none !important; } }
+
 /* CITED PAGES (text-reader.js): the sources PDF-Linker could not place, each
    matched to a PDF. Laid out as the Diagnose popup is. */
 #cited-btn.attention { border-color: var(--accent); }
