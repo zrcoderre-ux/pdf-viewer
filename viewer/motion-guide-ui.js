@@ -6,7 +6,8 @@
 // the next thing still to do); Y and N answer a question (the same key again
 // takes the answer back); B opens the row's text block in the Text blocks
 // picker, on this hearing, ready to insert; G opens the row's subject matter
-// guide; E edits the steps; Esc closes the window.
+// guide; C copies what to say for the row's Claude skill and opens the
+// owner's Claude project; E edits the steps; Esc closes the window.
 //
 // WHAT IS KEPT, all in localStorage so every PDF+ window reads the same: the
 // guides (GUIDES_KEY; the starters until the owner changes one), and for each
@@ -45,7 +46,7 @@ let at = 0;           // the row held
 let editing = null;   // the guide in the editor (null: a new one)
 
 function loadGuides() { return G.withStarters(read(G.GUIDES_KEY) || { guides: [] }); }
-function saveGuides() { lib = G.normalizeGuides(lib); return write(G.GUIDES_KEY, JSON.stringify(lib)); }
+function saveGuides() { lib = G.normalizeGuides(lib); return write(G.GUIDES_KEY, JSON.stringify(G.forStorage(lib))); }
 function loadHearings() {
   try { const l = JSON.parse(read(S.HEARINGS_KEY) || "[]"); return Array.isArray(l) ? l.filter((e) => e && typeof e.key === "string") : []; } catch { return []; }
 }
@@ -139,6 +140,15 @@ function openGuideLink(r) {
   window.open(r.target, "_blank", "noopener");
 }
 
+/** A step's Claude skill: what to say is copied, and the owner's Claude project opened for him to paste it. */
+async function openSkill(r) {
+  const say = G.skillPrompt(r);
+  let ok = false;
+  try { await navigator.clipboard.writeText(say); ok = true; } catch { ok = false; }
+  window.open(G.claudeAddress(read(G.CLAUDE_KEY)), "_blank", "noopener");
+  status(ok ? `Copied "${say.length > 60 ? say.slice(0, 57) + "…" : say}". Paste it in the Claude chat.` : `It could not be copied. In the Claude chat, type: ${say}`, ok ? "" : "warn");
+}
+
 /** The rows drawn again; the row held is `want` (-1: the first still to do). */
 function draw(want = at) {
   shown = guide ? G.rows(items, state) : [];
@@ -180,6 +190,13 @@ function draw(want = at) {
       c.type = "button";
       c.title = web ? `Open ${g.target} (G)` : "Say where this guide opens in Edit steps: guide: Title | https://…";
       c.addEventListener("click", (e) => { e.stopPropagation(); hold(i); openGuideLink(g); });
+      chips.appendChild(c);
+    }
+    for (const k of it.skills) {
+      const c = el("button", "chip skill", `Claude: ${k.name}`);
+      c.type = "button";
+      c.title = `Copies "${G.skillPrompt(k)}" and opens your Claude project (Settings says which), for you to paste it there (C)`;
+      c.addEventListener("click", (e) => { e.stopPropagation(); hold(i); openSkill(k); });
       chips.appendChild(c);
     }
     main.appendChild(chips);
@@ -276,6 +293,7 @@ document.addEventListener("keydown", (e) => {
   else if (k === "y" || k === "n") { e.preventDefault(); if (r && r.item.kind === "ask") act(at, k === "y" ? "yes" : "no"); }
   else if (k === "b") { e.preventDefault(); if (r && r.item.blocks.length) openBlock(r.item.blocks[0]); }
   else if (k === "g") { e.preventDefault(); if (r && r.item.guides.length) openGuideLink(r.item.guides.find((x) => G.isWebTarget(x.target)) || r.item.guides[0]); }
+  else if (k === "c") { e.preventDefault(); if (r && r.item.skills.length) openSkill(r.item.skills[0]); }
   else if (k === "e") { e.preventDefault(); if (guide) openEditor(guide); }
 });
 
@@ -376,7 +394,13 @@ async function drawPrefs() {
 const setPref = async (p) => { try { await native.guideSet(p); } catch { /* shown as it is */ } drawPrefs(); };
 $("p-key").addEventListener("change", () => setPref({ keyOn: $("p-key").checked }));
 $("p-top").addEventListener("change", () => setPref({ onTop: $("p-top").checked }));
-$("settings").addEventListener("click", () => { for (const id of ["p-status", "p-format-status", "p-restore-status"]) $(id).textContent = ""; drawPrefs(); view("prefs"); });
+$("p-claude").addEventListener("change", () => {
+  const raw = $("p-claude").value.trim();
+  const ok = !raw || G.claudeAddress(raw) !== G.CLAUDE_DEFAULT || raw === G.CLAUDE_DEFAULT;
+  if (ok) write(G.CLAUDE_KEY, raw);
+  $("p-claude-status").textContent = !raw ? "A new chat opens." : ok ? "Kept." : "That is not a claude.ai page, so a new chat opens.";
+});
+$("settings").addEventListener("click", () => { $("p-claude").value = read(G.CLAUDE_KEY) || ""; $("p-claude-status").textContent = ""; for (const id of ["p-status", "p-format-status", "p-restore-status"]) $(id).textContent = ""; drawPrefs(); view("prefs"); });
 $("p-done").addEventListener("click", () => view("steps"));
 
 $("p-export").addEventListener("click", () => {

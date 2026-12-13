@@ -37,3 +37,6 @@
 .row2 select { width: 100%; }
 .form label.grow textarea#e-text { font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre; overflow: auto; tab-size: 2; }
 .form label.grow > span { line-height: 1.7; }
+.chip.skill { color: var(--c-ok); }
+.form p.line { display: flex; align-items: center; gap: 8px; margin: 0; }
+.form p.line input { flex: 0 1 300px; }

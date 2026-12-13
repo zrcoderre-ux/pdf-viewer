@@ -47,7 +47,7 @@
         <label><span>Name</span><input id="e-name" type="text" maxlength="120" autocomplete="off"></label>
         <label><span>Chosen for a hearing on</span><select id="e-for"></select></label>
       </div>
-      <label class="grow"><span>Steps: <code>- </code> a step, <code>? </code> a question, indent the steps a Yes leads to, <code>no:</code> before the steps a No leads to, <code>block:</code> a text block's short name, <code>guide:</code> Title | address</span>
+      <label class="grow"><span>Steps: <code>- </code> a step, <code>? </code> a question, indent the steps a Yes leads to, <code>no:</code> before the steps a No leads to, <code>block:</code> a text block's short name, <code>guide:</code> Title | address, <code>skill:</code> a Claude skill's name</span>
         <textarea id="e-text" spellcheck="true" wrap="off"></textarea>
       </label>
       <p id="e-count" class="hint"></p>
@@ -69,6 +69,9 @@
         <p id="p-key-note" class="hint"></p>
         <label class="check"><input id="p-top" type="checkbox"><span>Keep this window on top of other programs</span></label>
       </div>
+      <h2>Your Claude project</h2>
+      <p class="hint">A step that names a Claude skill copies what to say and opens this page in a Chrome window, for you to paste it. Paste your project's address from Chrome; left empty, a new chat opens.</p>
+      <p class="line"><input id="p-claude" type="text" autocomplete="off" spellcheck="false" placeholder="https://claude.ai/project/…" aria-label="Your Claude project's address"> <span id="p-claude-status" class="status" role="status" aria-live="polite"></span></p>
       <h2>The guides as a file</h2>
       <p class="hint">Export writes every guide to <strong>PDF+ Motion Guides.txt</strong>, plain text you can read and edit. Import adds a file's guides to these; one with the same name replaces yours.</p>
       <p><button id="p-export" class="btn">Export…</button> <button id="p-import" class="btn">Import…</button> <span id="p-status" class="status" role="status" aria-live="polite"></span></p>

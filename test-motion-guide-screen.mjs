@@ -148,7 +148,7 @@ try {
   console.log("5. the steps edited");
   await page.keyboard.press("e");
   check("E opens the editor on the guide", [await page.$eval("#editor", (v) => !v.hidden), await page.$eval("#e-name", (i) => i.value), await page.$eval("#e-for", (s) => s.value)], [true, "Demurrer", "sk-dem"]);
-  const mineText = "- Confirm the papers on file: moving papers, opposition, reply\n- Read my notes\n  guide: Demurrer notes | https://claude.ai/project/0000\n  block: nosuch\n? Is uncertainty a ground?\n  - Address uncertainty\n";
+  const mineText = "- Confirm the papers on file: moving papers, opposition, reply\n- Read my notes\n  guide: Demurrer notes | https://claude.ai/project/0000\n  block: nosuch\n  skill: cite-worksheet\n? Is uncertainty a ground?\n  - Address uncertainty\n";
   await page.fill("#e-text", mineText);
   check("the count, and a block no one has", await page.$eval("#e-count", (p) => p.textContent), '3 steps, 1 question. No text block is called "nosuch".');
   await page.keyboard.press("Control+Enter");
@@ -159,6 +159,25 @@ try {
   await row("Read my notes").locator(".chip", { hasText: "Guide:" }).click();
   check("a guide's link is opened", await page.evaluate(() => window.__opened), ["https://claude.ai/project/0000"]);
   check("…and clicking a chip did not tick the step", (await done()).includes("Read my notes"), false);
+
+  await page.evaluate(() => { window.__opened = []; });
+  await row("Read my notes").locator(".chip.skill").click();
+  await page.waitForFunction(() => /Paste it/.test(document.getElementById("status").textContent));
+  check("a Claude skill: what to say is copied and a new chat opened", [await page.evaluate(() => navigator.clipboard.readText()), await page.evaluate(() => window.__opened)], ["Use the cite-worksheet skill.", ["https://claude.ai/new"]]);
+  await page.click("#settings");
+  await page.fill("#p-claude", "https://example.com/project/1");
+  await page.$eval("#p-claude", (i) => i.dispatchEvent(new Event("change")));
+  check("an address that is not Claude's is not kept", [await page.$eval("#p-claude-status", (x) => x.textContent), await page.evaluate(() => localStorage.getItem("pdfplusMotionGuideClaude"))], ["That is not a claude.ai page, so a new chat opens.", null]);
+  await page.fill("#p-claude", "https://claude.ai/project/0000");
+  await page.$eval("#p-claude", (i) => i.dispatchEvent(new Event("change")));
+  await page.click("#p-done");
+  await page.evaluate(() => { window.__opened = []; });
+  await row("Read my notes").locator(".mark").click();
+  await row("Read my notes").locator(".mark").click();
+  await page.keyboard.press("c");
+  await page.waitForFunction(() => /Paste it/.test(document.getElementById("status").textContent));
+  check("with his project's address kept, C opens it", await page.evaluate(() => window.__opened), ["https://claude.ai/project/0000"]);
+  check("what is stored is only what is his: the one edited starter", await page.evaluate(() => JSON.parse(localStorage.getItem("pdfplusMotionGuides")).guides.map((g) => g.id)), ["mg-dem"]);
 
   console.log("6. a new guide, a file of guides, the starters restored");
   await page.click("#new");
