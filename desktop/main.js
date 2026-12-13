@@ -997,7 +997,7 @@ let blocksKeyWorks = false;
 
 /** Every window but the picker: the ones a document can be opened in. */
 function documentWindows() {
-  return BrowserWindow.getAllWindows().filter((w) => w !== blocksWin && !w.isDestroyed());
+  return BrowserWindow.getAllWindows().filter((w) => w !== blocksWin && w !== checkWin && !w.isDestroyed());
 }
 
 function openBlocks(skeletons = false) {
@@ -1113,6 +1113,105 @@ function registerBlocksIpc() {
   });
 }
 
+// ---- Leftover check ----------------------------------------------------------
+//
+// What a draft still holds that was meant to come out: an unfilled blank,
+// "[ ]", [DATE CHECK], TK, XX (viewer/markers.js; the owner, 2026-12-13). He
+// drafts in Word and in the Claude chat, and PDF+ can read neither, so the
+// draft is what he copied there:
+//
+//   CHECK_KEY (system-wide, while PDF+ runs) or Home's Leftover check button
+//   opens the window (viewer/markers.html), narrow, on top, at the right edge
+//   of the screen the pointer is on, and the window reads the clipboard
+//   (pdfplus:check-read: its text, and its HTML, where Word says what is
+//   highlighted). The key pressed again brings the window to the front, and
+//   the window reads again whenever it comes to the front.
+//
+// PDF+ presses no key in the other program: a Ctrl+A sent to Word would
+// leave the whole draft selected under the owner's next keystroke. The
+// clipboard is read only for this window and only when it asks; nothing of
+// the draft is written anywhere. The key is a setting (settings.json's
+// checkKey, on unless false; the window's Settings). The window is not a
+// document window, and it closes with the last of those, so it never keeps
+// PDF+ running by itself.
+
+const CHECK_KEY = "Control+Alt+J";
+const CHECK_KEY_NAME = "Ctrl+Alt+J";
+const CHECK_PAGE = `${ORIGIN}/viewer/markers.html`;
+let checkWin = null;
+let checkKeyWorks = false;
+
+function openCheck() {
+  if (checkWin && !checkWin.isDestroyed()) {
+    if (checkWin.isMinimized()) checkWin.restore();
+    checkWin.show();
+    checkWin.focus();
+    // Already in front, it gets no focus event of its own to read again on.
+    checkWin.webContents.executeJavaScript("window.dispatchEvent(new Event('focus'))").catch(() => {});
+    return;
+  }
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  const width = Math.min(480, area.width - 40), height = Math.min(760, area.height - 40);
+  const win = new BrowserWindow(windowOptions({
+    width, height, minWidth: 360, minHeight: 320,
+    x: Math.round(area.x + area.width - width - 20), y: Math.round(area.y + (area.height - height) / 2),
+    show: false, alwaysOnTop: true, maximizable: false, fullscreenable: false,
+    title: "Leftover check",
+  }));
+  checkWin = win;
+  win.on("page-title-updated", (e) => e.preventDefault());
+  win.on("closed", () => { if (checkWin === win) checkWin = null; });
+  win.once("ready-to-show", () => { win.show(); win.focus(); });
+  win.loadURL(CHECK_PAGE);
+}
+
+function checkSettings() {
+  return { key: CHECK_KEY_NAME, keyOn: settings.checkKey !== false, keyWorks: checkKeyWorks };
+}
+
+function applyCheckKey() {
+  try { globalShortcut.unregister(CHECK_KEY); } catch { /* none held */ }
+  checkKeyWorks = false;
+  if (settings.checkKey === false) return;
+  try { checkKeyWorks = globalShortcut.register(CHECK_KEY, openCheck); } catch { checkKeyWorks = false; }
+}
+
+function registerCheckIpc() {
+  const fromCheck = (event) => fromApp(event) && !!checkWin && !checkWin.isDestroyed() && event.sender === checkWin.webContents;
+  ipcMain.handle("pdfplus:check-open", (event) => { if (fromApp(event)) openCheck(); return true; });
+  ipcMain.handle("pdfplus:check-close", (event) => { if (fromCheck(event)) checkWin.destroy(); return true; });
+  ipcMain.handle("pdfplus:check-settings", (event) => (fromApp(event) ? checkSettings() : null));
+  ipcMain.handle("pdfplus:check-set", (event, p) => {
+    if (!fromApp(event)) return null;
+    if (p && typeof p.keyOn === "boolean") settings.checkKey = p.keyOn;
+    try { saveSettings(); } catch { /* kept for this run */ }
+    applyCheckKey();
+    return checkSettings();
+  });
+  // The clipboard, for the check window alone: no other page of the app is
+  // handed what the owner copied.
+  ipcMain.handle("pdfplus:check-read", async (event) => {
+    if (!fromCheck(event)) return null;
+    let text = "", html = "";
+    try { text = String((await clipboard.readText()) || "").slice(0, 2000000); } catch { text = ""; }
+    try {
+      for (const it of await clipboard.read()) {
+        if (!it.types.includes("text/html")) continue;
+        const b = await it.getType("text/html");
+        html = (typeof b === "string" ? b : await b.text()).slice(0, 6000000);
+      }
+    } catch { html = ""; }
+    return { text, html };
+  });
+  // A find's words, for Word's Find.
+  ipcMain.handle("pdfplus:check-copy", async (event, t) => {
+    if (!fromCheck(event)) return false;
+    const text = String(t || "").slice(0, 2000);
+    if (!text) return false;
+    try { await clipboard.write([new ClipboardItem({ "text/plain": text })]); return true; } catch { return false; }
+  });
+}
+
 // ---- Start ------------------------------------------------------------------
 
 function lockDownSession(ses) {
@@ -1210,6 +1309,10 @@ function start() {
 
   app.on("web-contents-created", (_e, contents) => guardContents(contents));
   app.on("window-all-closed", () => app.quit());
+  // The Leftover check window goes with the last document window.
+  app.on("browser-window-created", (_e, w) => w.on("closed", () => {
+    if (checkWin && !checkWin.isDestroyed() && !documentWindows().length) checkWin.destroy();
+  }));
   app.on("will-quit", () => { try { globalShortcut.unregisterAll(); } catch { /* none held */ } });
 
   app.whenReady().then(() => {
@@ -1223,6 +1326,8 @@ function start() {
     registerSourceIpc();
     registerBlocksIpc();
     applyBlocksKey();
+    registerCheckIpc();
+    applyCheckKey();
     const first = filesFromArgv(process.argv, process.cwd());
     for (const p of first) grant(p);
     pending.push(...first.map((p) => ({ path: p, name: path.basename(p) })));

@@ -1280,3 +1280,34 @@ body { font-variant-numeric: tabular-nums; }
 /* A continued hearing's flag (resetChip): the motions badge's look; a click says it was checked. */
 .ci-reset-chip { cursor: pointer; }
 .home-app .ci-name-line .ci-reset-chip:hover { background: var(--c-warn-fill); color: var(--c-warn-ink); }
+
+/* --- Weeks ahead: each day weighed by what its motion types have taken ---- */
+.weeks-ahead { margin: 0 0 12px; padding: 8px 14px 10px; border: 1px solid var(--c-border-strong, var(--c-border)); border-radius: var(--r-md, 8px); background: var(--c-card); font-size: 12.5px; }
+.weeks-ahead .wa-head { display: flex; align-items: center; gap: 6px; width: 100%; height: var(--h-ctl, 28px); padding: 0; border: 0; background: none; color: var(--c-text); font: inherit; text-align: left; cursor: pointer; }
+.weeks-ahead .wa-head svg { flex: none; color: var(--c-text-3); }
+.weeks-ahead .wa-title { font-weight: 600; font-size: 13px; }
+.weeks-ahead .wa-sum { margin-left: 10px; color: var(--c-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weeks-ahead .wa-sum.warn { color: var(--c-warn); }
+.weeks-ahead .wa-sum.warn::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--c-warn-fill, var(--c-warn)); }
+.weeks-ahead .wa-grid { display: grid; gap: 6px; margin-top: 6px; }
+.weeks-ahead .wa-week { display: grid; grid-template-columns: minmax(170px, 1.2fr) repeat(5, minmax(0, 1fr)); gap: 6px; align-items: stretch; }
+.weeks-ahead .wa-week-name { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
+.weeks-ahead .wa-week-label { font-weight: 600; color: var(--c-text); }
+.weeks-ahead .wa-week-total { color: var(--c-text-3); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weeks-ahead .wa-day { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "name load" "count count" "bar bar"; align-items: baseline; gap: 2px 6px; min-width: 0; padding: 6px 8px 7px; border: 1px solid var(--c-border); border-radius: var(--r-sm, 6px); background: transparent; color: var(--c-text-2); font: inherit; text-align: left; cursor: pointer; }
+.weeks-ahead .wa-day:hover:not(:disabled) { background: var(--c-card-hover); border-color: var(--c-border-strong, var(--c-border)); }
+.weeks-ahead .wa-day:disabled { cursor: default; }
+.weeks-ahead .wa-day-name { grid-area: name; font-size: 11.5px; font-weight: 600; color: var(--c-text-2); white-space: nowrap; }
+.weeks-ahead .wa-day-load { grid-area: load; font-weight: 600; color: var(--c-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.weeks-ahead .wa-day-count { grid-area: count; min-height: 15px; font-size: 11.5px; color: var(--c-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weeks-ahead .wa-bar { grid-area: bar; display: block; height: 4px; border-radius: 2px; background: var(--c-border); overflow: hidden; }
+.weeks-ahead .wa-bar i { display: block; height: 100%; border-radius: 2px; background: var(--c-text-3); }
+.weeks-ahead .wa-day.today { border-color: var(--c-accent); }
+.weeks-ahead .wa-day.today .wa-day-name { color: var(--c-accent); }
+.weeks-ahead .wa-day.heavy { border-color: var(--c-warn-fill, var(--c-warn)); }
+.weeks-ahead .wa-day.heavy .wa-day-count { color: var(--c-warn); font-weight: 600; }
+.weeks-ahead .wa-day.heavy .wa-bar i { background: var(--c-warn-fill, var(--c-warn)); }
+.weeks-ahead .wa-day.past, .weeks-ahead .wa-day.empty { opacity: 0.55; }
+.weeks-ahead .wa-day.empty .wa-day-load, .weeks-ahead .wa-day.past .wa-day-load, .weeks-ahead .wa-day.alldone .wa-day-load { font-weight: 500; color: var(--c-text-3); }
+.weeks-ahead .wa-basis { margin: 8px 0 0; color: var(--c-text-3); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 900px) { .weeks-ahead .wa-week { grid-template-columns: repeat(5, minmax(0, 1fr)); } .weeks-ahead .wa-week-name { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; } }

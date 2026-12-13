@@ -730,6 +730,21 @@ async function openTextBlocks() {
   else win.focus();
 }
 document.getElementById("text-blocks")?.addEventListener("click", openTextBlocks);
+
+// Leftover check (viewer/markers.js): the draft the owner copied in Word or
+// the Claude chat, checked for what was meant to come out of it. A window of
+// its own (viewer/markers.html): PDF+ opens it on top at the screen's edge,
+// and Ctrl+Alt+J opens it from any program; in the PWA it is a pop-up.
+function openLeftoverCheck() {
+  const nat = window.pdfplusNative;
+  if (nat && typeof nat.openCheck === "function") { nat.openCheck().catch(() => {}); return; }
+  const w = 480, h = 720;
+  const win = window.open(new URL("viewer/markers.html", location.href).href, "pdfplus-leftover-check",
+    `popup,width=${w},height=${h},left=${Math.round(window.screenX + window.outerWidth - w - 40)},top=${Math.round(window.screenY + 60)}`);
+  if (!win) shellToast("The Leftover check window was blocked. Allow pop-ups for this app, then try again.", 6000);
+  else win.focus();
+}
+document.getElementById("leftover-check")?.addEventListener("click", openLeftoverCheck);
 const caseBtn = document.getElementById("open-case");
 if (caseBtn) caseBtn.addEventListener("click", (e) => { e.stopPropagation(); pickCaseFolder({ inWindow: true }); });
 const caseBtn2 = document.getElementById("open-case-tab");
@@ -3657,6 +3672,125 @@ function fitColumns(listEl) {
 
 const LOCKED_STATUS = { text: "Click to allow", title: "The browser wants your leave to read this folder again.", tone: "idle" };
 
+// --- Home: weeks ahead -------------------------------------------------------
+// The upcoming weeks' hearings, each day weighed by what its motion types
+// have taken (viewer/workload.js): the owner (2026-12-13) asked for a weekly
+// workload view to spot heavy days early. A hearing marked done teaches its
+// motion type the time its case folder logged ("Home: time per case"); the
+// samples are kept in localStorage, since a done hearing leaves the list.
+let loadLib = null;
+function loadShut() {
+  try { return localStorage.getItem(loadLib.LOAD_SHUT_KEY) === "1"; } catch { return false; }
+}
+async function weeksAheadModel(sheet, items, timeLog, now) {
+  if (!loadLib) loadLib = await import("./viewer/workload.js");
+  let text = "";
+  try { text = localStorage.getItem(loadLib.LOAD_KEY) || ""; } catch { text = ""; }
+  const store = loadLib.parseStore(text);
+  if (timeLog) {
+    const done = [];
+    for (const it of items) {
+      const p = it.place;
+      if (it.hg.mark !== "done" || !it.hg.date || !p || !(p.kind === "folder" || p.kind === "opened")) continue;
+      const t = timeLib.totalFor(timeLog, p.name);
+      done.push({ name: p.name, date: it.hg.date, motion: it.hg.motion, seconds: t.seconds, text: t.text });
+    }
+    if (loadLib.learn(store, done, now)) {
+      try { localStorage.setItem(loadLib.LOAD_KEY, loadLib.serializeStore(store)); } catch { /* full: learnt again on the next look */ }
+    }
+  }
+  const rates = loadLib.rates(store);
+  const usual = loadLib.usualDay(caseTimeLog());
+  const view = loadLib.weeksAhead(sheet.hearings || [], now, rates, usual);
+  const shut = loadShut();
+  const sig = "load:" + (shut ? "shut" : "open") + JSON.stringify([rates, usual, view.weeks.map((w) => w.days.map((d) => [d.key, d.count, d.left, d.minutes, d.heavy, d.past, d.today]))]);
+  return { rates, usual, view, shut, sig };
+}
+function renderWeeksAhead(box, load, listEl) {
+  if (!box) return;
+  const { view, rates, usual, shut } = load;
+  const any = view.weeks.some((w) => w.count > 0);
+  box.hidden = !any;
+  box.textContent = "";
+  if (!any) return;
+  const heavy = view.weeks.flatMap((w) => w.days).filter((d) => d.heavy);
+  const head = document.createElement("button");
+  head.type = "button";
+  head.className = "wa-head";
+  head.setAttribute("aria-expanded", shut ? "false" : "true");
+  head.title = shut ? "Show the weeks ahead, each day weighed by the time its motion types have taken" : "Hide the weeks";
+  head.innerHTML = `${icon(shut ? "chevron-right" : "chevron-down", { size: 14 })}<span class="wa-title">Weeks ahead</span>`;
+  const sum = document.createElement("span");
+  sum.className = "wa-sum" + (heavy.length ? " warn" : "");
+  sum.textContent = heavy.length
+    ? `${heavy.length} heavy day${heavy.length === 1 ? "" : "s"}: ${heavy.slice(0, 3).map((d) => `${d.weekday}, ${d.label}`).join(" · ")}${heavy.length > 3 ? " · …" : ""}`
+    : "No heavy day";
+  head.appendChild(sum);
+  head.addEventListener("click", () => {
+    try { if (shut) localStorage.removeItem(loadLib.LOAD_SHUT_KEY); else localStorage.setItem(loadLib.LOAD_SHUT_KEY, "1"); } catch { /* ok */ }
+    hearingsShown = "";
+    renderCaseFolders();
+  });
+  box.appendChild(head);
+  if (shut) return;
+  const grid = document.createElement("div");
+  grid.className = "wa-grid";
+  for (const w of view.weeks) {
+    const row = document.createElement("div");
+    row.className = "wa-week";
+    const name = document.createElement("div");
+    name.className = "wa-week-name";
+    const wn = document.createElement("span");
+    wn.className = "wa-week-label";
+    wn.textContent = w.label;
+    const wt = document.createElement("span");
+    wt.className = "wa-week-total";
+    const wm = w.minutes != null ? loadLib.loadText(w.minutes) : "";
+    wt.textContent = w.left ? `${w.left} to work up${wm ? ` · ${wm}` : ""}` : w.count ? "All done" : "Nothing set";
+    name.append(wn, wt);
+    row.appendChild(name);
+    for (const d of w.days) {
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = "wa-day" + (d.heavy ? " heavy" : "") + (d.past ? " past" : "") + (d.today ? " today" : "") + (d.count ? "" : " empty") + (d.count && !d.left && !d.past ? " alldone" : "");
+      cell.dataset.day = d.key;
+      cell.title = loadLib.dayTitle(d, rates) + (d.count && !d.past ? "\nClick to go to this day on the list." : "");
+      const top = document.createElement("span");
+      top.className = "wa-day-name";
+      top.textContent = `${d.weekday} ${d.label.replace(/^\D+/, "")}`;
+      const mid = document.createElement("span");
+      mid.className = "wa-day-load";
+      const dm = d.minutes != null ? loadLib.loadText(d.minutes) : "";
+      mid.textContent = !d.count ? "–" : d.past ? `${d.count}` : !d.left ? "Done" : dm ? `${d.guess ? "~" : ""}${dm}` : `${d.left}`;
+      const sub = document.createElement("span");
+      sub.className = "wa-day-count";
+      sub.textContent = d.heavy ? `Heavy · ${d.left} hearing${d.left === 1 ? "" : "s"}` : d.left && dm ? `${d.left} hearing${d.left === 1 ? "" : "s"}` : d.left ? `hearing${d.left === 1 ? "" : "s"}` : d.count && !d.past ? `${d.count} hearing${d.count === 1 ? "" : "s"}` : d.past && d.count ? "past" : "";
+      const bar = document.createElement("span");
+      bar.className = "wa-bar";
+      const fill = document.createElement("i");
+      const amount = view.timed ? d.minutes : d.left;
+      fill.style.width = view.top > 0 && d.left ? Math.max(4, Math.round((amount / view.top) * 100)) + "%" : "0";
+      bar.appendChild(fill);
+      cell.append(top, mid, sub, bar);
+      if (d.count && !d.past) {
+        cell.addEventListener("click", () => {
+          const h = listEl.querySelector(`.hearing-day[data-day="${d.key}"]`);
+          if (h) h.scrollIntoView({ block: "start", behavior: "smooth" });
+        });
+      } else cell.disabled = true;
+      row.appendChild(cell);
+    }
+    grid.appendChild(row);
+  }
+  box.appendChild(grid);
+  const basis = loadLib.basisText(rates, usual);
+  const foot = document.createElement("p");
+  foot.className = "wa-basis";
+  foot.textContent = basis.text;
+  foot.title = basis.title;
+  box.appendChild(foot);
+}
+
 async function renderHearings(sheet, hv, dlState, now, line) {
   const section = document.getElementById("hearings");
   const listEl = document.getElementById("hearing-list");
@@ -3675,9 +3809,10 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     const p = it.place;
     return timeLog && it.hg.mark === "done" && p && (p.kind === "folder" || p.kind === "opened") ? timeLib.tookText(timeLog, p.name) : null;
   };
+  const load = await weeksAheadModel(sheet, items, timeLog, now);
   // Not redrawn under a note being written; it is once the note is closed.
   if (noteEditing && listEl.contains(document.activeElement)) return;
-  const sig = [sheet.state, sheet.name, sheet.error ? 1 : 0, sheet.readAt, hearingsAll, hearingsPast, hv.pastCount, dlState, downloaded, all.length, open.length,
+  const sig = [load.sig, sheet.state, sheet.name, sheet.error ? 1 : 0, sheet.readAt, hearingsAll, hearingsPast, hv.pastCount, dlState, downloaded, all.length, open.length,
     (calLog || []).map((e) => e.id + (e.undone ? "u" : "") + (e.cleared ? "c" : "") + (e.resolved ? "r" : "")).join(","), calState.waiting, calState.why, calState.refused.length,
     hv.runs ? hv.runs.key : "", Math.floor(now / 120000),
     (hearingEdits || []).length, editsError ? 1 : 0, hv.briefing ? hv.briefing.key || (hv.briefing.none ? "none" : "") : "",
@@ -3780,6 +3915,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
 
   const calBox = document.getElementById("calendar-changes");
   if (calBox) renderCalendarChanges(calBox, sheet, hv.briefing, now);
+  renderWeeksAhead(document.getElementById("weeks-ahead"), load, listEl);
   listEl.textContent = "";
   noteEditing = "";
   const empty = (text) => { const p = document.createElement("p"); p.className = "case-empty"; p.textContent = text; listEl.appendChild(p); };
@@ -3876,6 +4012,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       // tomorrow stand out.
       const head = document.createElement("div");
       head.className = "hearing-day";
+      if (hg.date && timeLib) head.dataset.day = timeLib.dayKey(hg.date);
       const main = document.createElement("span");
       main.className = "hd-day";
       main.textContent = hg.date ? hearingLib.dayText(hg.date, now) : hg.dateText;

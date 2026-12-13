@@ -159,7 +159,7 @@ export function matchKeys(cite) {
   keys.push(cite.key);
   return keys;
 }
-function matchRange(match, files) {
+export function matchRange(match, files) {
   const info = match && files[match.file];
   if (!info) return null;
   const start = Math.max(1, parseInt(match.start, 10) || 1);
