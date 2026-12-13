@@ -67,7 +67,8 @@ import * as LK from "./leaks.js";
 import { folderStatus, opensInPdfMode, runLooksStalled } from "./case-folders.js";
 import { keyLibrary, storeKey, fillKeySelect, keyIds } from "./key-library.js";
 import * as RD from "./redact.js";
-import { buildRedactedPdf, readBadLayerPages, markBadLayerInBytes } from "./pdf-edit.js";
+import { buildRedactedPdf, readBadLayerPages, markBadLayerInBytes, setCitedBranchInBytes, pageCount as pdfPageCount } from "./pdf-edit.js";
+import * as CP from "./cited-pages.js";
 import * as XW from "./xlsx-write.js";
 import * as pdfjsLib from "../pdfjs/build/pdf.mjs";
 import { fontDocument, fontCanvas, renderPageOnto, pageOutputScale, watchPixelRatio } from "./pdf-fonts.js";
@@ -162,6 +163,8 @@ let fileName = "";
 let fileHandle = null;       // FileSystemFileHandle for in-place save
 let openedFile = null;       // the File the open document was read from (__textReaderSource)
 let dirHandle = null;        // the case folder, when one was opened
+let cited = null;            // the folder's cited pages: { dir, store, matches } (CITED PAGES)
+let citedLoad = 0;
 let folderName = "";
 let folderId = "";           // …the id its state is kept under, found again by isSameEntry (dirIdFor)
 let folderIsText = false;    // …and whether it is the Text Files folder rather than a case folder (looksLikeTextFiles)
@@ -3400,6 +3403,7 @@ async function adoptFolderNow(h, { quiet = false, light = false } = {}) {
   // file holding every export, and the one the drafting model was handed.
   folderDocs = light ? [] : (found.combined ? [found.combined].concat(found.docs) : found.docs);
   folderPdfs = light ? [] : found.pdfs;
+  loadCited(light ? null : h); // the cites PDF-Linker could not place (CITED PAGES)
   // …in the order the operator set for this folder, where one was set
   // (THE FOLDER'S ORDER): the combined file first whatever it says.
   if (!light) {
@@ -5116,6 +5120,7 @@ async function letGoOfFolder({ forget = true } = {}) {
   findScanFor = null;
   findShown = { rev: null, docs: null, texts: new Map() };
   dirHandle = null;
+  loadCited(null);
   folderName = "";
   folderId = "";
   folderIsText = false;
@@ -22235,6 +22240,193 @@ async function setBadLayerFromReader(at, on) {
       : `${where}: not marked — ${e && e.message ? e.message : e}`, { error: true, ms: 7000 });
   }
 }
+// ── CITED PAGES: bookmarks at the pages other documents cite ─────────────────
+//
+// The owner (2026-12-12): "add bookmarks in PDFs to pages that are cross
+// listed on other PDFs … And then in PDF+ there would be a way for me to
+// manually match the cite format to the pdf", and "PDF+ writing them is
+// preferable I think, because it is faster". PDF-Linker's full run bookmarks
+// the cites it can place and lists every cite in `Cited Pages.json` in the
+// folder's do-not-share subfolder (cited-pages.js). 🔖 Cited pages shows the
+// sources it could not place; matched here to a PDF, a source's bookmarks
+// are written into that PDF at once and the match is kept in
+// `Cite Matches.json` beside the list for every later run. Real names: the
+// two files never leave that subfolder, and nothing of them goes to an export.
+const citedBtn = $("cited-btn"), citedPop = $("cited-pop");
+async function readCitedIn(h) {
+  for await (const sub of h.values()) {
+    if (sub.kind !== "directory") continue;
+    let fh;
+    try { fh = await sub.getFileHandle(CP.CITED_FILE); } catch { continue; }
+    const store = CP.parseStore(await (await fh.getFile()).text());
+    if (!store) continue;
+    let matches = {};
+    try { matches = CP.parseMatches(await (await (await sub.getFileHandle(CP.MATCHES_FILE)).getFile()).text()); } catch { /* none yet */ }
+    return { dir: sub, store, matches };
+  }
+  return null;
+}
+async function loadCited(h) {
+  const mine = ++citedLoad;
+  let got = null;
+  if (h) { try { got = await readCitedIn(h); } catch { got = null; } }
+  if (mine !== citedLoad) return;
+  cited = got;
+  if (!cited) closeCitedPop();
+  refreshCitedBtn();
+}
+const citedNow = () => CP.withMatches(cited.store, cited.matches);
+function refreshCitedBtn() {
+  if (!citedBtn) return;
+  citedBtn.hidden = !cited;
+  if (!cited) return;
+  const open = CP.openGroups(citedNow(), cited.matches).length;
+  citedBtn.textContent = open ? `🔖 Cited pages (${open})` : "🔖 Cited pages";
+  citedBtn.classList.toggle("attention", open > 0);
+}
+function closeCitedPop() { if (citedPop) { citedPop.hidden = true; citedPop.replaceChildren(); } }
+const citedEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+/** One source to match: what cites it, and the PDF, pages and numbering to say. */
+function citedGroupRow(g) {
+  const row = citedEl("div", "cp-group");
+  row.dataset.key = g.key;
+  row.append(citedEl("div", "cp-name", g.name));
+  row.append(citedEl("div", "cp-sub", `${g.count} cite${g.count === 1 ? "" : "s"} not placed${g.labels.length ? ` (${CP.joinLabels(g.labels)}${g.count > g.labels.length ? ", …" : ""})` : ""}: ${g.examples.join("  ·  ")}`));
+  const line = citedEl("div", "cp-line");
+  const pick = citedEl("select", "cp-file");
+  pick.title = "The PDF this is";
+  pick.append(new Option("Choose its PDF…", ""));
+  const names = folderPdfs.map((p) => p.name).filter((n) => cited.store.files[n]);
+  for (const n of names) pick.append(new Option(n, n));
+  const start = citedEl("input", "cp-start"), end = citedEl("input", "cp-end");
+  for (const [el, ph, tip] of [[start, "1", "The PDF page it starts on (1 where the whole PDF is it)"], [end, "last", "The PDF page it ends on (blank: the PDF's last page)"]]) { el.type = "number"; el.min = "1"; el.placeholder = ph; el.title = tip; }
+  const how = citedEl("select", "cp-how");
+  how.title = "How a cited page number is found in those pages";
+  how.append(new Option("Printed page numbers, else count", "auto"), new Option("Printed page numbers only", "printed"), new Option("Count from the first page", "count"));
+  if (g.key.startsWith("depo")) how.value = "printed";
+  const cover = citedEl("label", "cp-cover");
+  const coverBox = citedEl("input");
+  coverBox.type = "checkbox";
+  coverBox.checked = true;
+  cover.append(coverBox, " starts with a cover sheet");
+  cover.title = "Counting pages: page 1 is the page after the exhibit's cover sheet";
+  cover.hidden = !g.exhibit;
+  const go = citedEl("button", "primary", "Match");
+  go.title = "Bookmark these cites in that PDF now, and keep the match for every later run";
+  go.addEventListener("click", () => {
+    if (!pick.value) { citedNote("Choose the PDF first.", true); return; }
+    const m = { file: pick.value, start: Math.max(1, parseInt(start.value, 10) || 1), numbering: how.value };
+    if (parseInt(end.value, 10) > 0) m.end = parseInt(end.value, 10);
+    if (g.exhibit) { m.exhibit = true; m.cover = coverBox.checked; }
+    setCitedMatch(g.key, m, g.name);
+  });
+  line.append(pick, citedEl("span", "cp-word", "PDF pages"), start, citedEl("span", "cp-word", "to"), end, how, cover, go);
+  row.append(line);
+  return row;
+}
+function citedNote(text, error = false) {
+  const n = citedPop.querySelector(".cp-note");
+  if (n) { n.textContent = text; n.classList.toggle("error", !!error); }
+}
+function renderCitedPop(note = "", error = false) {
+  if (!cited) return closeCitedPop();
+  const now = citedNow();
+  const groups = CP.openGroups(now, cited.matches);
+  const placed = now.filter((c) => c.to).length;
+  const head = citedEl("div", "cp-head");
+  head.append(citedEl("b", "", "Cited pages"), citedEl("span", "", ` — ${placed} of ${now.length} cites bookmarked${groups.length ? `, ${groups.length} source${groups.length === 1 ? "" : "s"} to match` : ""}`));
+  const body = citedEl("div", "cp-body");
+  if (!now.length) body.append(citedEl("p", "cp-empty", "PDF-Linker found no record cites in this folder's separate statements and briefs."));
+  for (const g of groups) body.append(citedGroupRow(g));
+  const keys = Object.keys(cited.matches).sort();
+  if (keys.length) {
+    body.append(citedEl("div", "cp-section", "Matched here"));
+    for (const k of keys) {
+      const m = cited.matches[k];
+      const n = now.filter((c) => c.to && c.to.how === "match" && CP.matchKeys(c).find((x) => Object.prototype.hasOwnProperty.call(cited.matches, x)) === k).length;
+      const sample = cited.store.cites.find((c) => CP.matchKeys(c).includes(k));
+      const row = citedEl("div", "cp-match");
+      const name = sample ? (k.includes("#") ? (sample.key === "ex" ? "" : sample.source + ", ") + `Ex. ${sample.exhibit}` : sample.key === "ex" ? "Ex." : sample.source) : k;
+      row.append(citedEl("span", "cp-name", name), citedEl("span", "cp-sub", ` → ${m.file}, PDF p. ${m.start || 1}${m.end ? `–${m.end}` : " on"} (${n} bookmarked)`));
+      const undo = citedEl("button", "secondary", "Remove");
+      undo.title = "Take this match back: its bookmarks come out of the PDF";
+      undo.addEventListener("click", () => setCitedMatch(k, null, name));
+      row.append(undo);
+      body.append(row);
+    }
+  }
+  const foot = citedEl("div", "cp-actions");
+  const noteEl = citedEl("p", "cp-note" + (error ? " error" : ""), note);
+  const close = citedEl("button", "secondary", "Close");
+  close.addEventListener("click", closeCitedPop);
+  foot.append(noteEl, close);
+  citedPop.replaceChildren(head, body, foot);
+  citedPop.hidden = false;
+  const r = citedBtn.getBoundingClientRect();
+  citedPop.style.top = Math.min(r.bottom + 4, Math.max(4, window.innerHeight - 200)) + "px";
+  citedPop.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 12) + "px";
+  citedPop.style.left = Math.max(4, Math.min(window.innerWidth - citedPop.offsetWidth - 4, r.left)) + "px";
+}
+async function writeHandleBytes(h, data) {
+  const w = await h.createWritable();
+  await w.write(data);
+  await w.close();
+}
+/**
+ * Keep `match` for `key` (null takes it back): the match file first, so a
+ * PDF that cannot be written now is still bookmarked by PDF-Linker's next
+ * run, then the `Cited` branch of every PDF the match moves a cite in or
+ * out of.
+ */
+async function setCitedMatch(key, match, name) {
+  if (!cited) return;
+  const before = citedNow();
+  const next = { ...cited.matches };
+  if (match) next[key] = match; else delete next[key];
+  const after = CP.withMatches(cited.store, next);
+  const changed = CP.filesChanged(before, after, cited.store.files);
+  citedNote("Writing…");
+  try {
+    const fh = await cited.dir.getFileHandle(CP.MATCHES_FILE, { create: true });
+    await writeHandleBytes(fh, CP.matchesText(next));
+  } catch (e) {
+    renderCitedPop(`Not matched: ${CP.MATCHES_FILE} could not be written (${e && e.message ? e.message : e}).`, true);
+    return;
+  }
+  cited.matches = next;
+  const failed = [];
+  let wrote = 0;
+  for (const fileName of changed) {
+    const src = folderPdfs.find((p) => p.name === fileName);
+    try {
+      const h = src && src.handle;
+      if (!h || !h.createWritable) throw new Error("it is not in the folder open");
+      if (h.requestPermission && (await h.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error("writing it was not allowed");
+      const bytes = new Uint8Array(await (await h.getFile()).arrayBuffer());
+      if ((await pdfPageCount(bytes)) !== cited.store.files[fileName].pages) throw new Error("its pages have changed since PDF-Linker last ran");
+      const out = await setCitedBranchInBytes(bytes, CP.citedBranch(after, fileName), CP.BRANCH);
+      if (out) { await writeHandleBytes(h, out); wrote += 1; }
+      pdfCache.delete(fileName);
+    } catch (e) {
+      failed.push(`${fileName}: ${e && e.encrypted ? "the PDF is encrypted" : e && e.message ? e.message : e}`);
+    }
+  }
+  refreshCitedBtn();
+  const mine = (c) => CP.matchKeys(c).find((k) => Object.prototype.hasOwnProperty.call(next, k)) === key;
+  const got = after.filter((c) => mine(c) && c.to).length, of = after.filter(mine).length;
+  let note;
+  if (!match) note = `${name}: the match is taken back${wrote ? ` and its bookmarks are out of ${wrote} PDF${wrote === 1 ? "" : "s"}` : ""}.`;
+  else if (!got) note = `${name}: matched, but none of its ${of} cited place${of === 1 ? "" : "s"} could be found in those pages of ${match.file}. Check the pages and how they are numbered.`;
+  else note = `${name}: ${got} of ${of} cite${of === 1 ? "" : "s"} bookmarked in ${match.file}${got < of ? "; the rest name a page not found there" : ""}.`;
+  if (failed.length) note += ` Not written (PDF-Linker's next full run writes them): ${failed.join("; ")}.`;
+  renderCitedPop(note, failed.length > 0 || (!!match && !got));
+}
+if (citedBtn) {
+  citedBtn.addEventListener("click", () => { if (citedPop.hidden) renderCitedPop(); else closeCitedPop(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !citedPop.hidden) { e.preventDefault(); closeCitedPop(); } });
+  document.addEventListener("mousedown", (e) => { if (!citedPop.hidden && !citedPop.contains(e.target) && e.target !== citedBtn) closeCitedPop(); });
+}
+
 // The side-by-side pane only: not a page swapped ⇄ to its PDF in the text's
 // place, nor PDF mode (the viewer's own pages), where the page's text is not
 // on screen beside it (owner, 2026-11-25).

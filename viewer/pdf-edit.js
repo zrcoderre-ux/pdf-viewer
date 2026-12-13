@@ -161,6 +161,138 @@ export async function markBadLayerInBytes(bytes, pages, on) {
   return doc.save({ useObjectStreams: false });
 }
 
+// ── the `Cited` bookmark branch (cited-pages.js) ─────────────────────────────
+//
+// The pages of this PDF that the case's separate statements and briefs cite,
+// as a top-level branch after the document's own bookmarks. PDF-Linker's full
+// run writes it; the text reader writes it too, the moment the operator
+// matches a cite's source to this PDF (the owner, 2026-12-12: "PDF+ writing
+// them is preferable I think, because it is faster"). Each writer replaces the
+// whole branch, found by its title, and touches no other bookmark.
+
+/**
+ * Replace `doc`'s top-level bookmark titled `title` with `rows` ([level,
+ * title, 1-based page], the first the level-1 header; [] takes the branch
+ * off). Returns true where the outline changed.
+ */
+export function setOutlineBranch(doc, rows, title) {
+  const ctx = doc.context, cat = doc.catalog;
+  const N = (n) => PDFName.of(n);
+  const look = (x) => (x instanceof PDFRef ? ctx.lookup(x) : x);
+  const textOf = (x) => { const v = look(x); return v instanceof PDFString || v instanceof PDFHexString ? v.decodeText() : null; };
+  let rootRef = cat.get(N("Outlines"));
+  let root = look(rootRef);
+  // The top-level items as they stand, the old branch left out.
+  const tops = [];
+  let had = false;
+  if (root instanceof PDFDict) {
+    const seen = new Set();
+    let ref = root.get(N("First"));
+    while (ref instanceof PDFRef && !seen.has(ref.toString())) {
+      seen.add(ref.toString());
+      const item = look(ref);
+      if (!(item instanceof PDFDict)) break;
+      if (textOf(item.get(N("Title"))) === title) had = true; else tops.push(ref);
+      ref = item.get(N("Next"));
+    }
+  }
+  if (!rows.length && !had) return false;
+  // The branch as it stands, read the way it is written: the same rows are
+  // left alone, so a second match that moves nothing here writes no file.
+  if (had && rows.length) {
+    const pageAt = new Map(doc.getPages().map((p, i) => [p.ref.toString(), i + 1]));
+    const now = [];
+    const read = (ref, level, seen) => {
+      while (ref instanceof PDFRef && !seen.has(ref.toString())) {
+        seen.add(ref.toString());
+        const item = look(ref);
+        if (!(item instanceof PDFDict)) return;
+        const d = look(item.get(N("Dest")));
+        now.push([level, textOf(item.get(N("Title"))), d instanceof PDFArray && d.size() ? pageAt.get(String(d.get(0))) || 0 : 0]);
+        read(item.get(N("First")), level + 1, seen);
+        if (level === 1) return;
+        ref = item.get(N("Next"));
+      }
+    };
+    const seen = new Set();
+    let ref = root.get(N("First"));
+    while (ref instanceof PDFRef && !seen.has("t" + ref)) {
+      seen.add("t" + ref);
+      const item = look(ref);
+      if (!(item instanceof PDFDict)) break;
+      if (textOf(item.get(N("Title"))) === title) { read(ref, 1, new Set()); break; }
+      ref = item.get(N("Next"));
+    }
+    if (JSON.stringify(now) === JSON.stringify(rows.map((r) => [r[0], String(r[1]), r[2]]))) return false;
+  }
+  if (!(root instanceof PDFDict) || !(rootRef instanceof PDFRef)) {
+    if (!rows.length) return false;
+    root = ctx.obj({ Type: "Outlines" });
+    rootRef = ctx.register(root);
+    cat.set(N("Outlines"), rootRef);
+  }
+  const pages = doc.getPages();
+  const make = (row, parentRef) => {
+    const page = pages[Math.max(0, Math.min(pages.length - 1, row[2] - 1))];
+    const item = ctx.obj({});
+    item.set(N("Title"), PDFHexString.fromText(String(row[1])));
+    item.set(N("Parent"), parentRef);
+    item.set(N("Dest"), ctx.obj([page.ref, N("XYZ"), PDFNumber.of(0), PDFNumber.of(page.getHeight()), PDFNumber.of(0)]));
+    return ctx.register(item);
+  };
+  const link = (parent, kids) => {
+    kids.forEach((r, i) => {
+      const it = look(r);
+      if (i) it.set(N("Prev"), kids[i - 1]); else it.delete(N("Prev"));
+      if (i < kids.length - 1) it.set(N("Next"), kids[i + 1]); else it.delete(N("Next"));
+    });
+    if (kids.length) { parent.set(N("First"), kids[0]); parent.set(N("Last"), kids[kids.length - 1]); }
+    else { parent.delete(N("First")); parent.delete(N("Last")); }
+  };
+  if (rows.length) {
+    // Built closed, a level under its parent: a row deeper than the one
+    // before it is that one's child.
+    const headRef = make(rows[0], rootRef);
+    const stack = [{ ref: headRef, level: rows[0][0], kids: [] }];
+    const done = [];
+    for (const row of rows.slice(1)) {
+      while (stack.length > 1 && stack[stack.length - 1].level >= row[0]) done.push(stack.pop());
+      const parent = stack[stack.length - 1];
+      const ref = make(row, parent.ref);
+      parent.kids.push(ref);
+      stack.push({ ref, level: row[0], kids: [] });
+    }
+    for (const node of done.concat(stack)) {
+      const it = look(node.ref);
+      link(it, node.kids);
+      if (node.kids.length) it.set(N("Count"), PDFNumber.of(-node.kids.length));
+    }
+    tops.push(headRef);
+  }
+  if (!tops.length) { cat.delete(N("Outlines")); return true; }
+  link(root, tops);
+  // Open items under the root: each top-level item, and what an open one shows.
+  let open = 0;
+  for (const r of tops) {
+    const c = look(r).get(N("Count"));
+    open += 1 + (c instanceof PDFNumber && c.asNumber() > 0 ? c.asNumber() : 0);
+  }
+  root.set(N("Count"), PDFNumber.of(open));
+  return true;
+}
+
+/**
+ * `bytes` with its `title` bookmark branch set to `rows`, or null where the
+ * PDF needs no change. For the text reader, which reads the file fresh and
+ * writes this back. Refuses an encrypted file.
+ */
+export async function setCitedBranchInBytes(bytes, rows, title) {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
+  if (doc.isEncrypted) throw Object.assign(new Error("the PDF is encrypted"), { encrypted: true });
+  if (!setOutlineBranch(doc, rows, title)) return null;
+  return doc.save({ useObjectStreams: false });
+}
+
 // Reorder / rotate / delete pages in one pass. `plan` is the desired final page
 // list: an array of { srcIndex, rotate } where srcIndex is the 0-based page in
 // the source and rotate is extra clockwise rotation in degrees (0/90/180/270).

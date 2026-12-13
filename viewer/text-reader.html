@@ -23,6 +23,7 @@
     <!-- PDF mode: the case folder's PDFs in the full PDF viewer, in this tab,
          and the same button back to the text (text-reader.js, "PDF mode").
          The controls after it are shown only while it is on. -->
+    <button id="cited-btn" hidden aria-haspopup="dialog" title="The pages of this folder's PDFs that its separate statements and briefs cite. PDF-Linker bookmarks the cites it can place; the ones it could not are listed here, a source at a time, to match to a PDF. A match is bookmarked in that PDF at once and kept for every later run">🔖 Cited pages</button>
     <button id="pdf-mode-btn" title="PDF mode — the case folder's PDFs in the full PDF viewer, with every one of its tools (comments, Fill &amp; Sign, edit text, organize pages, redact, OCR…), at the page you are reading. Press it again to come back to the text, at the page the PDF was on (Ctrl+Shift+M)" aria-pressed="false" disabled>📑 PDF mode</button>
     <span id="pm-controls" class="pm-controls" hidden>
       <span id="pm-folder" class="pm-folder"></span>
@@ -508,6 +509,7 @@
     <div class="sp-actions"><button id="pdf-pick" class="secondary" title="Choose the PDF by hand — for a combined file, select every member's PDF at once and each is matched to its document">Pick PDFs…</button><button id="swap-close" class="secondary">Close</button></div>
     <p class="sp-note" id="swap-pop-note"></p>
   </div>
+  <div id="cited-pop" hidden role="dialog" aria-label="Cited pages"></div>
   <div id="diag-pop" hidden role="dialog" aria-label="Diagnose this page">
     <div class="dg-head"><b id="diag-pop-where"></b></div>
     <div class="dg-actions"><button id="diag-report" class="primary" title="PDF-Linker reports on this PDF page: its pictures, its text layers, its marks, every OCR decision with the numbers behind it and the export's reading — every letter and digit masked, so it can be pasted into a chat">Page report</button></div>
