@@ -2678,3 +2678,22 @@ Where a document on screen is a separate statement, **▦ Fact table** lays its 
 ## Cited pages
 
 PDF-Linker bookmarks each PDF at the pages the folder's separate statements and briefs cite: a **Cited** branch in the PDF's bookmarks, one entry per citing document, and under it one per cited page ("p. 45 (UMF 4, 7)"). A cite it cannot place is never guessed. With the case folder open, **🔖 Cited pages** lists the sources it could not place, each with the cites as written. Pick the PDF a source is, the PDF pages it runs from and to, and how its pages are numbered, then **Match**: the bookmarks are written into that PDF at once, and the match is kept for every later run. **Remove** takes a match back.
+
+## Objections
+
+With the case folder open, **⚖ Objections** lists a document's numbered evidentiary objections in a grid: the number, the evidence each addresses, the material objected to, the grounds asserted, and a box each for **Sustained**, **Overruled** and **In part**. The document named for objections is shown first; choose any other export at the top. Nothing is drafted for you: the objections are found by their shape, a table drawn with ruled columns or the form "Objection Number 1 / Material Objected to: / Grounds for Objection:", and a table with no drawn rules is not read.
+
+Tick a box to rule. On a sustained row the grounds the party stated appear as buttons; tick the one the ruling rests on (a single stated ground is ticked for you), or add one with **+ ground**. The line under them shows what will print, and words typed there print instead: a ground not on the list, or one sentence of explanation. The box at the head of the row is the evidence as the list will name it ("Vega Decl., ¶ 6"); it is read off the objection and can be typed over or cleared. On a row the keys **S**, **O** and **P** rule, **X** clears, **1**-**9** tick a ground, the arrows move, and **Enter** (or the number) shows the objection in its document.
+
+**Copy rulings** puts the section on the clipboard in the ruling's list form, the objections not ruled on skipped:
+
+```
+EVIDENTIARY OBJECTIONS
+
+Objection 1 (Vega Decl., ¶ 4). Overruled.
+Objection 4 (Vega Decl., ¶ 6). Sustained. Lacks foundation. (Evid. Code, § 403.)
+```
+
+Where the party cited an Evidence Code section with a ground, that section prints; otherwise the list's own does, and a ground with no one section (speculation, argumentative) prints none. Two options: one line for a run of objections ruled alike ("Objections 5 through 9. Overruled."), and, on summary judgment, one sentence that the objections left unruled need no ruling. Where more than one document carries rulings, each set is headed by its title, which the box at the top right changes. **Overrule the rest** overrules every row not yet ruled on, with an Undo.
+
+The rulings are kept in `Objection Rulings.json` in the case folder as you make them. The grid shows real names as the pages do; the file and the copy carry the pseudonyms, as every copy from the reader does.
