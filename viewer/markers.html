@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  Leftover check: the window. The draft copied in Word or in the Claude chat
+  is read off the clipboard and everything still to come out of it is listed:
+  an unfilled blank, empty brackets, a bracketed note such as [DATE CHECK],
+  TK, XX, Word's own placeholders, text still highlighted. What counts is in
+  markers.js; this page and markers-ui.js are the window around it. The draft
+  is never stored.
+-->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="citation-linker" content="own">
+  <title>Leftover check</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="snippets.css">
+  <link rel="stylesheet" href="markers.css">
+  <script src="theme-boot.js"></script>
+</head>
+<body>
+  <div id="main" class="view">
+    <header class="top head">
+      <div id="verdict" class="verdict" role="status" aria-live="polite">Leftover check</div>
+      <div id="kinds" class="kinds"></div>
+      <div id="checked" class="checked"></div>
+    </header>
+    <div id="how" class="how" hidden>
+      <p><strong>Copy your draft, then check it.</strong></p>
+      <ol>
+        <li>In Word, or in the Claude chat, select the draft (<kbd>Ctrl+A</kbd> in Word) and press <kbd>Ctrl+C</kbd>.</li>
+        <li id="how-press">Press <kbd id="how-key">Ctrl+Alt+J</kbd>, or <strong>Check again</strong> below.</li>
+      </ol>
+      <p class="hint">You can also press <kbd>Ctrl+V</kbd> in this window. The draft is read here and never kept.</p>
+    </div>
+    <div id="finds" class="finds" role="list" aria-label="Leftovers"></div>
+    <footer class="foot">
+      <button id="again" class="btn primary" title="Read the text copied now and check it (Enter)">Check again</button>
+      <span id="status" class="status" role="status" aria-live="polite"></span>
+      <span class="spacer"></span>
+      <button id="settings" class="btn" title="The key that opens this window, your own markers, and what you said never to flag">Settings</button>
+    </footer>
+  </div>
+
+  <div id="prefs" class="view" hidden>
+    <header class="top"><h1>Settings</h1></header>
+    <div class="form">
+      <div id="p-native">
+        <label class="check"><input id="p-key" type="checkbox"><span>Check the copied draft from any program with <kbd id="p-key-name">Ctrl+Alt+J</kbd></span></label>
+        <p id="p-key-note" class="hint"></p>
+      </div>
+      <h2>Your own markers</h2>
+      <p class="hint">One a line. Each is found wherever it stands as a whole word, whatever its capitals. Brackets, TK, XX and the rest are always checked.</p>
+      <textarea id="p-custom" rows="5" spellcheck="false" aria-label="Your own markers, one a line"></textarea>
+      <h2>Never flagged</h2>
+      <p id="p-ignore-note" class="hint"></p>
+      <div id="p-ignore" class="ignore"></div>
+    </div>
+    <footer class="foot"><button id="p-done" class="btn primary">Done</button></footer>
+  </div>
+
+  <script type="module" src="markers-ui.js"></script>
+</body>
+</html>

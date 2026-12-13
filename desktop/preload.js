@@ -86,6 +86,15 @@ contextBridge.exposeInMainWorld("pdfplusNative", {
     if (typeof b.paste === "boolean") out.paste = b.paste;
     return ipcRenderer.invoke("pdfplus:blocks-set", out);
   },
+  // Leftover check (main.js, "Leftover check"): its window opened and closed,
+  // the clipboard read for it (the draft the owner copied), a find's words
+  // copied for Word's Find, and its key's setting.
+  openCheck: () => ipcRenderer.invoke("pdfplus:check-open"),
+  checkClose: () => ipcRenderer.invoke("pdfplus:check-close"),
+  checkRead: () => ipcRenderer.invoke("pdfplus:check-read"),
+  checkCopy: (t) => ipcRenderer.invoke("pdfplus:check-copy", String(t || "")),
+  checkSettings: () => ipcRenderer.invoke("pdfplus:check-settings"),
+  checkSet: (p) => ipcRenderer.invoke("pdfplus:check-set", p && typeof p.keyOn === "boolean" ? { keyOn: p.keyOn } : {}),
   onOpenFiles: (cb) => {
     ipcRenderer.on("pdfplus:open-files", (_e, files) => cb(files));
     ipcRenderer.send("pdfplus:open-files-ready");

@@ -730,6 +730,21 @@ async function openTextBlocks() {
   else win.focus();
 }
 document.getElementById("text-blocks")?.addEventListener("click", openTextBlocks);
+
+// Leftover check (viewer/markers.js): the draft the owner copied in Word or
+// the Claude chat, checked for what was meant to come out of it. A window of
+// its own (viewer/markers.html): PDF+ opens it on top at the screen's edge,
+// and Ctrl+Alt+J opens it from any program; in the PWA it is a pop-up.
+function openLeftoverCheck() {
+  const nat = window.pdfplusNative;
+  if (nat && typeof nat.openCheck === "function") { nat.openCheck().catch(() => {}); return; }
+  const w = 480, h = 720;
+  const win = window.open(new URL("viewer/markers.html", location.href).href, "pdfplus-leftover-check",
+    `popup,width=${w},height=${h},left=${Math.round(window.screenX + window.outerWidth - w - 40)},top=${Math.round(window.screenY + 60)}`);
+  if (!win) shellToast("The Leftover check window was blocked. Allow pop-ups for this app, then try again.", 6000);
+  else win.focus();
+}
+document.getElementById("leftover-check")?.addEventListener("click", openLeftoverCheck);
 const caseBtn = document.getElementById("open-case");
 if (caseBtn) caseBtn.addEventListener("click", (e) => { e.stopPropagation(); pickCaseFolder({ inWindow: true }); });
 const caseBtn2 = document.getElementById("open-case-tab");
