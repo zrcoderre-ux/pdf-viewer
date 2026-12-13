@@ -77,6 +77,7 @@ import * as RO from "./roster.js";
 import * as PN from "./page-notes.js";
 import * as SS from "./separate-statement.js";
 import * as FC from "./fact-cites.js";
+import * as DE from "./duplicate-exhibits.js";
 import * as XW from "./xlsx-write.js";
 import * as pdfjsLib from "../pdfjs/build/pdf.mjs";
 import { fontDocument, fontCanvas, renderPageOnto, pageOutputScale, watchPixelRatio } from "./pdf-fonts.js";
@@ -177,6 +178,7 @@ let folderName = "";
 let folderId = "";           // …the id its state is kept under, found again by isSameEntry (dirIdFor)
 let folderIsText = false;    // …and whether it is the Text Files folder rather than a case folder (looksLikeTextFiles)
 let folderDocs = [];         // [{ name, handle, quarantined }]
+let dupes = null;            // the folder's exhibits that repeat: { docs, seq, items, result } (DUPLICATE EXHIBITS)
 let folderLight = false;     // …attached for its key alone, the whole folder having taken the reader down last time
 // THE WHOLE FOLDER, ALWAYS (the ask below is gone: see ASK_FOLDER_KEY). A file opened from a case
 // folder the reader knows brings the whole folder with it — the other exports,
@@ -3429,6 +3431,7 @@ async function adoptFolderNow(h, { quiet = false, light = false } = {}) {
     folderPdfs = DO.applyOrder(folderPdfs, ord.pdfs);
   }
   folderLight = light;
+  scheduleDupes(); // the exhibits attached more than once (DUPLICATE EXHIBITS)
   // The same folder read again: the documents on the reel and in the store
   // are its documents still, found again by name in the list just read.
   if (same && folderDocs.length) relinkFolderDocs();
@@ -5146,6 +5149,7 @@ async function letGoOfFolder({ forget = true } = {}) {
   folderIsText = false;
   folderDocs = [];
   folderPdfs = [];
+  scheduleDupes();
   flagsFor = null;
   paintWindowTitle();
   // The document stays, on its own, under the key that stays: its spots are
@@ -22285,6 +22289,149 @@ async function setBadLayerFromReader(at, on) {
       : `${where}: not marked — ${e && e.message ? e.message : e}`, { error: true, ms: 7000 });
   }
 }
+// ── DUPLICATE EXHIBITS: the same document attached to several declarations ───
+//
+// The owner (2026-12-13): "Duplicate exhibit finder. Flag when the same
+// document is attached to several declarations, so you read it once." With a
+// case folder open the reader cuts every export into its exhibits and
+// compares their words (duplicate-exhibits.js: rules over the text, no
+// model). Where two are one document, or one is part of another, ⧉ Duplicate
+// exhibits is shown with how many documents repeat; the popup lists each with
+// the copy to read first, and a click goes to the exhibit's page in the text
+// (↗ opens its PDF there). Nothing is written anywhere: the list is worked
+// out again from the exports each time the folder is read.
+const dupeBtn = $("dupe-btn"), dupePop = $("dupe-pop");
+let dupeLoad = 0, dupeTimer = null;
+const dupesStale = () => !dupes || dupes.docs !== folderDocs || dupes.seq !== unsavedSeq;
+function scheduleDupes() {
+  clearTimeout(dupeTimer);
+  dupeLoad++;
+  dupes = null;
+  closeDupePop();
+  refreshDupeBtn();
+  if (!dirHandle || folderLight || folderIsText) return;
+  dupeTimer = setTimeout(() => { loadDupes(); }, 1200);
+}
+/** Read every export of the folder for its exhibits and compare them. */
+async function loadDupes() {
+  const mine = ++dupeLoad;
+  const docs = folderDocs, seq = unsavedSeq;
+  const items = [];
+  let clock = await idleClock();
+  for (const d of docs) {
+    if (d.combined || d.md) continue; // the combined file is every export again
+    let pages;
+    try { pages = TD.parseExport((await readDoc(d)).text).pages; } catch { continue; }
+    if (mine !== dupeLoad) return;
+    for (const e of DE.exhibitsOf(pages)) {
+      const last = pages[e.at + e.count - 1];
+      items.push({ d, ident: e.ident, at: e.at, count: e.count, from: PS.pdfPageOf(pages[e.at]), to: PS.pdfPageOf(last), runs: DE.runsOf(e.lines) });
+    }
+    if (!clock || clock.timeRemaining() < SLICE_LEFT) { clock = await idleClock(); if (mine !== dupeLoad) return; }
+  }
+  const result = DE.compare(items);
+  for (const it of items) it.runs = null; // the sets are large and done with
+  if (mine !== dupeLoad) return;
+  dupes = { docs, seq, items, result };
+  refreshDupeBtn();
+  if (dupePop && !dupePop.hidden) renderDupePop();
+}
+function refreshDupeBtn() {
+  if (!dupeBtn) return;
+  const n = dupes ? dupes.result.groups.length + dupes.result.parts.length : 0;
+  dupeBtn.hidden = !n;
+  if (n) dupeBtn.textContent = `⧉ Duplicate exhibits (${n})`;
+}
+function closeDupePop() { if (dupePop) { dupePop.hidden = true; dupePop.replaceChildren(); } }
+const dupeDocName = (it) => TD.docLabel(shownDocName(it.d.name));
+/** Go to an exhibit's first page in the text, opening its document where it is not on screen. */
+async function goToDupe(it) {
+  const find = () => {
+    if (!doc) return -1;
+    const m = reel.find((x) => x.d === it.d);
+    if (m) return it.at < m.count ? m.from + it.at : -1;
+    return !reel.length && fileHandle === it.d.handle && it.at < doc.pages.length ? it.at : -1;
+  };
+  let i = find();
+  if (i < 0) {
+    if (!folderDocs.includes(it.d)) { toast(`${dupeDocName(it)} is not among the case folder's documents any more.`, { error: true }); return; }
+    if (!(await openFolderDoc(it.d))) return;
+    i = find();
+  }
+  if (i < 0) { toast(`${dupeDocName(it)} no longer has that page.`, { error: true }); return; }
+  closeDupePop();
+  goToPageFromList(doc.pages[i]);
+}
+/** One exhibit: its label and document as a link to its page, its pages, and ↗ for the PDF. */
+function dupeMember(it, lead) {
+  const row = citedEl("div", "de-member");
+  if (lead) row.append(citedEl("span", "de-lead", lead));
+  const a = citedEl("a", "de-go", `Ex. ${it.ident} to ${dupeDocName(it)}`);
+  a.href = "#";
+  a.title = "Go to this exhibit's first page in the text";
+  a.addEventListener("click", (e) => { e.preventDefault(); goToDupe(it); });
+  row.append(a);
+  const pages = it.count + (it.count === 1 ? " page" : " pages") + (it.from != null ? ", " + DE.pagesText(it.from, it.to) : "");
+  row.append(citedEl("span", "de-sub", pages));
+  const src = pdfOfExportDoc(it.d);
+  if (src && it.from != null) {
+    const b = citedEl("button", "secondary", "↗ PDF");
+    b.title = `Open ${src.name} at PDF page ${it.from}`;
+    b.addEventListener("click", () => openPdfSrcInTab(src, it.from));
+    row.append(b);
+  }
+  return row;
+}
+function renderDupePop(note = "") {
+  if (!dupes) return closeDupePop();
+  const { items, result } = dupes;
+  const head = citedEl("div", "de-head");
+  const g = result.groups.length, p = result.parts.length;
+  head.append(citedEl("b", "", "Duplicate exhibits"), citedEl("span", "", ` — ${items.length} exhibit${items.length === 1 ? "" : "s"} read: ${g} attached more than once${p ? `, ${p} part of a longer one` : ""}`));
+  const body = citedEl("div", "de-body");
+  for (const grp of result.groups) {
+    const box = citedEl("div", "de-group");
+    box.append(dupeMember(items[grp.members[0]], "Read"));
+    for (const m of grp.members.slice(1)) box.append(dupeMember(items[m], "Same as it"));
+    box.append(citedEl("div", "de-sub", DE.shareText(grp.share)));
+    body.append(box);
+  }
+  if (p) body.append(citedEl("div", "de-section", "Part of a longer exhibit"));
+  for (const part of result.parts) {
+    const box = citedEl("div", "de-group");
+    box.append(dupeMember(items[part.whole], "Read"), dupeMember(items[part.part], "Part of it"));
+    box.append(citedEl("div", "de-sub", `${Math.round(part.share * 100)}% of the shorter one's text is in the longer`));
+    body.append(box);
+  }
+  const foot = citedEl("div", "de-actions");
+  const said = result.blank ? `${result.blank} exhibit${result.blank === 1 ? " has" : "s have"} too little text to compare (a picture, or a page not read). ` : "";
+  const noteEl = citedEl("p", "de-note", note || said + "Compared by their words alone: two papers on one printed form can read as mostly the same.");
+  const copy = citedEl("button", "primary", "Copy list");
+  copy.title = "Copy this list, in the pseudonyms";
+  copy.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(DE.listText(items, result, (it) => TD.docLabel(it.d.name))); renderDupePop("Copied, in the pseudonyms."); }
+    catch (e) { renderDupePop("Not copied: " + (e && e.message ? e.message : e)); }
+  });
+  const close = citedEl("button", "secondary", "Close");
+  close.addEventListener("click", closeDupePop);
+  foot.append(noteEl, copy, close);
+  dupePop.replaceChildren(head, body, foot);
+  dupePop.hidden = false;
+  const r = dupeBtn.getBoundingClientRect();
+  dupePop.style.top = Math.min(r.bottom + 4, Math.max(4, window.innerHeight - 200)) + "px";
+  dupePop.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 12) + "px";
+  dupePop.style.left = Math.max(4, Math.min(window.innerWidth - dupePop.offsetWidth - 4, r.left)) + "px";
+}
+if (dupeBtn) {
+  dupeBtn.addEventListener("click", () => {
+    if (!dupePop.hidden) { closeDupePop(); return; }
+    renderDupePop();
+    if (dupesStale()) loadDupes(); // an edit since: the list is read again under the popup
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !dupePop.hidden) { e.preventDefault(); closeDupePop(); } });
+  document.addEventListener("mousedown", (e) => { if (!dupePop.hidden && !dupePop.contains(e.target) && e.target !== dupeBtn) closeDupePop(); });
+}
+
 // ── CITED PAGES: bookmarks at the pages other documents cite ─────────────────
 //
 // The owner (2026-12-12): "add bookmarks in PDFs to pages that are cross

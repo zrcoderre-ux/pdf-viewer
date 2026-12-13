@@ -252,6 +252,7 @@ viewer/objections.js                 Text reader's Objections grid: objections r
 viewer/judicial-notice.js            Text reader's Judicial notice grid: a request's items read off an export, the rulings kept, the list in house form (pure; test-judicial-notice.mjs)
 viewer/roster.js                     The party roster: parties and roles read off a caption, kept by case number for the Text blocks picker (pure; test-roster.mjs)
 viewer/cite-list.js                  The authorities list for a Lexis check: Style Manual form, pin pages, the copied list (pure; test-cite-list.mjs)
+viewer/duplicate-exhibits.js         Text reader's Duplicate exhibits: exports cut into exhibits, compared by their words (pure; test-duplicate-exhibits.mjs)
 viewer/cited-pages.js                Text reader's Cited pages: a cite's source matched to a PDF, the Cited bookmark branch (pure; test-cited-pages.mjs)
 viewer/cite-check.js                 Text reader's Cited pages: cites to an exhibit, paragraph or page the evidence does not have (pure; test-cite-check.mjs)
 viewer/separate-statement.js         Text reader's Fact table: a separate statement's rows, evidence, status, filter and sort (pure; test-separate-statement.mjs)

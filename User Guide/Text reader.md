@@ -2677,6 +2677,12 @@ Where a document on screen is a separate statement, **▦ Fact table** lays its 
 
 With the case folder open, the table has a **Briefs** column: for each fact, the pages of the folder's briefs that cite it by number ("UMF 12", "UMF Nos. 3-5", "SSUF ¶ 12", "AMF 2"), a brief a line. A page opens that brief's PDF there in a new tab. A disputed fact no brief cites reads **No brief cites it**, and **Not in a brief** shows only the facts no brief cites; pressed together with **Disputed**, it shows the disputed facts nobody discusses. The Briefs heading sorts by how many pages cite a fact, the uncited first. Nothing reads the argument itself: a brief that discusses a fact without citing its number is not listed. The separate statements, declarations, exhibits, objections and orders are not read as briefs, and a brief is read as its file was last saved.
 
+## Duplicate exhibits
+
+Where the same document is attached to a case folder's papers more than once, **⧉ Duplicate exhibits** appears in the top bar with how many repeat. It lists each one with the copy to read first and the exhibits that are the same as it, and, separately, an exhibit that is part of a longer one (an excerpt). Each row says how much of the text is the same. Click an exhibit to go to its first page; **↗ PDF** opens its PDF there; **Copy list** copies the list in the pseudonyms.
+
+It compares the words of the text files, by rule. An exhibit with no text (a photograph, a page not read) cannot be compared, and two papers filled in on one printed form can read as mostly the same.
+
 ## Cited pages
 
 PDF-Linker bookmarks each PDF at the pages the folder's separate statements and briefs cite: a **Cited** branch in the PDF's bookmarks, one entry per citing document, and under it one per cited page ("p. 45 (UMF 4, 7)"). A cite it cannot place is never guessed. With the case folder open, **🔖 Cited pages** lists the sources it could not place, each with the cites as written. Pick the PDF a source is, the PDF pages it runs from and to, and how its pages are numbered, then **Match**: the bookmarks are written into that PDF at once, and the match is kept for every later run. **Remove** takes a match back.
