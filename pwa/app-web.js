@@ -4018,6 +4018,19 @@ async function renderHearings(sheet, hv, dlState, now, line) {
         b.querySelector(".ci-name-line").appendChild(badge);
       }
     }
+    // The other motions set in the case, on other days (E-Court Suite's
+    // `otherMotions`): said quietly by the name, for the context before the
+    // work starts, so not on a row done or off calendar.
+    if (!hg.mark) {
+      const also = hearingLib.otherMotionsChip(hearingLib.otherMotions(briefingsOf(hg, hv.briefing), hearingLib.isoOfDay(new Date(now))));
+      if (also) {
+        const chip = document.createElement("span");
+        chip.className = also.count > 1 ? "ci-also-chip count" : "ci-also-chip";
+        chip.textContent = also.text;
+        chip.title = also.title;
+        b.querySelector(".ci-name-line").appendChild(chip);
+      }
+    }
     // A new filing posted on eCourt and not downloaded (newFilingFlags).
     {
       const flag = hv.newFiling && hv.newFiling.get(it);

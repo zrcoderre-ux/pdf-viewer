@@ -1401,6 +1401,50 @@ function defaultConflictChip(dc) {
   return { label: osc ? "OSC DJ" : "Vacate", state: "missing", mark: "!", title, due: day ? `Set ${day}` : "" };
 }
 
+// The other motions set in a hearing's case (the owner, 2026-12-13: "Pending
+// motions in a case. Show other motions set in the same case ... so you know
+// the context before you start"). E-Court Suite 3.49.53+ lists them on each
+// entry off the case's Hearings tab (`otherMotions`: [{ caption, day, iso }],
+// its caseMotionsFor, the entry's own day left out; absent where the tab was
+// not read). Not the Claude runs, which stay the last 7 days' only.
+/** A Date's own day as "YYYY-MM-DD", on this computer's clock. */
+export const isoOfDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/**
+ * The other motions set in the case of a hearing row, from the row's briefing
+ * `entries` (briefingsFor): those from `today` ("YYYY-MM-DD") on and not on
+ * the row's own day, once each, soonest first: [{ caption, iso, day }], `day`
+ * "M/D", with the year where it is not today's.
+ */
+export function otherMotions(entries, today) {
+  const own = new Set((entries || []).map((e) => e && e.day).filter(Boolean));
+  const seen = new Set();
+  const out = [];
+  for (const e of entries || []) {
+    for (const m of (e && Array.isArray(e.otherMotions) ? e.otherMotions : [])) {
+      const d = m && String(m.iso || "").match(/^(\d{4})-(\d\d)-(\d\d)$/);
+      const caption = m && String(m.caption || "").replace(/\s+/g, " ").trim();
+      if (!d || !caption || own.has(m.iso) || (today && m.iso < today)) continue;
+      const key = m.iso + "|" + caption.toLowerCase().replace(/[^a-z0-9]+/g, "");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const sameYear = !today || today.slice(0, 4) === d[1];
+      out.push({ caption, iso: m.iso, day: `${+d[2]}/${+d[3]}${sameYear ? "" : "/" + d[1].slice(2)}` });
+    }
+  }
+  return out.sort((a, b) => (a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : 0));
+}
+
+/** The chip for them by the case name: { text, title, count }, or null with none. One motion is named on the chip; more are counted, and listed on its hover. */
+export function otherMotionsChip(list) {
+  if (!list || !list.length) return null;
+  const cut = (s) => (s.length > 34 ? s.slice(0, 33).trimEnd() + "…" : s);
+  const text = list.length === 1 ? `Also set: ${cut(list[0].caption)} ${list[0].day}` : `Also set: ${list.length} motions`;
+  const title = (list.length === 1 ? "Another motion is set in this case" : `${list.length} other motions are set in this case`)
+    + " (eCourt's Hearings tab, as E-Court Suite last read it):\n" + list.map((m) => `• ${m.day}  ${m.caption}`).join("\n");
+  return { text, title, count: list.length };
+}
+
 /**
  * The chips a hearing row shows for its briefing: [{ label, state, mark,
  * title, due }], `due` the line under the label ("Due 11/14", "" with none), `state` the colour ("filed" green, "late" and "missing" red,

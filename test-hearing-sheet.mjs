@@ -23,7 +23,7 @@ import { makeZip } from "./viewer/zip.js";
 import { zipEntries, readEntry } from "./viewer/xlsx-read.js";
 import {
   readHearings, parseStyles, caseNumbersIn, caseNumberOfUrl, markOfColor, serialToDate, textToDate, headerColumns,
-  hyperlinkOfFormula, dateNote, namesMatch, parseBriefing, briefingFor, briefingChips, BRIEFING_FILE, parseBriefingFile, refreshText, markHearing, looseFileCounts, placeMatches, findPlace, placeText, placeStale, PLACE_STALE_MS, upcoming, dayText, daysAway, daysAwayText, buttonsPinned, shortDate, hearingForPlace, nameWords,
+  hyperlinkOfFormula, dateNote, namesMatch, parseBriefing, briefingFor, briefingChips, otherMotions, otherMotionsChip, BRIEFING_FILE, parseBriefingFile, refreshText, markHearing, looseFileCounts, placeMatches, findPlace, placeText, placeStale, PLACE_STALE_MS, upcoming, dayText, daysAway, daysAwayText, buttonsPinned, shortDate, hearingForPlace, nameWords,
   fillEcourtLinks, ecourtUrlOf, briefingsFor, motionTag, caseWindowUrl, caseWindowKey,
   pdfCountAt, logPdfCount, newPostings, newFilingFlag, homeKeyAction, hearingToWork, HOME_KEYS, caseSearch,
 } from "./viewer/hearing-sheet.js";
@@ -288,6 +288,16 @@ check("a paper picked by hand says so", briefingChips({ kind: "motion", opp: slo
   check("a minor's compromise: no Opp or Rep chip with no opposition filed", [mc(slot("missing", "Not Filed")), mc(slot("pending")), mc(null), mc(slot("missing"), "PetitiontoApproveCompromiseofDisputedClaimforMinororPersonwithaDisability")], [["Mot"], ["Mot"], ["Mot"], ["Mot"]]);
   check("…but both once an opposition is on file", mc(slot("filed")), ["Mot", "Opp", "Rep"]);
   check("…and an ordinary motion, or a 998 offer to compromise, keeps its Opp (no Rep with no opposition filed)", [mc(slot("missing"), "Motion to Compel"), mc(slot("missing"), "Motion to Tax Costs re Offer to Compromise")], [["Mot", "Opp"], ["Mot", "Opp"]]);
+}
+{
+  // The other motions set in the case (E-Court Suite's otherMotions), synthetic.
+  const om = [{ caption: "Motion for Summary Judgment", day: "3/4/27", iso: "2027-03-04" }, { caption: "Motion to Compel Further Responses to Form Interrogatories, Set One", day: "1/12/27", iso: "2027-01-12" }, { caption: "Demurrer", day: "12/1/26", iso: "2026-12-01" }];
+  const row = [{ day: "2026-12-16", otherMotions: om }, { day: "2026-12-16", otherMotions: om.concat([{ caption: "Motion to  Strike", iso: "2026-12-16" }, { caption: "OSC Re: Default Judgment", iso: "2026-12-30" }]) }];
+  const list = otherMotions(row, "2026-12-14");
+  check("other motions set in the case: soonest first, once each, none past or on the row's own day", list.map((m) => [m.day, m.caption]), [["12/30", "OSC Re: Default Judgment"], ["1/12/27", "Motion to Compel Further Responses to Form Interrogatories, Set One"], ["3/4/27", "Motion for Summary Judgment"]]);
+  check("…several are counted on the chip and listed on its hover", [otherMotionsChip(list).text, otherMotionsChip(list).title.split("\n").length], ["Also set: 3 motions", 4]);
+  check("…one is named, cut where long", [otherMotionsChip(list.slice(0, 1)).text, otherMotionsChip(list.slice(1, 2)).text], ["Also set: OSC Re: Default Judgment 12/30", "Also set: Motion to Compel Further Response… 1/12/27"]);
+  check("…none, or an entry from before E-Court Suite listed them: no chip", [otherMotionsChip(otherMotions([{ day: "2026-12-16", otherMotions: [] }], "2026-12-14")), otherMotionsChip(otherMotions([{ day: "2026-12-16" }], "2026-12-14"))], [null, null]);
 }
 check("an OSC is one chip", briefingChips(entries[2]).map((c) => [c.label, c.state, c.mark]), [["Defaults", "missing", "!"]]);
 check("an OSC with only Does left is amber, not red", briefingChips({ kind: "osc", osc: { text: "ⓘ Only Does not dismissed: Does 1 through 20", state: "note" } }).map((c) => [c.label, c.state, c.mark, c.title]), [["Defaults", "personal", "!", "ⓘ Only Does not dismissed: Does 1 through 20"]]);
@@ -1188,6 +1198,16 @@ async function browserPart() {
     check("a default-judgment OSC set in the same case: a red chip after the briefing, its date under it", await acmeRowB.locator(".ci-chip").evaluateAll((cs) => cs.map((c) => [c.querySelector(".cc-label").textContent, c.className.includes("st-missing"), c.querySelector(".cc-due").textContent])).then((l) => l[3]), ["OSC DJ !", true, setWant]);
     check("…every chip whole in its column", await shell.$$eval("#hearing-list .ci-brief", (bs) => bs.every((b) => { const c = b.getBoundingClientRect(); return [...b.querySelectorAll(".ci-chip")].every((x) => x.getBoundingClientRect().right <= c.right + 0.5); })), true);
     if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with a default conflict chip.png") });
+    // Other motions set in the same case on other days (E-Court Suite's otherMotions): a quiet chip by the name.
+    await putBriefing([
+      { caseNumber: "25STCV12345", day: iso(inDays(2)), motionType: "Demurrer", key: "a", kind: "motion", motion: st("filed", "", -12), opp: st("filed", "", -6), reply: st("pending"), otherMotions: [{ caption: "Motion to Compel Further Discovery Responses", iso: iso(inDays(23)) }, { caption: "Motion for Summary Judgment", iso: iso(inDays(75)) }, { caption: "Motion to Strike", iso: iso(inDays(-3)) }], at: Date.now() },
+      { caseNumber: "24STCV00777", day: iso(inDays(2)), motionType: "MSJ", key: "b", kind: "motion", motion: st("filed"), opp: st("pending", "Not Posted Yet"), reply: null, otherMotions: [{ caption: "Motion to Seal", iso: iso(inDays(30)) }], at: Date.now() },
+    ]);
+    await shell.waitForSelector("#hearing-list .ci-also-chip", { timeout: 15000 });
+    check("other motions set in the case: counted by the name, the past one left out, each listed on the hover", [await acmeRowB.locator(".ci-also-chip").textContent(), (await acmeRowB.locator(".ci-also-chip").getAttribute("title")).split("\n").slice(1).map((l) => l.replace(/^• \S+\s+/, ""))], ["Also set: 2 motions", ["Motion to Compel Further Discovery Responses", "Motion for Summary Judgment"]]);
+    check("…a single one is named on the chip", /^Also set: Motion to Seal \d+\/\d+/.test(await doeRowB.locator(".ci-also-chip").textContent()), true);
+    check("…and a hearing with none reported has no chip", await janeRowB.locator(".ci-also-chip").count(), 0);
+    if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with other motions set in a case.png") });
     // Two motions the same day, on one row as Copy All writes it: a line of chips each, and a badge.
     await putBriefing([
       { caseNumber: "25STCV12345", day: iso(inDays(2)), motionType: "Demurrer - without Motion to Strike", key: "a", kind: "motion", motion: st("filed"), opp: st("filed"), reply: st("missing", "Not Filed"), at: Date.now() },

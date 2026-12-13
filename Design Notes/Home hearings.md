@@ -1345,3 +1345,30 @@ Tests: `test-case-time.mjs` (the rules), `test-case-folders.mjs` part 7 (a
 case window's looks, idle, minimized, off, PDF mode, Home in front),
 `test-hearing-sheet.mjs` (the done row, the settings item), `test-desktop.mjs`
 part 5 (the bridge).
+
+## The other motions set in a case (2026-12-13)
+
+The owner: "Pending motions in a case. Show other motions set in the same case
+beyond the 7-day window, so you know the context before you start." This is
+not the Claude runs, which stay the last 7 days' only; it is what eCourt has
+on calendar.
+
+- E-Court Suite 3.49.53+ reads them off the case's Hearings tab whenever it
+  works a hearing's briefing out (its `caseMotionsFor`: future, Scheduled,
+  the hearings it works up, folded as the case page folds them, at most 12)
+  and writes them on the hearing's entry in the briefing file as
+  `otherMotions`: [{ caption, day, iso }], the entry's own day left out (the
+  same day's motions are the row's own, "⚠ N motions"). Absent where the tab
+  was not read, [] where it shows none. The format changes only in step with
+  E-Court Suite's `briefingSummary`.
+- `otherMotions(entries, today)` (hearing-sheet.js) takes a row's entries
+  (`briefingsOf`) and gives the motions from today on, once each, soonest
+  first; `otherMotionsChip` words them: one is named on the chip ("Also set:
+  Motion to Seal 1/12/27", cut where long), several are counted ("Also set: 2
+  motions") and listed on the hover with their dates.
+- Home draws the chip by the case name (`.ci-also-chip`, neutral: it is
+  context, not a warning), only on a row neither done nor off calendar. A
+  hearing E-Court Suite has not reported (the dates PDF+ works out itself)
+  has none: PDF+ cannot see eCourt.
+- Not included: hearings E-Court Suite does not work up (conferences, trials,
+  ex parte applications, the options page's exclusion terms).
