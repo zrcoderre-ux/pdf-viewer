@@ -77,6 +77,8 @@ import * as RO from "./roster.js";
 import * as PN from "./page-notes.js";
 import * as SS from "./separate-statement.js";
 import * as FC from "./fact-cites.js";
+import * as FR from "./fee-review.js";
+import * as FSH from "./fee-sheet.js";
 import * as DE from "./duplicate-exhibits.js";
 import * as XW from "./xlsx-write.js";
 import * as pdfjsLib from "../pdfjs/build/pdf.mjs";
@@ -3423,6 +3425,7 @@ async function adoptFolderNow(h, { quiet = false, light = false } = {}) {
   loadNotice(light ? null : h); // …and on its requests for judicial notice (JUDICIAL NOTICE)
   noteRosterSoon(); // the case's parties, for the Text blocks picker (THE PARTY ROSTER)
   loadNotes(light ? null : h); // the notes pinned to its pages (PAGE NOTES)
+  loadFees(light ? null : h); // the attorney fees review starts over (ATTORNEY FEES)
   // …in the order the operator set for this folder, where one was set
   // (THE FOLDER'S ORDER): the combined file first whatever it says.
   if (!light) {
@@ -22767,6 +22770,7 @@ async function loadObjections(h) {
 }
 function refreshObjBtn() {
   if (objBtn) objBtn.hidden = !(objDir && objDir === dirHandle && !textFolderOpen() && objDocs().length);
+  refreshFeeBtn(); // the same folder's attorney fees review (ATTORNEY FEES)
 }
 function closeObjPop() { if (objPop) { objPop.hidden = true; objPop.replaceChildren(); } }
 /** A piece of the export's text as the pages show it: the real names, or the pseudonyms with Show fakes on. */
@@ -23600,6 +23604,249 @@ if (notesBtn) {
   notesBtn.addEventListener("click", () => { if (notesPop.hidden) { notesAt = null; renderNotesPop(); } else closeNotesPop(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !notesPop.hidden) { e.preventDefault(); closeNotesPop(); } });
   document.addEventListener("mousedown", (e) => { if (!notesPop.hidden && !notesPop.contains(e.target) && e.target !== notesBtn && !(e.target.closest && e.target.closest(".note-page"))) closeNotesPop(); });
+}
+
+// ── ATTORNEY FEES: billing entries, the objections to them, and an Excel sheet ──
+//
+// The owner (2026-12-13): "I also want a tool for reviewing attorney fee
+// motions. Ideally one that can make an excel sheet and match up objections
+// with billing hour records". 🧾 Attorney fees reads the case folder's
+// documents for billing entries (a table's rows that open on a date and carry
+// hours or an amount) and for objections to them (a table's objection column,
+// or a brief's sentence that names a date or an entry number), puts each
+// objection beside the one entry it picks out, and Save Excel sheet writes
+// `Attorney Fees Review.xlsx` into the case folder: a row per entry with its
+// objections, a Ruling pick-list (Allow, Reduce, Strike), and formulas for
+// the hours and fees allowed and the lodestar as filed and as allowed. An
+// objection that picks out no one entry is listed apart with the reason,
+// never guessed (fee-review.js; no model reads anything).
+//
+// Real names: the panel shows what the pages show. The sheet is written in
+// the pseudonyms, as every file the reader writes is: its text is the
+// exports' own. A sheet already in the folder is never written over (the
+// rulings typed into it in Excel are in it): the new one takes the next name.
+const feeBtn = $("fee-btn"), feePop = $("fee-pop");
+let feeDir = null, feeRead = new Map(), feePick = null, feeLoad = 0, feeOnly = false, feeBusy = false;
+function loadFees(h) {
+  feeLoad += 1;
+  feeDir = h || null;
+  feeRead = new Map();
+  feePick = null;
+  feeOnly = false;
+  closeFeePop();
+  refreshFeeBtn();
+}
+function refreshFeeBtn() {
+  if (feeBtn) feeBtn.hidden = !(feeDir && feeDir === dirHandle && !textFolderOpen() && objDocs().length);
+}
+function closeFeePop() { if (feePop) { feePop.hidden = true; feePop.replaceChildren(); } }
+function feeNote(text, error = false) {
+  const n = feePop.querySelector(".fe-note");
+  if (!n) return;
+  n.textContent = text;
+  n.classList.toggle("error", !!error);
+}
+/** Every document of the folder read for entries and objections: [{ d, name, entries, people, objections }]. */
+async function feeScan() {
+  const docs = objDocs();
+  const read = [];
+  for (const d of docs) {
+    try {
+      const r = await readDoc(d);
+      let had = feeRead.get(d.name);
+      if (!had || had.stamp !== r.stamp) {
+        const pages = TD.readExport(r.text).pages;
+        had = { stamp: r.stamp, pages, ...FR.parseBilling(pages), objections: null, tk: "" };
+        feeRead.set(d.name, had);
+      }
+      read.push({ d, had });
+    } catch { /* unreadable now: left out */ }
+  }
+  // A brief names a timekeeper by a name the bills carry.
+  const timekeepers = [...new Set(read.flatMap((x) => x.had.entries.map((e) => e.timekeeper)).filter(Boolean))];
+  const tk = timekeepers.join("|");
+  for (const x of read) {
+    if (x.had.objections && x.had.tk === tk) continue;
+    x.had.objections = FR.parseFeeObjections(x.had.pages, { timekeepers });
+    x.had.tk = tk;
+  }
+  return read.map((x) => ({ d: x.d, name: x.d.name, entries: x.had.entries, people: x.had.people, objections: x.had.objections }));
+}
+const feeMoney = (v) => "$" + (Math.round(v * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const feeHours = (v) => (Math.round(v * 100) / 100).toFixed(2);
+/** The review of the documents ticked: FR.buildReview's, with each document's label as the sheet names it. */
+function feeReview(scan) {
+  const label = (x) => TD.docLabel(x.name);
+  const bills = scan.filter((x) => feePick.bills.includes(x.name)).map((x) => ({ name: x.name, label: label(x), entries: x.entries, people: x.people }));
+  const opps = scan.filter((x) => feePick.oppositions.includes(x.name)).map((x) => ({ name: x.name, label: label(x), objections: x.objections }));
+  return { review: FR.buildReview(bills, opps), bills, opps };
+}
+async function renderFeePop(note = "", error = false) {
+  if (!feeDir || feeDir !== dirHandle) return closeFeePop();
+  const mine = feeLoad;
+  if (feePop.hidden) {
+    feePop.replaceChildren(citedEl("p", "fe-note", "Reading the folder's documents for billing entries and objections…"));
+    feePop.hidden = false;
+    feePlace();
+  }
+  let scan = [];
+  try { scan = await feeScan(); } catch (e) { note = `The folder could not be read (${e && e.message ? e.message : e}).`; error = true; }
+  if (mine !== feeLoad || feeDir !== dirHandle || feePop.hidden) return;
+  if (!feePick) feePick = FR.defaultPicks(scan);
+  const { review, bills } = feeReview(scan);
+  const counts = FR.reviewCounts(review);
+
+  const head = citedEl("div", "fe-head");
+  head.append(citedEl("b", "", "Attorney fees"));
+  head.append(citedEl("span", "fe-count", counts.entries
+    ? `${counts.entries} entr${counts.entries === 1 ? "y" : "ies"}, ${feeHours(counts.hours)} hours, ${feeMoney(counts.fees)} as filed · ${counts.objections} objection${counts.objections === 1 ? "" : "s"} read: ${counts.matched} matched, ${counts.open} to match by hand`
+    : "Tick the document that holds the billing records"));
+  const close = citedEl("button", "secondary", "Close");
+  close.addEventListener("click", closeFeePop);
+  head.append(close);
+
+  // The documents: which hold the bill, which the objections.
+  const held = scan.filter((x) => x.entries.length || x.objections.length);
+  const docs = citedEl("table", "fe-docs");
+  const dh = citedEl("tr");
+  for (const h of ["Document", "Billing records", "Objections"]) dh.append(citedEl("th", "", h));
+  docs.append(dh);
+  for (const x of held) {
+    const tr = citedEl("tr");
+    tr.dataset.name = x.name;
+    tr.append(citedEl("td", "fe-docname", shownDocName(TD.docLabel(x.name))));
+    for (const [key, n, word, tip] of [
+      ["bills", x.entries.length, "entr", "Its rows that open on a date and carry hours or an amount are the bill's entries"],
+      ["oppositions", x.objections.length, "objection", "Its objection column's rows, and its sentences that name a date or an entry number, are objections to the entries"],
+    ]) {
+      const td = citedEl("td");
+      if (n) {
+        const l = citedEl("label", "fe-tick"), box = citedEl("input");
+        box.type = "checkbox";
+        box.checked = feePick[key].includes(x.name);
+        box.dataset.pick = key;
+        box.addEventListener("change", () => {
+          feePick = { ...feePick, [key]: box.checked ? feePick[key].concat(x.name) : feePick[key].filter((v) => v !== x.name) };
+          renderFeePop();
+        });
+        l.append(box, ` ${n} ${word}${word === "entr" ? (n === 1 ? "y" : "ies") : n === 1 ? "" : "s"}`);
+        l.title = tip;
+        td.append(l);
+      }
+      tr.append(td);
+    }
+    docs.append(tr);
+  }
+  const top = citedEl("div", "fe-top");
+  if (held.length) top.append(docs);
+  else top.append(citedEl("p", "fe-empty", "No billing entries were found in this folder's documents. They are read from a table whose rows open on a date and carry hours or an amount, as PDF-Linker writes one."));
+  // Two copies of one bill ticked count every hour twice.
+  for (let i = 0; i < bills.length; i++) for (let k = i + 1; k < bills.length; k++) {
+    const share = Math.max(FR.overlap(bills[i].entries, bills[k].entries), FR.overlap(bills[k].entries, bills[i].entries));
+    if (share >= 0.5) top.append(citedEl("p", "fe-warn", `${shownDocName(bills[i].label)} and ${shownDocName(bills[k].label)} look like the same bill (${Math.round(share * 100)}% of one's entries are in the other). Untick one, or its hours are counted twice.`));
+  }
+
+  // The entries, each with the objections matched to it.
+  const body = citedEl("div", "fe-body");
+  const docOf = (name) => scan.find((x) => x.name === name);
+  if (review.entries.length) {
+    const table = citedEl("table", "fe-grid");
+    const hr = citedEl("tr");
+    for (const [h, cls] of [["Entry", "fe-n"], ["Date", "fe-date"], ["Timekeeper", "fe-who"], ["Hours", "fe-num"], ["Rate", "fe-num"], ["Description", ""], ["Objections matched", ""]]) hr.append(citedEl("th", cls, h));
+    const thead = citedEl("thead"), tbody = citedEl("tbody");
+    thead.append(hr);
+    for (const e of review.entries) {
+      const mine2 = review.pairs.filter((p) => p.entry === e.id);
+      if (feeOnly && !mine2.length) continue;
+      const tr = citedEl("tr", "fe-row" + (mine2.length ? " objected" : ""));
+      tr.dataset.id = String(e.id);
+      const num = citedEl("td", "fe-n");
+      const go = citedEl("button", "fe-go", String(e.id));
+      go.title = "Show this entry in its document";
+      go.addEventListener("click", () => { const x = docOf(e.file); if (x) showObjection(x.d, e); });
+      num.append(go);
+      const obj = citedEl("td", "fe-obj");
+      for (const p of mine2) {
+        const o = review.objections[p.objection];
+        const line = citedEl("div", "fe-o");
+        line.append(citedEl("b", "", `O${o.id} `), objShown(o.text));
+        line.title = `Matched by ${p.by}. From ${shownDocName(o.doc)}, page ${o.page + 1}`;
+        obj.append(line);
+      }
+      tr.append(num, citedEl("td", "fe-date", FR.usDate(e.date)), citedEl("td", "fe-who", objShown(e.timekeeper)), citedEl("td", "fe-num", e.hours == null ? "" : feeHours(e.hours)),
+        citedEl("td", "fe-num", e.rate == null ? "" : feeMoney(e.rate)), citedEl("td", "fe-desc", objShown(e.description)), obj);
+      tbody.append(tr);
+    }
+    table.append(thead, tbody);
+    body.append(table);
+  }
+  if (review.open.length) {
+    const box = citedEl("div", "fe-open");
+    box.append(citedEl("b", "", `To match by hand (${counts.open})`));
+    for (const x of review.open) {
+      const o = review.objections[x.objection];
+      const line = citedEl("div", "fe-o");
+      const go = citedEl("button", "fe-go", `O${o.id}`);
+      go.title = `Show it in ${shownDocName(o.doc)}`;
+      go.addEventListener("click", () => { const d = docOf(o.file); if (d) showObjection(d.d, o); });
+      line.append(go, " ", objShown(o.text), citedEl("span", "fe-why", ` ${objShown(x.why)}${x.could.length ? ` It could be entry ${x.could.join(", ")}.` : ""}`));
+      box.append(line);
+    }
+    body.append(box);
+  }
+
+  const foot = citedEl("div", "fe-foot");
+  const only = citedEl("label", "fe-tick"), onlyBox = citedEl("input");
+  onlyBox.type = "checkbox";
+  onlyBox.checked = feeOnly;
+  onlyBox.addEventListener("change", () => { feeOnly = onlyBox.checked; renderFeePop(); });
+  only.append(onlyBox, " Show only the entries objected to");
+  only.hidden = !review.pairs.length;
+  const save = citedEl("button", "primary", "Save Excel sheet");
+  save.title = `Writes ${FSH.SHEET_FILE} into the case folder: a row for each entry with its objections, a Ruling column (Allow, Reduce, Strike), and formulas for the hours and fees allowed and the lodestar as filed and as allowed. The objections not matched are on a sheet of their own. In the pseudonyms; a sheet already there is not written over`;
+  save.disabled = !review.entries.length || feeBusy;
+  save.addEventListener("click", () => saveFeeSheet(scan));
+  foot.append(only, save);
+  feePop.replaceChildren(head, top, body, foot, citedEl("p", "fe-note" + (error ? " error" : ""), note));
+  feePop.hidden = false;
+  feePlace();
+}
+function feePlace() {
+  const r = feeBtn.getBoundingClientRect();
+  feePop.style.top = Math.min(r.bottom + 4, Math.max(4, window.innerHeight - 240)) + "px";
+  feePop.style.maxHeight = Math.max(200, window.innerHeight - r.bottom - 12) + "px";
+  feePop.style.left = Math.max(4, Math.min(window.innerWidth - feePop.offsetWidth - 4, r.left)) + "px";
+}
+/** The sheet written into the case folder under a name no file there has. */
+async function saveFeeSheet(scan) {
+  const dir = feeDir;
+  if (!dir || dir !== dirHandle || feeBusy) return;
+  feeBusy = true;
+  feeNote("Writing the sheet…");
+  try {
+    const { review, bills, opps } = feeReview(scan);
+    const now = new Date();
+    const bytes = await FSH.reviewWorkbook(review, {
+      sources: { bills: bills.map((b) => b.label), oppositions: opps.map((o) => o.label) },
+      made: `${String(now.getMonth() + 1).padStart(2, "0")}/${String(now.getDate()).padStart(2, "0")}/${now.getFullYear()}`,
+    });
+    if (dir.requestPermission && (await dir.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error("writing into the folder was not allowed");
+    const taken = [];
+    for await (const [name] of dir.entries()) taken.push(name);
+    const name = FSH.freeName(taken);
+    await writeHandleBytes(await dir.getFileHandle(name, { create: true }), bytes);
+    feeBusy = false;
+    const c = FR.reviewCounts(review);
+    await renderFeePop(`Saved ${name} in the case folder: ${c.entries} entr${c.entries === 1 ? "y" : "ies"}, ${c.objected} with an objection beside ${c.objected === 1 ? "it" : "them"}, ${c.open} objection${c.open === 1 ? "" : "s"} on the sheet to match by hand. In the pseudonyms.${name !== FSH.SHEET_FILE ? ` ${FSH.SHEET_FILE} was already there and is left as it is.` : ""}`);
+  } catch (e) {
+    feeBusy = false;
+    await renderFeePop(`Not saved: the sheet could not be written (${e && e.message ? e.message : e}).`, true);
+  }
+}
+if (feeBtn) {
+  feeBtn.addEventListener("click", () => { if (feePop.hidden) renderFeePop(); else closeFeePop(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !feePop.hidden) { e.preventDefault(); closeFeePop(); } });
+  document.addEventListener("mousedown", (e) => { if (!feePop.hidden && !feePop.contains(e.target) && e.target !== feeBtn) closeFeePop(); });
 }
 
 // ── FACT TABLE: a separate statement's facts as a table ─────────────────────

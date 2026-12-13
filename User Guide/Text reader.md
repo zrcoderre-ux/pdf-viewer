@@ -2696,6 +2696,20 @@ With the case folder open, **📌 Notes** pins a note to the page you are readin
 Under the box is every note of the case, by document and page. Click one to go to its page and open its note; **Page in view** moves the box to the page you have since scrolled to. **Copy list** puts the notes on the clipboard under `PAGE NOTES`, a line each ("p. 4: the note").
 
 The notes are kept in `Page Notes.json` in the case folder, so they stay with the folder when it is moved. They are filed under the document and the PDF's page number, so the text and PDF mode show the same note. The list shows the names you typed; the file and Copy list hold the pseudonyms. Home lists a hearing's page notes under the hearing's own note.
+## Attorney fees
+
+With the case folder open, **🧾 Attorney fees** reads the folder's documents for a fee motion's billing entries and for the objections to them, and matches the two. The panel lists each document that holds either, with a tick for **Billing records** and one for **Objections**; it starts with the bill ticked once (a second copy of the same bill is left unticked, so no hour is counted twice) and the opposition's papers ticked. The line at the top gives the entries, hours and fees as filed, and how many objections were matched. Nothing is drafted or ruled for you: the entries and objections are found by their shape in the text.
+
+Each entry is a row: its date, timekeeper, hours, rate, description, and the objections matched to it. An objection is put beside an entry only where what it says picks out that one entry: the bill's entry number, or a date together with the timekeeper, the hours or the words of the description. Hover an objection to see what it was matched by. The objections that pick out no one entry (a general request for a percentage cut, a date with no entry, two entries that fit equally) are listed under **To match by hand**, each with the reason. An entry's or objection's number shows it in its document.
+
+**Save Excel sheet** writes `Attorney Fees Review.xlsx` into the case folder:
+
+- **Entries**: a row for each entry with its objections, their grounds and the reduction asked, then a **Ruling** cell (pick Allow, Reduce or Strike; left empty, the entry is allowed as billed) and **Hours left if reduced**. The hours allowed, rate allowed, fees claimed and fees allowed are formulas, so they follow your rulings.
+- **Objections to match**: the unmatched objections. Type an entry's number in the last column and the objection shows on that entry's row.
+- **Timekeepers**: each timekeeper's rate claimed, a cell for the rate allowed (empty means as claimed), and hours and fees claimed and allowed.
+- **Summary**: hours and the lodestar as filed and as allowed, a cell for an across-the-board reduction and one for a multiplier.
+
+The shaded cells are the ones to fill in. The sheet is written in the pseudonyms, as every file the reader writes is, and a sheet already in the folder is never written over: a second save is named `Attorney Fees Review 2.xlsx`. Check the panel's hours and fees against the bill's own total before relying on the sheet; a bill laid out in a way the reader does not know can lose entries.
 
 ## Objections
 
