@@ -73,6 +73,7 @@ import * as CP from "./cited-pages.js";
 import * as OB from "./objections.js";
 import * as RO from "./roster.js";
 import * as SS from "./separate-statement.js";
+import * as FC from "./fact-cites.js";
 import * as XW from "./xlsx-write.js";
 import * as pdfjsLib from "../pdfjs/build/pdf.mjs";
 import { fontDocument, fontCanvas, renderPageOnto, pageOutputScale, watchPixelRatio } from "./pdf-fonts.js";
@@ -22839,9 +22840,72 @@ if (objBtn) {
 // copy out of the table is written in the pseudonyms, as a copy out of a page
 // is, and a screenshot fakes the table with the rest of the chrome
 // (swapChrome). Nothing here is written anywhere.
+//
+// THE BRIEFS (owner, 2026-12-13, of "Fact-to-brief cross-reference. In the
+// fact table, show which brief pages argue each UMF, so you can see disputed
+// facts nobody discusses": "do the rest"). With a case folder open, the
+// folder's briefs (fact-cites.js: by their names, the separate statements,
+// declarations, exhibits and orders left out) are read for cites to numbered
+// facts ("UMF 12", "UMF Nos. 3-5", "AMF 2"), and the Briefs column lists, a
+// brief a line, the pages that cite the row's number; a page opens the
+// brief's PDF there. A disputed fact no brief cites says so, and "Not in a
+// brief" shows those rows alone. A brief is read as its file was last saved,
+// again each time the table is opened (its file's stamp says whether it
+// changed). A cite is a number behind a label: a brief that argues a fact
+// without citing its number is not found, and the foot of the table says so.
 const ssBtn = $("ss-btn"), ssPanel = $("ss-panel");
 let ssMemo = null; // { doc, pages, members, list }
-const ssView = { name: "", group: "all", query: "", sort: { by: "order", dir: 1 } };
+const ssView = { name: "", group: "all", query: "", sort: { by: "order", dir: 1 }, uncited: false };
+// The folder's briefs and the facts each page cites: `list` is [{ name, d,
+// pages }] once read (null until then), for the folder `docs` is.
+const ssBriefs = { docs: null, list: null, seq: 0, memo: new Map() };
+/** Read the folder's briefs for their cites to facts, then draw the table again. */
+async function ssReadBriefs() {
+  const docs = folderDocs, seq = ++ssBriefs.seq;
+  if (ssBriefs.docs !== docs) { ssBriefs.docs = docs; ssBriefs.list = null; ssBriefs.memo = new Map(); }
+  const list = [];
+  for (const d of docs) {
+    if (d.combined || d.md || !FC.isBriefName(d.name)) continue;
+    try {
+      const e = unsavedDocs.get(d.name);
+      const file = e ? null : await d.handle.getFile();
+      const stamp = e ? "unsaved:" + e.seq : fileKeyOf(file);
+      let got = ssBriefs.memo.get(d.name);
+      if (!got || got.stamp !== stamp) {
+        const pages = TD.parseExport(e ? docText(e) : await file.text()).pages;
+        // A separate statement its name does not say is one is no brief.
+        got = { stamp, pages: SS.parseStatement(pages) ? null : FC.briefCites(pages) };
+        ssBriefs.memo.set(d.name, got);
+      }
+      if (got.pages) list.push({ name: d.name, d, pages: got.pages });
+    } catch { /* a brief that cannot be read cites nothing here */ }
+    if (seq !== ssBriefs.seq || docs !== folderDocs) return; // another read, or another folder, since
+  }
+  ssBriefs.list = list;
+  if (!ssPanel.hidden) renderSs();
+}
+/** A brief's page from the table: its PDF in a new tab at the page, else its export here. */
+async function ssOpenBrief(b, p) {
+  const name = pdfForName(b.name);
+  const src = name ? folderPdfs.find((x) => x.name === name) : null;
+  if (src && p.number != null) { openPdfSrcInTab(src, p.number); return; }
+  const at = () => { const m = reel.find((x) => x.d === b.d); return m ? m.from + p.page : fileHandle === b.d.handle ? p.page : -1; };
+  let i = doc ? at() : -1;
+  closeSs();
+  if (i < 0) { if (!(await openFolderDoc(b.d))) return; i = at(); }
+  if (i >= 0 && doc && doc.pages[i]) goToPageFromList(doc.pages[i]);
+}
+/** What a brief is called in its row of a Briefs cell: one word where that names it apart, else its name. */
+function ssBriefNames(briefs) {
+  const words = briefs.map((b) => FC.briefWord(b.name));
+  const out = new Map();
+  briefs.forEach((b, i) => {
+    const full = shownDocName(TD.docLabel(b.name));
+    const alone = words[i] && words.filter((w) => w === words[i]).length === 1;
+    out.set(b.name, { text: alone ? words[i] : full, full, fake: alone || full === TD.docLabel(b.name) ? null : TD.docLabel(b.name) });
+  });
+  return out;
+}
 /** The separate statements on screen: [{ name, from, st }], one per document that holds one. */
 function ssStatements() {
   if (!doc) return [];
@@ -22935,7 +22999,7 @@ function ssFill(el, atoms, spans) {
   step();
   if (open) { at = open.end; step(); }
 }
-const SS_COLS = [["n", "#"], ["fact", "Fact"], ["evidence", "Evidence"], ["status", "Status"], ["response", "Response"], ["reply", "Reply"]];
+const SS_COLS = [["n", "#"], ["fact", "Fact"], ["evidence", "Evidence"], ["status", "Status"], ["response", "Response"], ["reply", "Reply"], ["briefs", "Briefs"]];
 const SS_GROUPS = [["all", "All"], ["disputed", "Disputed"], ["undisputed", "Undisputed"], ["other", "Other"]];
 function renderSs() {
   const list = ssStatements();
@@ -22954,7 +23018,18 @@ function renderSs() {
     if (!c) { const atoms = ssAtoms(r[f]); c = { atoms, text: atoms.map((a) => a.s).join("") }; cells.set(k, c); }
     return c;
   };
-  const rows = SS.viewRows(st.rows, { group: ssView.group, query: ssView.query, sort: ssView.sort, textOf: (r, f) => cell(r, f).text });
+  // The briefs: read once the folder is known, and not this statement itself.
+  if (folderDocs.length && ssBriefs.docs !== folderDocs) ssReadBriefs(); // another folder since
+  const briefs = folderDocs.length && ssBriefs.docs === folderDocs && ssBriefs.list ? ssBriefs.list.filter((b) => b.name !== cur.name) : null;
+  const reading = folderDocs.length > 0 && !briefs;
+  const showBriefs = reading ? folderDocs.some((d) => !d.combined && !d.md && d.name !== cur.name && FC.isBriefName(d.name)) : !!briefs && briefs.length > 0;
+  const arguedIn = briefs ? FC.argued(st, cur.name, briefs) : new Map();
+  const briefNames = briefs ? ssBriefNames(briefs) : new Map();
+  const uncited = (r) => r.n != null && !arguedIn.has(r.id);
+  if (!showBriefs || reading) ssView.uncited = false;
+  if (!showBriefs && ssView.sort.by === "briefs") ssView.sort = { by: "order", dir: 1 };
+  const rows = SS.viewRows(st.rows, { group: ssView.group, query: ssView.query, sort: ssView.sort, textOf: (r, f) => cell(r, f).text,
+    only: ssView.uncited ? uncited : null, briefsOf: (r) => FC.arguedCount(arguedIn.get(r.id)) });
   const counts = SS.statusCounts(st.rows);
   const keepFocus = document.activeElement && document.activeElement.classList.contains("ss-search");
 
@@ -22965,7 +23040,7 @@ function renderSs() {
     pick.title = "The separate statements on screen";
     for (const x of list) pick.append(new Option(shownDocName(TD.docLabel(x.name)), x.name));
     pick.value = cur.name;
-    pick.addEventListener("change", () => { ssView.name = pick.value; ssView.group = "all"; ssView.query = ""; ssView.sort = { by: "order", dir: 1 }; renderSs(); });
+    pick.addEventListener("change", () => { ssView.name = pick.value; ssView.group = "all"; ssView.query = ""; ssView.sort = { by: "order", dir: 1 }; ssView.uncited = false; renderSs(); });
     head.append(pick);
   } else head.append(citedEl("span", "ss-docname", shownDocName(TD.docLabel(cur.name))));
   if (st.hasResponse) {
@@ -22981,6 +23056,16 @@ function renderSs() {
     }
     head.append(filters);
   }
+  if (showBriefs && !reading) {
+    // Within the filter chosen: with Disputed, the disputed facts no brief cites.
+    const n = SS.viewRows(st.rows, { group: ssView.group, only: uncited }).length;
+    const b = citedEl("button", "ss-uncited", `Not in a brief ${n}`);
+    b.setAttribute("aria-pressed", String(ssView.uncited));
+    b.disabled = !n && !ssView.uncited;
+    b.title = "Show only the facts no brief cites by number" + (st.hasResponse ? ": with Disputed, the disputed facts nobody discusses" : "");
+    b.addEventListener("click", () => { ssView.uncited = !ssView.uncited; renderSs(); });
+    head.append(b);
+  }
   const search = citedEl("input", "ss-search");
   search.type = "search";
   search.placeholder = "Search the facts…";
@@ -22993,7 +23078,7 @@ function renderSs() {
   close.addEventListener("click", closeSs);
   head.append(close);
 
-  const cols = SS_COLS.filter(([f]) => (f !== "status" && f !== "response" || st.hasResponse) && (f !== "reply" || st.hasReply));
+  const cols = SS_COLS.filter(([f]) => (f !== "status" && f !== "response" || st.hasResponse) && (f !== "reply" || st.hasReply) && (f !== "briefs" || showBriefs));
   const table = citedEl("table");
   const group = citedEl("colgroup");
   for (const [f] of cols) group.append(citedEl("col", "ss-c-" + f));
@@ -23004,7 +23089,7 @@ function renderSs() {
     th.setAttribute("aria-sort", on ? (ssView.sort.dir === 1 ? "ascending" : "descending") : "none");
     if (on) b.append(citedEl("span", "ss-arrow", ssView.sort.dir === 1 ? "▲" : "▼"));
     b.dataset.sort = f;
-    b.title = on && ssView.sort.dir === -1 ? "Back to the statement's own order" : f === "status" ? "Sort by status: the disputed facts first" : `Sort by ${f === "n" ? "number" : word.toLowerCase()}`;
+    b.title = on && ssView.sort.dir === -1 ? "Back to the statement's own order" : f === "status" ? "Sort by status: the disputed facts first" : f === "briefs" ? "The brief pages that cite each fact by number. Sort by how many: the facts no brief cites first" : `Sort by ${f === "n" ? "number" : word.toLowerCase()}`;
     // A column goes up, then down, then back to the statement's own order.
     b.addEventListener("click", () => { ssView.sort = !on ? { by: f, dir: 1 } : ssView.sort.dir === 1 ? { by: f, dir: -1 } : { by: "order", dir: 1 }; renderSs(); });
     th.append(b);
@@ -23028,6 +23113,31 @@ function renderSs() {
         if (r.section > 0) { const part = citedEl("span", "ss-part", "part " + (r.section + 1)); part.title = "The statement's count starts again here (its additional facts)"; td.append(part); }
       } else if (f === "status") {
         if (r.status) td.append(citedEl("span", "ss-pill " + r.status, SS.STATUS_WORDS[r.status]));
+      } else if (f === "briefs") {
+        if (reading) td.append(citedEl("span", "ss-wait", "…"));
+        for (const x of arguedIn.get(r.id) || []) {
+          if (td.lastChild) td.lastChild.append(" "); // a copy keeps the briefs apart
+          const b = briefs.find((y) => y.name === x.brief), nm = briefNames.get(x.brief);
+          const line = citedEl("div", "ss-brief");
+          const name = citedEl("span", "ss-brief-name", nm.text);
+          name.title = nm.full;
+          if (nm.fake) name.dataset.ssfake = nm.fake;
+          line.append(name, " ");
+          x.pages.forEach((p, k) => {
+            const shown = p.printed || (p.number != null ? String(p.number) : String(p.page + 1));
+            const a = citedEl("a", "ss-chip", (k ? "" : "p. ") + shown);
+            a.href = "#";
+            a.title = `${p.labels.join(", ")}: opens ${nm.full} at ${p.number != null ? "PDF page " + p.number : "this page"}`;
+            a.addEventListener("click", (e) => { e.preventDefault(); ssOpenBrief(b, p); });
+            line.append(a, k < x.pages.length - 1 ? ", " : "");
+          });
+          td.append(line);
+        }
+        if (!reading && uncited(r) && r.status && SS.statusGroup(r.status) === "disputed") {
+          const none = citedEl("span", "ss-nobrief", "No brief cites it");
+          none.title = "This fact is disputed and no brief in the folder cites its number";
+          td.append(none);
+        }
       } else {
         const c = cell(r, f);
         const spans = mine.length ? SS.citeSpans(c.text, mine) : [];
@@ -23057,10 +23167,11 @@ function renderSs() {
   table.append(group, thead, tbody);
   const body = citedEl("div", "ss-body");
   body.append(table);
-  if (!rows.length) body.append(citedEl("p", "ss-empty", ssView.query ? "No fact holds those words." : "No fact stands under this filter."));
+  if (!rows.length) body.append(citedEl("p", "ss-empty", ssView.query ? "No fact holds those words." : ssView.uncited ? "A brief cites every fact under this filter." : "No fact stands under this filter."));
   const placed = cites.filter((c) => c.from === pdfName && c.to).length;
   const foot = citedEl("div", "ss-foot", "Status is read from the response's opening words. "
-    + (placed ? "An underlined cite opens its PDF at the cited page." : cited ? "No cite of this statement is placed in a PDF yet: see 🔖 Cited pages." : "Cites link to their pages once PDF-Linker's full run has listed them."));
+    + (placed ? "An underlined cite opens its PDF at the cited page." : cited ? "No cite of this statement is placed in a PDF yet: see 🔖 Cited pages." : "Cites link to their pages once PDF-Linker's full run has listed them.")
+    + (reading && showBriefs ? " Reading the briefs…" : showBriefs ? ` Briefs lists the pages of ${briefs.length === 1 ? "the brief" : "the " + briefs.length + " briefs"} in the folder that cite a fact by its number (“UMF 12”); argument that cites no number is not found.` : folderDocs.length ? " No brief was found in the case folder, so no Briefs column is shown." : " Open the case folder to see which brief pages cite each fact."));
   const scroll = ssPanel.querySelector(".ss-body");
   const top = scroll ? scroll.scrollTop : 0;
   ssPanel.replaceChildren(head, body, foot);
@@ -23087,8 +23198,9 @@ if (ssBtn) {
     if (!ssPanel.hidden) { closeSs(); return; }
     // Opened on the statement being read, where one is.
     const here = ssCurrentOf(ssStatements());
-    if (here && here.name !== ssView.name) { ssView.name = here.name; ssView.group = "all"; ssView.query = ""; ssView.sort = { by: "order", dir: 1 }; }
+    if (here && here.name !== ssView.name) { ssView.name = here.name; ssView.group = "all"; ssView.query = ""; ssView.sort = { by: "order", dir: 1 }; ssView.uncited = false; }
     renderSs();
+    if (folderDocs.length) ssReadBriefs(); // as the files stand now
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !ssPanel.hidden) { e.preventDefault(); closeSs(); } });
   // A copy out of the table goes in the pseudonyms, as a copy out of a page does.
