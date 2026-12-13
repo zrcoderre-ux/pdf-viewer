@@ -11,6 +11,7 @@
 // earlier page. Overlays are placed page-by-page via DOM Range geometry
 // on the rendered PDF.js text layer.
 
+import { enrich } from "./cite-list.js";
 import {
   westlawCaseUrl,
   westlawStatuteUrl,
@@ -2974,7 +2975,9 @@ export function getAuthorities(repo = {}, provider = "lexis") {
     if (!url) continue;
     seen.set(c.key, { key: c.key, kind: c.kind, url });
   }
-  return [...seen.values()];
+  // Each entry's Style Manual form and the pages a case is cited to, for the
+  // panel and the list it copies for a Lexis check (cite-list.js).
+  return enrich([...seen.values()], documentCites, documentText);
 }
 
 export function placeLinksForPage(pageNumber, textLayerDiv, linkLayerDiv) {

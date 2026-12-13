@@ -157,6 +157,8 @@ const toaPanel = createToaPanel({
   providerLabel: (p) => (p === "westlaw" ? "Westlaw" : "Lexis+"),
   // Sit just below the fixed toolbar (claude.ai keeps the default top).
   top: "calc(var(--toolbar-height, 48px) + 8px)",
+  // The heading and file name of the list the panel copies or saves.
+  title: () => document.title.replace(/ — PDF Viewer$/, ""),
 });
 // The Options page's exception list — the sites that never get citation links —
 // governs this viewer too, through the URL the PDF was served from. A site on
@@ -169,7 +171,20 @@ const SiteRules = window.CitationSiteRules || null;
 let linkingSuppressed = false;   // this PDF came from an excepted site
 let toaOptionOn = false;         // the Options checkbox, on its own
 // The panel is shown only when the option is on AND linking is allowed here.
-const applyToaEnabled = () => toaPanel.setEnabled(toaOptionOn && !linkingSuppressed);
+const applyToaEnabled = () => {
+  toaPanel.setEnabled(toaOptionOn && !linkingSuppressed);
+  document.getElementById("toa-item")?.setAttribute("aria-checked", String(toaOptionOn));
+};
+// The More menu's Table of Authorities item: the same switch as the Options
+// page's checkbox, for the app, which has no Options page. Applied here as
+// well as stored, since not every host answers storage.onChanged.
+function toggleToa() {
+  toaOptionOn = !toaOptionOn;
+  chrome.storage.sync.set({ toaEnabledPdf: toaOptionOn });
+  applyToaEnabled();
+  if (linkingSuppressed) { if (toaOptionOn) toast("Citation links are off for this document's site, so there is no table to show."); return; }
+  if (toaOptionOn && pdfDoc) toaPanel.render(getAuthorities(citationRepo, provider), provider);
+}
 // OCR runs on scanned pages only when enabled. Default is manual (the toolbar
 // "OCR" button); the auto-OCR option flips the default to on.
 let ocrEnabled = false;
@@ -7114,6 +7129,7 @@ const TOOL_ACTIONS = {
   "props-item": () => Features.showProperties(),
   "present-item": () => Features.togglePresentation(),
   "shortcuts-item": () => Features.showShortcuts(),
+  "toa-item": () => toggleToa(),
   "rename-item": () => startRename(),
 };
 for (const [id, fn] of Object.entries(TOOL_ACTIONS)) {

@@ -163,6 +163,15 @@ In addition to citation linking, the viewer supports:
   "Table of Authorities" has separate checkboxes for the PDF viewer and
   websites (default: **off** for PDFs, **on** for websites); in-text links are
   unaffected either way.
+  In the viewer, **More → Table of Authorities** switches it on and off too.
+  Each authority is written in California Style Manual form (`Code Civ. Proc.,
+  § 430.41, subd. (a)`, `Smith v. Jones (9th Cir. 2015) 800 F.3d 100`), and
+  the foot of the panel has **Copy list** and **Save list**: the whole table
+  as text for a Lexis check, one authority a line, each case followed by the
+  pages the document cites it to. Save list writes `Authorities to check -
+  <document>.txt` with a box to tick beside each line. In the text reader a
+  case whose party names the file holds as pseudonyms is listed by its
+  reporter cite alone.
 - **Auto-scroll while reading** — the **↓ Auto-scroll** toolbar button (or the
   **A** key) creeps the document upward at your reading pace, so a long brief
   reads without touching the wheel. See below.

@@ -6,24 +6,21 @@
 // chrome.storage.local, so both contexts get an identical panel.
 //
 //   const panel = createToaPanel({ providerLabel });
-//   panel.render(authorities, provider);   // authorities: [{ key, kind, url }]
+//   panel.render(authorities, provider);   // authorities: [{ key, kind, url, label?, pins?, veiled? }]
 //   panel.setEnabled(bool);                // honor the user's options toggle
 //
 // authorities should already be deduplicated; the panel groups them into
 // Cases / Statutes / Regulations / Administrative Guidance / Rules and
 // renders each as a plain blue
-// hyperlink.
+// hyperlink, written in California Style Manual form (cite-list.js). The foot
+// of the panel copies or saves the whole list for a Lexis check: one authority
+// a line, a case with the pages the document cites it to.
+
+import { labelOf, listOrder, listText, listCount, LIST_GROUPS } from "./cite-list.js";
 
 const STYLE_ID = "__toa_style";
 const PANEL_ID = "__cl_toa";
-const GROUPS = [
-  ["case", "Cases"],
-  ["statute", "Statutes"],
-  ["regulation", "Regulations"],
-  ["guidance", "Administrative Guidance"],
-  ["rule", "Rules"],
-  ["caci", "Jury Instructions"],
-];
+const GROUPS = LIST_GROUPS;
 
 const CSS = `
 #${PANEL_ID} {
@@ -155,6 +152,41 @@ const CSS = `
   font-size: clamp(13px, 3.5cqi, 18px);
 }
 #${PANEL_ID}.cl-toa-minimized .cl-toa-body { display: none; }
+/* The foot: the list for a Lexis check, copied or saved. Left of the resize
+   grip, which keeps the bottom-left corner. */
+#${PANEL_ID} .cl-toa-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 6px 10px 6px 22px;
+  border-top: 1px solid #e6e8eb;
+  font-size: 12px;
+}
+#${PANEL_ID} .cl-toa-foot-note {
+  margin-right: auto;
+  opacity: 0.65;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#${PANEL_ID} .cl-toa-foot button {
+  all: unset;
+  cursor: pointer;
+  padding: 2px 10px;
+  border: 1px solid #d7dbe0;
+  border-radius: 10px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+#${PANEL_ID} .cl-toa-foot button:hover { background: rgba(127, 127, 127, 0.18); }
+#${PANEL_ID} .cl-toa-foot button:focus-visible { outline: 2px solid #1a73e8; outline-offset: 1px; }
+#${PANEL_ID}.cl-toa-minimized .cl-toa-foot { display: none; }
+@media (prefers-color-scheme: dark) {
+  #${PANEL_ID} .cl-toa-foot { border-top-color: #34363c; }
+  #${PANEL_ID} .cl-toa-foot button { border-color: #3a3c42; }
+}
 #${PANEL_ID}.cl-toa-minimized .cl-toa-header { border-bottom: none; }
 #${PANEL_ID}.cl-toa-minimized .cl-toa-resize { display: none; }
 #${PANEL_ID} .cl-toa-resize {
@@ -282,7 +314,48 @@ function injectStyle() {
   (document.head || document.documentElement).appendChild(s);
 }
 
-export function createToaPanel({ providerLabel, top } = {}) {
+// Put text on the clipboard: the async API where the page has it, the old
+// hidden-box copy where it does not (a content script on a page that withholds
+// the permission). Answers whether it went.
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch { /* fall through to the box */ }
+  try {
+    const box = document.createElement("textarea");
+    box.value = text;
+    box.style.position = "fixed";
+    box.style.opacity = "0";
+    document.documentElement.appendChild(box);
+    box.select();
+    const ok = document.execCommand("copy");
+    box.remove();
+    return !!ok;
+  } catch { return false; }
+}
+
+// A file name for the saved list: the document's name, with what a file
+// system refuses taken out. Spaces, never underscores.
+export function listFileName(title) {
+  const t = String(title || "").replace(/\.(?:pdf|txt)$/i, "").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+  return `Authorities to check${t ? " - " + t : ""}.txt`;
+}
+
+function saveText(text, name) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.documentElement.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+export function createToaPanel({ providerLabel, top, title } = {}) {
   injectStyle();
   const label = providerLabel || ((p) => (p === "westlaw" ? "Westlaw" : "Lexis+"));
 
@@ -300,6 +373,10 @@ export function createToaPanel({ providerLabel, top } = {}) {
   let caseUrls = [];
   let caseKeys = null;      // the linkKey of each, so one case is one tab
   let openAllEl = null;
+  // What the panel is showing now, for the list its foot copies or saves.
+  let shown = [];
+  let copyEl = null, saveEl = null, footNoteEl = null;
+  let footTimer = null;
   let flashTimer = null;
   let flashing = false;   // a result is on the button; don't paint over it
   // Set true while a header drag is in progress so the trailing click doesn't
@@ -399,7 +476,26 @@ export function createToaPanel({ providerLabel, top } = {}) {
     bodyEl = document.createElement("div");
     bodyEl.className = "cl-toa-body";
 
-    el.append(header, bodyEl);
+    // The foot: the list for a Lexis check.
+    const foot = document.createElement("div");
+    foot.className = "cl-toa-foot";
+    footNoteEl = document.createElement("span");
+    footNoteEl.className = "cl-toa-foot-note";
+    copyEl = document.createElement("button");
+    copyEl.type = "button";
+    copyEl.textContent = "Copy list";
+    copyEl.title =
+      "Copy every authority to the clipboard in California Style Manual form, " +
+      "one a line, each case with the pages this document cites it to.";
+    copyEl.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); copyList(); });
+    saveEl = document.createElement("button");
+    saveEl.type = "button";
+    saveEl.textContent = "Save list";
+    saveEl.title = "Save the same list as a text file, with a box to tick beside each authority.";
+    saveEl.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); saveList(); });
+    foot.append(footNoteEl, copyEl, saveEl);
+
+    el.append(header, bodyEl, foot);
 
     if (width) el.style.width = `${width}px`;
     if (height) el.style.height = `${height}px`;
@@ -501,6 +597,30 @@ export function createToaPanel({ providerLabel, top } = {}) {
     flashTimer = setTimeout(() => { flashing = false; paintOpenAll(); }, 5000);
   }
 
+  function docTitle() {
+    try { return typeof title === "function" ? String(title() || "") : String(title || ""); }
+    catch { return ""; }
+  }
+  // Say what happened beside the buttons, for a few seconds.
+  function footNote(text) {
+    if (!footNoteEl) return;
+    footNoteEl.textContent = text;
+    clearTimeout(footTimer);
+    footTimer = setTimeout(() => { if (footNoteEl) footNoteEl.textContent = ""; }, 5000);
+  }
+  async function copyList() {
+    if (!shown.length) return;
+    const ok = await copyText(listText(shown, { title: docTitle() }));
+    footNote(ok ? `Copied ${listCount(shown)}` : "The clipboard would not take it");
+  }
+  function saveList() {
+    if (!shown.length) return;
+    try {
+      saveText(listText(shown, { title: docTitle(), boxes: true }), listFileName(docTitle()));
+      footNote(`Saved ${listCount(shown)}`);
+    } catch { footNote("Couldn't save the list"); }
+  }
+
   function paintOpenAll() {
     if (!openAllEl || flashing) return;
     const n = caseUrls.length;
@@ -538,8 +658,10 @@ export function createToaPanel({ providerLabel, top } = {}) {
       if (el) el.style.display = "none";
       lastSig = "";
       caseUrls = [];
+      shown = [];
       return;
     }
+    shown = authorities;
     ensure();
     el.style.display = "";
     el.dataset.provider = provider;
@@ -547,7 +669,7 @@ export function createToaPanel({ providerLabel, top } = {}) {
 
     // Rebuild only when the set (or provider) changed, to avoid flicker / lost
     // scroll position on incremental updates.
-    const sig = provider + "|" + authorities.map((a) => a.kind + ":" + a.key).join("||");
+    const sig = provider + "|" + authorities.map((a) => a.kind + ":" + a.key + ":" + labelOf(a)).join("||");
     if (sig === lastSig) { paintOpenAll(); return; }
     lastSig = sig;
 
@@ -559,7 +681,7 @@ export function createToaPanel({ providerLabel, top } = {}) {
     for (const [kind, grpLabel] of GROUPS) {
       const items = authorities
         .filter((a) => a.kind === kind)
-        .sort((a, b) => a.key.localeCompare(b.key));
+        .sort(listOrder(kind));
       if (!items.length) continue;
 
       const g = document.createElement("div");
@@ -577,8 +699,10 @@ export function createToaPanel({ providerLabel, top } = {}) {
         lnk.href = a.url;
         lnk.target = "_blank";
         lnk.rel = "noopener noreferrer";
-        lnk.textContent = a.key;
-        lnk.title = `Open in ${label(provider)}`;
+        lnk.textContent = labelOf(a);
+        lnk.title = a.pins && a.pins.length
+          ? `Cited at ${a.pins.length === 1 ? "page" : "pages"} ${a.pins.join(", ")}. Open in ${label(provider)}`
+          : `Open in ${label(provider)}`;
         bodyEl.appendChild(lnk);
       }
     }
