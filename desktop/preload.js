@@ -62,6 +62,9 @@ contextBridge.exposeInMainWorld("pdfplusNative", {
       hint: typeof r.hint === "string" ? r.hint : "",
     });
   },
+  // Whether someone is at the computer, for the time Home logs for each case
+  // (main.js, "pdfplus:activity"): { idle: seconds, locked, minimized }.
+  activity: () => ipcRenderer.invoke("pdfplus:activity"),
   source: () => ipcRenderer.invoke("pdfplus:source"),
   chooseSourceFolder: () => ipcRenderer.invoke("pdfplus:source-choose"),
   useBuiltInSource: () => ipcRenderer.invoke("pdfplus:source-builtin"),

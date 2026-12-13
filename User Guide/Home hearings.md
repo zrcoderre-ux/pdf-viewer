@@ -347,3 +347,18 @@ of the folder), add the folder holding it to the Folders list.
 Once, to set it up: pull and reload the Claude extension, then run the E-Court
 Suite's `native-host\install.ps1 -ExtensionId <e-court-id> -ExtraExtensionIds
 <claude-extension-id>` and restart Chrome.
+
+## How long a case took
+
+PDF+ quietly logs the time you spend with each case folder open. Once a
+hearing is marked **Done**, its row says how long, twice over: the total, and
+the time without text mode, as in **Took 2 h 15 min · 1 h 5 min without text
+mode**. Hover over it for each day.
+
+The clock runs while the case's window is the PDF+ window you used last, is
+not minimized, and you have touched the keyboard or mouse in the last five
+minutes in any program, so time typing the ruling in Word with the case open
+counts. Going back to Home stops it. Time is counted as text mode while the
+case window shows the text, and not while it is in PDF mode. The log stays on
+your computer. **Turn off case timing**, in Home's settings menu, stops the
+logging and takes the times off the rows.

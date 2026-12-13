@@ -29461,7 +29461,7 @@ window.__textReaderJournal = () => replaceJournal.map((r) => ({
 // …and what to open in that new window: the document on screen (which may be
 // one this reader opened itself, from Documents or its own picker), its file
 // and the case folder it came from.
-window.__textReaderSource = () => ({ file: openedFile && openedFile.name === fileName ? openedFile : null, handle: fileHandle, dir: dirHandle });
+window.__textReaderSource = () => ({ file: openedFile && openedFile.name === fileName ? openedFile : null, handle: fileHandle, dir: dirHandle, pdfMode: pdfModeOn });
 window.__textReaderReflow = () => { if (doc) placeCitations(); };
 window.__pdfViewerUnregister = () => {};
 // For the smoke test: the geometry the side-by-side sync reads.
