@@ -1,0 +1,39 @@
+/* Motion guide: the window (motion-guide.html). The palette, controls and
+   forms are snippets.css's; these are the header and the rows. */
+.top.stack { flex-wrap: wrap; gap: 6px 10px; }
+.pick { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; min-width: 0; color: var(--c-text-2); }
+.pick > span { flex: 0 0 52px; }
+.pick select { flex: 1 1 auto; width: 100%; }
+.meter { flex: 1 1 100%; height: 4px; border-radius: 2px; background: var(--c-surface-2); overflow: hidden; margin-top: 2px; }
+.meter > div { height: 100%; width: 0; background: var(--c-accent); transition: width 0.15s; }
+.meter > div.all { background: var(--c-ok); }
+.sub { flex: 1 1 100%; display: flex; gap: 10px; align-items: baseline; font-size: 12px; color: var(--c-text-2); }
+.sub .starter { color: var(--c-text-3); margin-left: auto; text-align: right; }
+.rows { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 6px 0 14px; outline: none; }
+.rows .nothing { padding: 16px 14px; color: var(--c-text-2); }
+.row { display: flex; gap: 9px; align-items: flex-start; padding: 6px 12px 6px 9px; border-left: 3px solid transparent; cursor: default; }
+.row:hover { background: var(--c-card-hover); }
+.row.on { border-left-color: var(--c-accent); background: var(--c-accent-soft); }
+.row .mark { flex: none; width: 18px; height: 18px; margin-top: 1px; border: 1.5px solid var(--c-border-strong); border-radius: var(--r-xs); background: var(--c-card); display: grid; place-items: center; font-size: 12px; line-height: 1; color: transparent; }
+.row.step.done .mark { background: var(--c-accent-strong); border-color: var(--c-accent-strong); color: #fff; }
+.row.ask .mark { border-radius: 50%; border-color: var(--c-warn); color: var(--c-warn); font-weight: 700; }
+.row.ask.done .mark { border-color: var(--c-border-strong); color: var(--c-text-3); }
+.row .main { flex: 1 1 auto; min-width: 0; }
+.row .words { overflow-wrap: anywhere; }
+.row.step.done .words { color: var(--c-text-3); text-decoration: line-through; text-decoration-color: var(--c-border-strong); }
+.row.ask .words { font-weight: 600; }
+.row .note { margin-top: 2px; color: var(--c-text-2); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.row .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.row .chips:empty { display: none; }
+.chip { font: inherit; font-size: 12px; height: 22px; padding: 0 8px; border-radius: 11px; border: 1px solid var(--c-border-strong); background: var(--c-card); color: var(--c-accent); cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip:hover { background: var(--c-card-hover); }
+.chip.missing { color: var(--c-warn); border-style: dashed; }
+.chip.nolink { color: var(--c-text-3); border-style: dashed; cursor: default; }
+.yn { flex: none; display: flex; gap: 4px; }
+.yn button { font: inherit; font-size: 12.5px; height: 24px; min-width: 40px; padding: 0 8px; border-radius: var(--r-sm); border: 1px solid var(--c-border-strong); background: var(--c-card); color: var(--c-text); cursor: pointer; }
+.yn button:hover { background: var(--c-card-hover); }
+.yn button.on { background: var(--c-accent-strong); border-color: var(--c-accent-strong); color: #fff; font-weight: 600; }
+.row2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
+.row2 select { width: 100%; }
+.form label.grow textarea#e-text { font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre; overflow: auto; tab-size: 2; }
+.form label.grow > span { line-height: 1.7; }

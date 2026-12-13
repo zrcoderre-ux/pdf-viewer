@@ -444,9 +444,23 @@ function atSkeletons() {
   $("q").value = S.SKELETON_QUERY;
   return true;
 }
-window.addEventListener("hashchange", () => { if (atSkeletons()) { view("pick"); drawList(false); } });
+// A step of the Motion guide (motion-guide-ui.js openBlock) opens (or turns)
+// the window to #find=<a block's short name>: that block is in front, on the
+// hearing the guide is on, its blanks ready.
+function atFind() {
+  const m = /^#find=(.*)$/.exec(location.hash);
+  if (!m) return false;
+  let find = "";
+  try { find = decodeURIComponent(m[1]); } catch { find = ""; }
+  try { history.replaceState(null, "", location.pathname + location.search); } catch { /* the hash stays */ }
+  hearings = loadHearings();
+  drawHearings();
+  $("q").value = find.slice(0, 120);
+  return true;
+}
+window.addEventListener("hashchange", () => { if (atSkeletons() || atFind()) { view("pick"); drawList(false); } });
 
 drawHearings();
-atSkeletons();
+if (!atSkeletons()) atFind();
 drawList(false);
 view("pick");

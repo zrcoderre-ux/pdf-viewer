@@ -731,6 +731,28 @@ async function openTextBlocks() {
 }
 document.getElementById("text-blocks")?.addEventListener("click", openTextBlocks);
 
+// Motion guide (viewer/motion-guide.js): the steps of one kind of motion,
+// ticked off for a hearing. A window of its own (viewer/motion-guide.html):
+// PDF+ opens it at the screen's edge, and Ctrl+Alt+G opens it from any
+// program; in the PWA it is a pop-up. It reads the hearings the picker does,
+// and starts on the hearing held on Home.
+async function openMotionGuide() {
+  try {
+    if (!snippetLib) snippetLib = await import("./viewer/snippets.js");
+    const hg = selectedHearing ? blockHearings.find((h) => noteKey(h) === selectedHearing) : null;
+    const e = hg ? snippetLib.hearingEntry(hg) : null;
+    if (e) localStorage.setItem("pdfplusSnippetHearing", e.key);
+  } catch { /* it opens on the hearing it had */ }
+  const nat = window.pdfplusNative;
+  if (nat && typeof nat.openGuide === "function") { nat.openGuide().catch(() => {}); return; }
+  const w = 460, h = 820;
+  const win = window.open(new URL("viewer/motion-guide.html", location.href).href, "pdfplus-motion-guide",
+    `popup,width=${w},height=${h},left=${Math.round(window.screenX + window.outerWidth - w - 40)},top=${Math.round(window.screenY + 60)}`);
+  if (!win) shellToast("The Motion guide window was blocked. Allow pop-ups for this app, then try again.", 6000);
+  else win.focus();
+}
+document.getElementById("motion-guide")?.addEventListener("click", openMotionGuide);
+
 // Leftover check (viewer/markers.js): the draft the owner copied in Word or
 // the Claude chat, checked for what was meant to come out of it. A window of
 // its own (viewer/markers.html): PDF+ opens it on top at the screen's edge,

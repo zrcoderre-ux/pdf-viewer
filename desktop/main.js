@@ -997,18 +997,19 @@ let blocksKeyWorks = false;
 
 /** Every window but the picker: the ones a document can be opened in. */
 function documentWindows() {
-  return BrowserWindow.getAllWindows().filter((w) => w !== blocksWin && w !== checkWin && !w.isDestroyed());
+  return BrowserWindow.getAllWindows().filter((w) => w !== blocksWin && w !== checkWin && w !== guideWin && !w.isDestroyed());
 }
 
-function openBlocks(skeletons = false) {
-  const page = skeletons === true ? BLOCKS_PAGE + "#skeleton" : BLOCKS_PAGE;
+function openBlocks(skeletons = false, find = "") {
+  // `find` (a step of the Motion guide): the picker opened on that block.
+  const page = skeletons === true ? BLOCKS_PAGE + "#skeleton" : find ? BLOCKS_PAGE + "#find=" + encodeURIComponent(find) : BLOCKS_PAGE;
   if (blocksWin && !blocksWin.isDestroyed()) {
     if (blocksWin.isMinimized()) blocksWin.restore();
     blocksWin.show();
     blocksWin.focus();
     // Only the hash changes, so the page is not loaded again: it turns to
     // the skeletons (snippets-ui.js, atSkeletons).
-    if (skeletons === true) blocksWin.loadURL(page);
+    if (skeletons === true || find) blocksWin.loadURL(page);
     return;
   }
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
@@ -1079,7 +1080,7 @@ function applyBlocksKey() {
 }
 
 function registerBlocksIpc() {
-  ipcMain.handle("pdfplus:blocks-open", (event) => { if (fromApp(event)) openBlocks(); return true; });
+  ipcMain.handle("pdfplus:blocks-open", (event, find) => { if (fromApp(event)) openBlocks(false, typeof find === "string" ? find.slice(0, 120) : ""); return true; });
   ipcMain.handle("pdfplus:blocks-close", (event) => {
     if (fromApp(event) && blocksWin && !blocksWin.isDestroyed() && event.sender === blocksWin.webContents) blocksWin.destroy();
     return true;
@@ -1107,9 +1108,96 @@ function registerBlocksIpc() {
     catch { return { copied: false, pasted: false }; }
     const fromPicker = !!blocksWin && !blocksWin.isDestroyed() && event.sender === blocksWin.webContents;
     if (!(p && p.paste) || !fromPicker || !blocksSettings().paste) return { copied: true, pasted: false };
+    // The Motion guide's window, where it is showing, steps aside for the
+    // paste: the picker was opened from it or over it, and Windows would
+    // hand the front to it, not to the draft.
+    const aside = guideStepAside();
     putBlocksAway();
-    pressPaste();
+    pressPaste().then(aside, aside);
     return { copied: true, pasted: true };
+  });
+}
+
+// ---- Motion guide --------------------------------------------------------------
+//
+// The steps of working up one kind of motion, ticked off for a hearing
+// (viewer/motion-guide.js; the owner, 2026-12-13). A window of its own
+// (viewer/motion-guide.html), narrow, at the right edge of the screen the
+// pointer is on, opened by GUIDE_KEY (system-wide, while PDF+ runs) or Home's
+// Motion guide button; the key pressed again brings it to the front. It stays
+// open beside the draft, so unlike the picker it is not on top unless the
+// owner says so (settings.json's guideOnTop; guideKey is the key, on unless
+// false; both in the window's Settings). It is not a document window, and it
+// closes with the last of those.
+//
+// A step's text block is the picker's to insert (pdfplus:blocks-open with the
+// block's short name). The picker pastes into the program that takes the
+// front when it is put away, and this window, clicked a moment before, would
+// be that program: so for the paste it is minimized and then shown again
+// without being made active (guideStepAside).
+
+const GUIDE_KEY = "Control+Alt+G";
+const GUIDE_KEY_NAME = "Ctrl+Alt+G";
+const GUIDE_PAGE = `${ORIGIN}/viewer/motion-guide.html`;
+let guideWin = null;
+let guideKeyWorks = false;
+
+function openGuide() {
+  if (guideWin && !guideWin.isDestroyed()) {
+    if (guideWin.isMinimized()) guideWin.restore();
+    guideWin.show();
+    guideWin.focus();
+    return;
+  }
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  const width = Math.min(460, area.width - 40), height = Math.min(900, area.height - 40);
+  const win = new BrowserWindow(windowOptions({
+    width, height, minWidth: 340, minHeight: 320,
+    x: Math.round(area.x + area.width - width - 20), y: Math.round(area.y + (area.height - height) / 2),
+    show: false, alwaysOnTop: settings.guideOnTop === true, maximizable: false, fullscreenable: false,
+    title: "Motion guide",
+  }));
+  guideWin = win;
+  win.on("page-title-updated", (e) => e.preventDefault());
+  win.on("closed", () => { if (guideWin === win) guideWin = null; });
+  win.once("ready-to-show", () => { win.show(); win.focus(); });
+  win.loadURL(GUIDE_PAGE);
+}
+
+/** The guide's window out of the way of a paste; returns what puts it back, not in front. */
+function guideStepAside() {
+  const win = guideWin;
+  if (process.platform !== "win32" || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return () => {};
+  win.minimize();
+  return () => setTimeout(() => { if (!win.isDestroyed() && win.isMinimized()) win.showInactive(); }, 250);
+}
+
+function guideSettings() {
+  return { key: GUIDE_KEY_NAME, keyOn: settings.guideKey !== false, keyWorks: guideKeyWorks, onTop: settings.guideOnTop === true };
+}
+
+function applyGuideKey() {
+  try { globalShortcut.unregister(GUIDE_KEY); } catch { /* none held */ }
+  guideKeyWorks = false;
+  if (settings.guideKey === false) return;
+  try { guideKeyWorks = globalShortcut.register(GUIDE_KEY, openGuide); } catch { guideKeyWorks = false; }
+}
+
+function registerGuideIpc() {
+  const fromGuide = (event) => fromApp(event) && !!guideWin && !guideWin.isDestroyed() && event.sender === guideWin.webContents;
+  ipcMain.handle("pdfplus:guide-open", (event) => { if (fromApp(event)) openGuide(); return true; });
+  ipcMain.handle("pdfplus:guide-close", (event) => { if (fromGuide(event)) guideWin.destroy(); return true; });
+  ipcMain.handle("pdfplus:guide-settings", (event) => (fromApp(event) ? guideSettings() : null));
+  ipcMain.handle("pdfplus:guide-set", (event, p) => {
+    if (!fromApp(event)) return null;
+    if (p && typeof p.keyOn === "boolean") settings.guideKey = p.keyOn;
+    if (p && typeof p.onTop === "boolean") {
+      settings.guideOnTop = p.onTop;
+      if (guideWin && !guideWin.isDestroyed()) guideWin.setAlwaysOnTop(p.onTop);
+    }
+    try { saveSettings(); } catch { /* kept for this run */ }
+    applyGuideKey();
+    return guideSettings();
   });
 }
 
@@ -1309,9 +1397,10 @@ function start() {
 
   app.on("web-contents-created", (_e, contents) => guardContents(contents));
   app.on("window-all-closed", () => app.quit());
-  // The Leftover check window goes with the last document window.
+  // The Leftover check and Motion guide windows go with the last document window.
   app.on("browser-window-created", (_e, w) => w.on("closed", () => {
     if (checkWin && !checkWin.isDestroyed() && !documentWindows().length) checkWin.destroy();
+    if (guideWin && !guideWin.isDestroyed() && !documentWindows().length) guideWin.destroy();
   }));
   app.on("will-quit", () => { try { globalShortcut.unregisterAll(); } catch { /* none held */ } });
 
@@ -1328,6 +1417,8 @@ function start() {
     applyBlocksKey();
     registerCheckIpc();
     applyCheckKey();
+    registerGuideIpc();
+    applyGuideKey();
     const first = filesFromArgv(process.argv, process.cwd());
     for (const p of first) grant(p);
     pending.push(...first.map((p) => ({ path: p, name: path.basename(p) })));

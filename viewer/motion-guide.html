@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  Motion guide: the steps of working up one kind of motion, ticked off for a
+  hearing, with questions whose answer shows the steps that follow. What a
+  guide is and how its outline reads are in motion-guide.js; this page and
+  motion-guide-ui.js are the window around them (PDF+: desktop/main.js,
+  "Motion guide").
+-->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="citation-linker" content="own">
+  <title>Motion guide</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="snippets.css">
+  <link rel="stylesheet" href="motion-guide.css">
+  <script src="theme-boot.js"></script>
+</head>
+<body>
+  <div id="steps" class="view">
+    <header class="top stack">
+      <label class="pick"><span>Hearing</span>
+        <select id="hearing" title="The hearing these ticks and answers are kept for"></select>
+      </label>
+      <label class="pick"><span>Motion</span>
+        <select id="guide" title="The kind of motion. A hearing's own is chosen from the sheet's wording"></select>
+      </label>
+      <div class="meter" aria-hidden="true"><div id="bar"></div></div>
+      <div class="sub"><span id="count" role="status" aria-live="polite"></span><span id="starter" class="starter" hidden>Starter steps. Edit them to match how you work.</span></div>
+    </header>
+    <div id="rows" class="rows" role="list" aria-label="Steps" tabindex="0"></div>
+    <footer class="foot">
+      <button id="edit" class="btn" title="Change this guide's steps and questions (E)">Edit steps</button>
+      <button id="new" class="btn" title="Write a guide for another kind of motion">New guide</button>
+      <button id="settings" class="btn">Settings</button>
+      <span id="status" class="status" role="status" aria-live="polite"></span>
+      <span class="spacer"></span>
+      <button id="reset" class="btn" title="Clear every tick and answer of this hearing on this guide">Start over</button>
+    </footer>
+  </div>
+
+  <div id="editor" class="view" hidden>
+    <header class="top"><h1 id="editor-head">Edit steps</h1></header>
+    <div class="form">
+      <div class="row2">
+        <label><span>Name</span><input id="e-name" type="text" maxlength="120" autocomplete="off"></label>
+        <label><span>Chosen for a hearing on</span><select id="e-for"></select></label>
+      </div>
+      <label class="grow"><span>Steps: <code>- </code> a step, <code>? </code> a question, indent the steps a Yes leads to, <code>no:</code> before the steps a No leads to, <code>block:</code> a text block's short name, <code>guide:</code> Title | address</span>
+        <textarea id="e-text" spellcheck="true" wrap="off"></textarea>
+      </label>
+      <p id="e-count" class="hint"></p>
+    </div>
+    <footer class="foot">
+      <button id="e-save" class="btn primary">Save</button>
+      <button id="e-cancel" class="btn">Cancel</button>
+      <span id="e-status" class="status bad" role="status" aria-live="polite"></span>
+      <span class="spacer"></span>
+      <button id="e-delete" class="btn danger">Delete guide</button>
+    </footer>
+  </div>
+
+  <div id="prefs" class="view" hidden>
+    <header class="top"><h1>Settings</h1></header>
+    <div class="form">
+      <div id="p-native">
+        <label class="check"><input id="p-key" type="checkbox"><span>Open this window from any program with <kbd id="p-key-name">Ctrl+Alt+G</kbd></span></label>
+        <p id="p-key-note" class="hint"></p>
+        <label class="check"><input id="p-top" type="checkbox"><span>Keep this window on top of other programs</span></label>
+      </div>
+      <h2>The guides as a file</h2>
+      <p class="hint">Export writes every guide to <strong>PDF+ Motion Guides.txt</strong>, plain text you can read and edit. Import adds a file's guides to these; one with the same name replaces yours.</p>
+      <p><button id="p-export" class="btn">Export…</button> <button id="p-import" class="btn">Import…</button> <span id="p-status" class="status" role="status" aria-live="polite"></span></p>
+      <input id="p-file" type="file" accept="text/plain,.txt,.md" hidden>
+      <h2>Writing a guide with Claude</h2>
+      <p class="hint">Copy the form a guide is written in, paste it into a Claude chat with one of your subject matter guides, and ask for that guide as steps and questions. Save the answer as a text file and import it here. Nothing of a case is copied.</p>
+      <p><button id="p-format" class="btn">Copy the form</button> <span id="p-format-status" class="status" role="status" aria-live="polite"></span></p>
+      <h2>Starter guides</h2>
+      <p class="hint">PDF+ ships a starter guide for each kind of motion. Restore puts every one back as shipped and undoes your changes to them; guides you wrote yourself are kept.</p>
+      <p><button id="p-restore" class="btn">Restore the starter guides</button> <span id="p-restore-status" class="status" role="status" aria-live="polite"></span></p>
+    </div>
+    <footer class="foot"><button id="p-done" class="btn primary">Done</button></footer>
+  </div>
+
+  <script type="module" src="motion-guide-ui.js"></script>
+</body>
+</html>

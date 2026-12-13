@@ -762,6 +762,42 @@ try {
     truthy("…leaving Home's window", await win.evaluate(() => !!document.getElementById("home-tab")));
   }
 
+  // ── 11e. Motion guide: the window, its settings, a step's block in the picker ──
+  console.log("11e. Motion guide: Home's button opens the window at the screen's edge, not on top unless set; its key and on-top settings are kept; a step's block opens the picker on that block");
+  {
+    const set = await win.evaluate(() => window.pdfplusNative.guideSet({ keyOn: false }));
+    check("the settings as set", [set.key, set.keyOn, set.keyWorks, set.onTop], ["Ctrl+Alt+G", false, false, false]);
+    check("…kept in settings.json", JSON.parse(fs.readFileSync(path.join(profile, "settings.json"), "utf8")).guideKey, false);
+    const [guide] = await Promise.all([app.waitForEvent("window"), win.evaluate(() => document.getElementById("motion-guide").click())]);
+    watch(guide);
+    await guide.waitForSelector("#rows .row");
+    check("the window is the app's own page", guide.url(), "pdfplus://app/viewer/motion-guide.html");
+    const guideState = () => app.evaluate(({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows().find((x) => /motion-guide\.html$/.test(x.webContents.getURL()));
+      return w ? { top: w.isAlwaysOnTop(), max: w.isMaximized(), narrow: w.getBounds().width <= 460 } : null;
+    });
+    check("…a narrow window, not on top", await guideState(), { top: false, max: false, narrow: true });
+    await guide.evaluate(() => window.pdfplusNative.guideSet({ onTop: true }));
+    check("set on top, it is at once", await guideState(), { top: true, max: false, narrow: true });
+    check("…and that is kept", JSON.parse(fs.readFileSync(path.join(profile, "settings.json"), "utf8")).guideOnTop, true);
+    await guide.evaluate(() => window.pdfplusNative.guideSet({ onTop: false }));
+    await win.evaluate(() => document.getElementById("motion-guide").click());
+    check("pressed again: one window, not two", await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((x) => /motion-guide\.html$/.test(x.webContents.getURL())).length), 1);
+    const [picker] = await Promise.all([app.waitForEvent("window"), guide.click("#rows .chip:not(.nolink)")]);
+    watch(picker);
+    await picker.waitForSelector("#list .item");
+    check("a step's block opens the picker on that block", [picker.url(), await picker.evaluate(() => /^sk/.test(document.getElementById("q").value) && document.querySelectorAll("#list .item").length)], ["pdfplus://app/viewer/snippets.html", 1]);
+    await picker.keyboard.press("Escape").catch(() => {});
+    await until(() => app.evaluate(({ BrowserWindow }) => !BrowserWindow.getAllWindows().some((x) => /snippets\.html/.test(x.webContents.getURL()))), 8000);
+    await guide.click("#settings");
+    await guide.waitForFunction(() => !document.getElementById("p-native").hidden && document.getElementById("p-key-name").textContent);
+    check("its Settings show the switches as kept", await guide.evaluate(() => [document.getElementById("p-key").checked, document.getElementById("p-key-name").textContent, document.getElementById("p-top").checked]), [false, "Ctrl+Alt+G", false]);
+    await guide.keyboard.press("Escape");
+    await guide.keyboard.press("Escape").catch(() => {}); // the window goes under the key
+    truthy("Esc closes it", await until(() => app.evaluate(({ BrowserWindow }) => !BrowserWindow.getAllWindows().some((x) => /motion-guide\.html$/.test(x.webContents.getURL()))), 8000));
+    truthy("…leaving Home's window", await win.evaluate(() => !!document.getElementById("home-tab")));
+  }
+
   // ── 12. updates ───────────────────────────────────────────────────────────
   console.log("12. Home's Check for updates: up to date, then a newer release shown, downloaded, and the restart to install it counted down and cancelled");
   {
