@@ -385,6 +385,30 @@ body.case-dragging .tree-node:not(.leaf):not(.tree-more) { outline: 1px dashed v
 .home-form-dialog .hf-actions button:hover, .home-form-dialog .hf-actions button:focus-visible { background: var(--c-card-hover); }
 .home-form-dialog .hf-actions .hf-ok { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent, #fff); }
 .home-form-dialog .hf-actions .hf-ok:hover, .home-form-dialog .hf-actions .hf-ok:focus-visible { background: var(--c-accent); filter: brightness(1.08); }
+/* Find case (Ctrl+K): a search box over Home or a document, its results under it. */
+.case-switch-dialog { width: min(680px, 94vw); max-height: 80vh; margin-top: 12vh; padding: 0; border: 1px solid var(--c-border-strong); border-radius: var(--r-md, 10px); background: var(--c-card); color: var(--c-text); box-shadow: var(--shadow-pop); overflow: hidden; }
+.case-switch-dialog[open] { display: flex; flex-direction: column; }
+.case-switch-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+.case-switch-dialog .cs-top { display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--c-border); color: var(--c-text-2); }
+.case-switch-dialog input { flex: 1; min-width: 0; height: 46px; border: 0; outline: 0; background: transparent; color: var(--c-text); font: inherit; font-size: 16px; }
+.case-switch-dialog .cs-list { overflow-y: auto; padding: 4px; }
+.case-switch-dialog .cs-list:empty { display: none; }
+.cs-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+.cs-row.at { background: var(--c-accent-soft); }
+.cs-main { display: flex; gap: 8px; min-width: 0; font-size: 14px; }
+.cs-num { flex: none; font-variant-numeric: tabular-nums; color: var(--c-text-2); }
+.cs-num:empty { display: none; }
+.cs-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.cs-sub { grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--c-text-2); }
+.cs-row.mark-off .cs-name, .cs-row.mark-done .cs-name { font-weight: 400; color: var(--c-text-2); }
+.cs-btns { grid-column: 2; grid-row: 1 / span 2; display: inline-flex; gap: 6px; }
+.cs-btns button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 1px solid var(--c-border-strong); border-radius: 6px; background: var(--c-card); color: inherit; font-size: 12px; cursor: pointer; }
+.cs-btns button:hover { border-color: var(--c-accent); color: var(--c-accent); }
+.case-switch-dialog .cs-foot { margin: 0; padding: 8px 14px; border-top: 1px solid var(--c-border); font-size: 12px; color: var(--c-text-2); }
+/* The hearing Find case went to, shown for a moment. */
+.home-app .hearing-row.switch-hit { animation: switch-hit 1.6s ease-out; }
+@keyframes switch-hit { from { background: var(--c-accent-soft); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .home-app .hearing-row.switch-hit { animation: none; } }
 .share-log-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .sl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--c-border); }
 .sl-title { font-weight: 600; }
@@ -1135,6 +1159,13 @@ body { font-variant-numeric: tabular-nums; }
   height: 19px; padding: 0 6px; border-radius: var(--r-xs); background: transparent;
   border: 1px solid var(--c-bad); color: var(--c-bad); font-size: 10.5px; font-weight: 650; letter-spacing: 0.05em;
 }
+/* The other motions set in the case: context, not a warning, so neutral. */
+.ci-also-chip {
+  flex: 0 1 auto; min-width: 0; align-self: center; display: inline-block; height: 19px; line-height: 17px; margin-left: 8px; padding: 0 6px;
+  border-radius: var(--r-xs); background: transparent; border: 1px solid var(--c-border-strong); color: var(--c-text-2);
+  font-size: 11px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default;
+}
+.ci-also-chip.count { flex: none; }
 .ci-motions-chip, :root:not([data-theme="light"]) .ci-motions-chip {
   height: 19px; padding: 0 6px; border-radius: var(--r-xs); background: transparent;
   border: 1px solid var(--c-warn-fill); color: var(--c-warn); font-size: 11px; font-weight: 600;
@@ -1249,3 +1280,53 @@ body { font-variant-numeric: tabular-nums; }
 /* A continued hearing's flag (resetChip): the motions badge's look; a click says it was checked. */
 .ci-reset-chip { cursor: pointer; }
 .home-app .ci-name-line .ci-reset-chip:hover { background: var(--c-warn-fill); color: var(--c-warn-ink); }
+
+/* --- Weeks ahead: each day weighed by what its motion types have taken ---- */
+.weeks-ahead { margin: 0 0 12px; padding: 8px 14px 10px; border: 1px solid var(--c-border-strong, var(--c-border)); border-radius: var(--r-md, 8px); background: var(--c-card); font-size: 12.5px; }
+.weeks-ahead .wa-head { display: flex; align-items: center; gap: 6px; width: 100%; height: var(--h-ctl, 28px); padding: 0; border: 0; background: none; color: var(--c-text); font: inherit; text-align: left; cursor: pointer; }
+.weeks-ahead .wa-head svg { flex: none; color: var(--c-text-3); }
+.weeks-ahead .wa-title { font-weight: 600; font-size: 13px; }
+.weeks-ahead .wa-sum { margin-left: 10px; color: var(--c-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weeks-ahead .wa-sum.warn { color: var(--c-warn); }
+.weeks-ahead .wa-sum.warn::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--c-warn-fill, var(--c-warn)); }
+.weeks-ahead .wa-grid { display: grid; gap: 6px; margin-top: 6px; }
+.weeks-ahead .wa-week { display: grid; grid-template-columns: minmax(170px, 1.2fr) repeat(5, minmax(0, 1fr)); gap: 6px; align-items: stretch; }
+.weeks-ahead .wa-week-name { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
+.weeks-ahead .wa-week-label { font-weight: 600; color: var(--c-text); }
+.weeks-ahead .wa-week-total { color: var(--c-text-3); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weeks-ahead .wa-day { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "name load" "count count" "bar bar"; align-items: baseline; gap: 2px 6px; min-width: 0; padding: 6px 8px 7px; border: 1px solid var(--c-border); border-radius: var(--r-sm, 6px); background: transparent; color: var(--c-text-2); font: inherit; text-align: left; cursor: pointer; }
+.weeks-ahead .wa-day:hover:not(:disabled) { background: var(--c-card-hover); border-color: var(--c-border-strong, var(--c-border)); }
+.weeks-ahead .wa-day:disabled { cursor: default; }
+.weeks-ahead .wa-day-name { grid-area: name; font-size: 11.5px; font-weight: 600; color: var(--c-text-2); white-space: nowrap; }
+.weeks-ahead .wa-day-load { grid-area: load; font-weight: 600; color: var(--c-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.weeks-ahead .wa-day-count { grid-area: count; min-height: 15px; font-size: 11.5px; color: var(--c-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weeks-ahead .wa-bar { grid-area: bar; display: block; height: 4px; border-radius: 2px; background: var(--c-border); overflow: hidden; }
+.weeks-ahead .wa-bar i { display: block; height: 100%; border-radius: 2px; background: var(--c-text-3); }
+.weeks-ahead .wa-day.today { border-color: var(--c-accent); }
+.weeks-ahead .wa-day.today .wa-day-name { color: var(--c-accent); }
+.weeks-ahead .wa-day.heavy { border-color: var(--c-warn-fill, var(--c-warn)); }
+.weeks-ahead .wa-day.heavy .wa-day-count { color: var(--c-warn); font-weight: 600; }
+.weeks-ahead .wa-day.heavy .wa-bar i { background: var(--c-warn-fill, var(--c-warn)); }
+.weeks-ahead .wa-day.past, .weeks-ahead .wa-day.empty { opacity: 0.55; }
+.weeks-ahead .wa-day.empty .wa-day-load, .weeks-ahead .wa-day.past .wa-day-load, .weeks-ahead .wa-day.alldone .wa-day-load { font-weight: 500; color: var(--c-text-3); }
+.weeks-ahead .wa-basis { margin: 8px 0 0; color: var(--c-text-3); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 900px) { .weeks-ahead .wa-week { grid-template-columns: repeat(5, minmax(0, 1fr)); } .weeks-ahead .wa-week-name { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; } }
+
+/* Home: ruling history. The panel under a hearing's row (the note's shape),
+   the chip by the name of a case ruled on before, the ruling on the row. */
+.hearing-ruling .ruling-head { margin: 2px 0 6px; color: var(--c-text-2); font-size: 11.5px; font-weight: 600; }
+.hearing-ruling .ruling-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; max-width: 720px; }
+.hearing-ruling .ruling-pick { height: 24px; padding: 0 9px; border-radius: var(--r-xs); border: 1px solid var(--c-border-strong); background: transparent; color: var(--c-text-2); font: inherit; font-size: 12px; cursor: pointer; }
+.hearing-ruling .ruling-pick:hover { background: var(--c-accent-soft); color: var(--c-text); }
+.hearing-ruling .ruling-text { display: block; width: 100%; max-width: 720px; box-sizing: border-box; height: 30px; padding: 0 8px; border: 1px solid var(--c-border-strong); border-radius: var(--r-sm); background: var(--c-bg, transparent); color: var(--c-text); font: inherit; font-size: 13px; }
+.hearing-ruling .ruling-text:focus { outline: 2px solid var(--c-accent); outline-offset: 1px; }
+.hearing-ruling .ruling-others-head { margin-top: 12px; }
+.hearing-ruling .ruling-others { list-style: none; margin: 0; padding: 0; max-width: 720px; }
+.hearing-ruling .ruling-others li { display: grid; grid-template-columns: 92px minmax(80px, 220px) 1fr; gap: 10px; padding: 3px 0; border-top: 1px solid var(--c-border); font-size: 12.5px; }
+.hearing-ruling .ro-day { color: var(--c-text-2); font-variant-numeric: tabular-nums; }
+.hearing-ruling .ro-motion { color: var(--c-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hearing-ruling .ro-ruling { color: var(--c-text); font-weight: 600; }
+.ci-rulings-chip { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 4px; height: 19px; margin-left: 8px; padding: 0 6px; border-radius: var(--r-xs); border: 1px solid var(--c-border-strong); background: transparent; color: var(--c-text-2); font-size: 11px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.ci-rulings-chip:hover { background: var(--c-accent-soft); color: var(--c-text); }
+.ci-ruling { color: var(--c-text); font-weight: 600; }
+.case-row:has(+ .hearing-ruling:not([hidden])) { border-bottom: none; }

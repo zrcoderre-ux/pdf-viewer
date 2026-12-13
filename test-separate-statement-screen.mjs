@@ -75,7 +75,7 @@ const KEY_BYTES = Array.from(fs.readFileSync(keyOut));
 
 const SUB = "Original Text (real names - do not share)";
 const SS_PDF = "Opposition Separate Statement.pdf", SS_TXT = "Opposition Separate Statement.txt";
-const DECL = "Declaration in Support of Motion.pdf", DEPO = "Lodged Deposition Transcript.pdf";
+const DECL = "Declaration in Support of Motion.pdf", DEPO = "Lodged Deposition Transcript of Lena Okafor.pdf";
 const HEAD = "| MOVING PARTY'S UNDISPUTED MATERIAL FACTS AND SUPPORTING EVIDENCE | OPPOSING PARTY'S RESPONSE AND SUPPORTING EVIDENCE |";
 const EXPORT = [
   "====== Page 1 ======",
@@ -194,6 +194,9 @@ try {
   check("it says where it goes", await row(2).locator("td.ss-evidence a.ss-cite").getAttribute("title"), `Marsh Decl., ¶ 7: opens ${DECL} at PDF page 3`);
   check("the second place one cite names has a link of its own", [await row(2).locator("td.ss-evidence a.ss-chip").allTextContents(), await row(2).locator("td.ss-evidence a.ss-chip").getAttribute("title")], [["Ex. B"], `Marsh Decl., Ex. B: opens ${DECL} at PDF page 5`]);
   check("a cite not placed is marked, and no link", [await row(6).locator("td.ss-response span.ss-cite.open").allTextContents(), await row(6).locator("td.ss-response a").count()], [["Okafor Depo. 90:2"], 0]);
+  // The deposition is in the folder and prints no page 90 (cite-check.js).
+  check("…and one its source does not have says so", [await row(6).locator("td.ss-response span.ss-cite.missing").count(), await row(6).locator("td.ss-response span.ss-cite").getAttribute("title")], [1, `⚠ Okafor Depo., p. 90 was not found in the evidence. No page of ${DEPO} prints 90. It prints 1, 44–46.`]);
+  check("a cite that is found is not marked", await row(2).locator(".ss-cite.missing").count(), 0);
   check("a placed cite the text does not hold as written is still offered", await row(5).locator("td.ss-evidence .ss-chips a").allTextContents(), ["Marsh Decl., ¶ 11"]);
   const [pop] = await Promise.all([context.waitForEvent("page"), row(2).locator("td.ss-response a.ss-cite").click()]);
   await pop.waitForFunction(() => typeof window.__pdfViewerPageCount === "function" && window.__pdfViewerPageCount() === 4, null, { timeout: 20000 });

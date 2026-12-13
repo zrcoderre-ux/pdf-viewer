@@ -381,6 +381,26 @@ the next hearing still to work. Every button works as before. To switch the
 keys off, pick **Turn keyboard shortcuts off** in the settings menu at the
 right of the tab strip; the same item turns them on again.
 
+## Find case
+
+**Find case** in the tab strip, or **Ctrl+K** from Home or from any document,
+opens a search box. Type a case number (all or part of it) or a party's name;
+several words narrow it, in any order. It searches every hearing on your
+sheet, including ones off calendar, already past or hidden by a filter, and
+every case folder Home knows.
+
+| In the box | What it does |
+|---|---|
+| **↑ ↓** | Moves through the results. |
+| **Enter**, or a click on a result | Goes to that hearing on Home and holds it, showing it first if the list hid it. **E** and **O** then work on it. |
+| **Ctrl+Enter**, or the result's **Folder** button | Opens its case folder, as Open case folder does. |
+| The result's **eCourt** button | Opens its eCourt page in the case's Chrome window. |
+| **Esc**, or Ctrl+K again | Closes the box. |
+
+A case folder with no hearing on the sheet is listed too, and Enter opens it.
+Ctrl+K goes off with the other keys (**Turn keyboard shortcuts off**); the
+Find case button always works.
+
 ## How long a case took
 
 PDF+ quietly logs the time you spend with each case folder open. Once a
@@ -395,3 +415,33 @@ counts. Going back to Home stops it. Time is counted as text mode while the
 case window shows the text, and not while it is in PDF mode. The log stays on
 your computer. **Turn off case timing**, in Home's settings menu, stops the
 logging and takes the times off the rows.
+
+## Weeks ahead
+
+Under the summary, **Weeks ahead** lays out the next four weeks, Monday to
+Friday. Each day says how long its hearings still to work up are expected to
+take, with a bar against the heaviest day shown, and each week says its
+total. A day outlined in amber and marked **Heavy** is expected to take more
+than you usually log in a day. Click a day to jump to it on the list, and
+hover over it for the motions behind its figure.
+
+The times come from your own log. Each hearing you mark **Done** teaches its
+motion type how long its case folder took, and a motion type weighs the
+median of the ones you have done. A type you have not done yet counts as the
+median of every motion, and its day's figure starts with **~**. Until a done
+hearing has time logged, the days show how many hearings they hold. Done and
+off-calendar hearings add nothing. Click the **Weeks ahead** heading to fold
+the panel away; folded, it still names the heavy days.
+
+## Ruling history
+
+Each hearing can carry its ruling: a few words such as **Granted in part**.
+Press **Ruling** among the case's buttons, press one of the dispositions to
+fill the box (or type your own, or add to it), and press Enter. Marking a
+hearing **Done** opens the same panel under the row where no ruling is
+recorded yet; Cancel shuts it, and nothing is kept unless you save.
+
+The ruling is kept by case number, on this computer, after the hearing's row
+has left the sheet. When the case is on the list again, a **2 rulings** chip
+by its name says so: hover for the list, or click to see each earlier
+hearing's date, motion and ruling under the row.
