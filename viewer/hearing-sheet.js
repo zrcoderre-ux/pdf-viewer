@@ -1051,6 +1051,7 @@ export const HOME_KEYS = [
   { keys: "J or ↓, K or ↑", does: "the hearing below, the hearing above" },
   { keys: "E", does: "open its eCourt page" },
   { keys: "O or Enter", does: "open its case folder" },
+  { keys: "Ctrl+K", does: "find any case by number or party name" },
   { keys: "Esc", does: "let go of the hearing" },
 ];
 /**
@@ -1085,6 +1086,71 @@ export function hearingToWork(rows, from, now) {
     if (open(rows[at])) return at;
   }
   return -1;
+}
+
+// ---- Find a case (Ctrl+K) -------------------------------------------------------
+//
+// The owner (2026-12-13) approved "a search box (Ctrl+K) that jumps to any
+// case by number or party name". What is searched is every hearing on the
+// sheet, shown on Home or not, and every case folder Home knows; the search
+// itself is plain matching, here, and app-web.js draws the box.
+
+const foldText = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const alnum = (t) => foldText(t).replace(/[^a-z0-9]/g, "");
+const wordsOf = (t) => foldText(t).split(/[^a-z0-9]+/).filter(Boolean);
+
+/**
+ * How well one typed word fits one case: 0 the start of its case number, 1
+ * inside the number, 2 the start of a word of its name (a party), 3 the start
+ * of a word of its folder's name, 4 inside either, 5 the start of a word of
+ * the motion; -1 where it fits nothing.
+ */
+function wordFit(word, c) {
+  const w = alnum(word);
+  if (!w) return 0;
+  if (c.num && c.num.startsWith(w)) return 0;
+  if (c.num && c.num.includes(w)) return 1;
+  if (c.nameWords.some((x) => x.startsWith(w))) return 2;
+  if (c.folderWords.some((x) => x.startsWith(w))) return 3;
+  if (c.nameRun.includes(w) || c.folderRun.includes(w)) return 4;
+  if (c.motionWords.some((x) => x.startsWith(w))) return 5;
+  return -1;
+}
+
+/**
+ * The cases a search finds, best first, at most `max`. `entries` are
+ * [{ kind: "hearing" | "folder", number, name, motion?, folder?, date?, mark? }]
+ * (a hearing's `folder` is its case folder's name, searched too); `query` is
+ * what was typed, each word of which must fit the case (wordFit), in any
+ * order, capitals, accents and a number's dashes and spaces aside. Equal fits
+ * stand as Home would list them: the hearings still to come, soonest first
+ * and those off calendar after the rest; then the hearings past, latest
+ * first; then the folders with no hearing, by name. With nothing typed, all
+ * of them in that order.
+ */
+export function caseSearch(entries, query, now, max = 12) {
+  const words = String(query || "").split(/\s+/).filter((w) => alnum(w));
+  const today = new Date(now).setHours(0, 0, 0, 0);
+  const out = [];
+  (entries || []).forEach((e, i) => {
+    const c = {
+      num: alnum(e.number), nameWords: wordsOf(e.name), nameRun: alnum(e.name),
+      folderWords: wordsOf(e.folder), folderRun: alnum(e.folder), motionWords: wordsOf(e.motion),
+    };
+    let fit = 0;
+    for (const w of words) {
+      const f = wordFit(w, c);
+      if (f < 0) return;
+      fit = Math.max(fit, f);
+    }
+    const past = e.kind === "hearing" && !!e.date && e.date < today;
+    const group = e.kind !== "hearing" ? 3 : past ? 2 : e.mark === "off" ? 1 : 0;
+    const when = e.kind !== "hearing" ? 0 : past ? -e.date : e.date || Infinity;
+    out.push({ entry: e, fit, group, when, i });
+  });
+  out.sort((a, b) => a.fit - b.fit || a.group - b.group || a.when - b.when
+    || (a.group === 3 ? String(a.entry.name).localeCompare(String(b.entry.name), undefined, { numeric: true, sensitivity: "base" }) : 0) || a.i - b.i);
+  return out.slice(0, max).map((x) => x.entry);
 }
 
 /** "in 2 days", "3 days ago"; "" for today and tomorrow, which dayText names. */
