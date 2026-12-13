@@ -270,7 +270,10 @@ and Home writes them into your hearings sheet:
   hour, so a long sheet is covered over a few hours). A hearing continued or
   rescheduled turns red on its old day, which then reads **Moved to Jan 14**
   on Home, and is written under its new day at once, where its row reads
-  **Moved from Dec 2**. One taken off calendar turns red. The case needs its
+  **Moved from Dec 2**. The new row takes the old row's note with it,
+  keeps the Claude run the hearing had when it moved (past the usual week),
+  and carries a **Briefing may have reset** flag until you click it: the
+  opposition and reply dates now run from the new hearing date. One taken off calendar turns red. The case needs its
   eCourt link (on the row, or one Home found for it) to be checked.
 - **Gone with no word why**: nothing changes in the sheet. Home lists it as
   "Check …" with **Off calendar** and **Keep** buttons. Marking it off
@@ -347,6 +350,23 @@ of the folder), add the folder holding it to the Folders list.
 Once, to set it up: pull and reload the Claude extension, then run the E-Court
 Suite's `native-host\install.ps1 -ExtensionId <e-court-id> -ExtraExtensionIds
 <claude-extension-id>` and restart Chrome.
+
+## Keyboard shortcuts
+
+On Home, with nothing being typed:
+
+| Key | What it does |
+|---|---|
+| **N** | Holds the next hearing still to work (today or later, not done, not off calendar). It is outlined. Pressed again, the one after. |
+| **J** or **↓**, **K** or **↑** | Holds the hearing below, or above. |
+| **E** | Opens the held hearing's eCourt page, in a Chrome window, as its eCourt button does. |
+| **O** or **Enter** | Opens the held hearing's case folder, as Open case folder does (or asks for the folder where there is none). |
+| **Esc** | Lets go of the hearing. |
+
+A click on a hearing holds it too. With no hearing held, **E** and **O** take
+the next hearing still to work. Every button works as before. To switch the
+keys off, pick **Turn keyboard shortcuts off** in the settings menu at the
+right of the tab strip; the same item turns them on again.
 
 ## How long a case took
 

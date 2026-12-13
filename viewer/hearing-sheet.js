@@ -787,9 +787,10 @@ function findRowNow(hearings, hg) {
  * The workbook with hearing `hg`'s note set to `note` ("" takes it off), as
  * new bytes; written in the row's Date cell as above. The row is found afresh
  * as markHearing finds it; none, and it throws. A sheet without a Date column
- * cannot hold one, and throws.
+ * cannot hold one, and throws. `lead`: the row's date, written before a note
+ * whose own words name one, where the cell holds no date.
  */
-export async function setHearingNote(data, hg, note) {
+export async function setHearingNote(data, hg, note, { lead = 0 } = {}) {
   if (data && typeof data.arrayBuffer === "function" && !(data instanceof Uint8Array)) data = new Uint8Array(await data.arrayBuffer());
   note = String(note || "").replace(/\s+/g, " ").trim();
   const { hearings } = await readHearings(data);
@@ -814,6 +815,10 @@ export async function setHearingNote(data, hg, note) {
     if (lead) leadAt = textToDate(lead.date);
     else if (!dateNote(x.v) && textToDate(x.v)) leadAt = textToDate(x.v);
   }
+  // A note carried from another day's row (calendar-sync.js, `carries`) into
+  // a cell with no date of its own: where its words name a date, the row
+  // would be read under THAT date, so its own (`lead`) is written in front.
+  if (!leadAt && lead && note && textToDate(note)) leadAt = lead;
   const isDateStyle = (s) => !!(styles[Number(s || 0)] && styles[Number(s || 0)].date);
   const next = replaceCell(sheetXml, target.row, target.cols.date, (ref, s) => {
     if (note) return `<c r="${ref}"${s ? ` s="${s}"` : ""} t="inlineStr"><is><t xml:space="preserve">${escapeXmlText(leadAt ? mdy(leadAt) + NOTE_SEP + note : note)}</t></is></c>`;
@@ -1031,6 +1036,54 @@ export function daysAway(at, now) {
  */
 export function buttonsPinned(hg) {
   return !!hg && hg.mark !== "done";
+}
+
+// ---- Home's keyboard shortcuts ----------------------------------------------
+//
+// The owner (2026-12-13): hotkeys to "jump to the next hearing, open its
+// E-Court page, or open its folder without the mouse ... but keep mouse
+// options too, and make it a setting I can turn off." The keys, as Home's
+// help and its settings item list them; app-web.js acts on what homeKeyAction
+// answers.
+export const HOME_KEYS = [
+  { keys: "N", does: "the next hearing still to work" },
+  { keys: "J or ↓, K or ↑", does: "the hearing below, the hearing above" },
+  { keys: "E", does: "open its eCourt page" },
+  { keys: "O or Enter", does: "open its case folder" },
+  { keys: "Esc", does: "let go of the hearing" },
+];
+/**
+ * What a key pressed on Home asks for: "work" (the next hearing still to
+ * work), "down", "up", "ecourt", "open", or "" for a key that is not one of
+ * Home's. `e` is the key event's own fields; `where` says where it was
+ * pressed: `field` in something typed into, `button` on a button or link
+ * (Enter is that button's own press), `hearing` on a hearing's row, `list`
+ * inside the Hearings list or on nothing at all (the arrows scroll anything
+ * else they are pressed in).
+ */
+export function homeKeyAction(e, where = {}) {
+  if (!e || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || where.field) return "";
+  const k = String(e.key || "");
+  if (k === "Enter") return e.shiftKey ? "" : where.hearing ? "open" : where.button ? "" : "open";
+  if (k === "ArrowDown" || k === "ArrowUp") return e.shiftKey || !where.list ? "" : k === "ArrowDown" ? "down" : "up";
+  if (e.shiftKey || k.length !== 1) return "";
+  return { n: "work", j: "down", k: "up", e: "ecourt", o: "open" }[k.toLowerCase()] || "";
+}
+/**
+ * The next hearing still to work, as an index into the list's rows in the
+ * order shown: the first after `from` (-1 for none held) set today or later
+ * and marked neither done nor off calendar, starting again from the top
+ * after the last; -1 where there is none.
+ */
+export function hearingToWork(rows, from, now) {
+  const today = new Date(now).setHours(0, 0, 0, 0);
+  const open = (h) => !!h && h.mark !== "done" && h.mark !== "off" && !(h.date && h.date < today);
+  const n = (rows || []).length;
+  for (let i = 1; i <= n; i++) {
+    const at = (((from < 0 ? -1 : from) + i) % n + n) % n;
+    if (open(rows[at])) return at;
+  }
+  return -1;
 }
 
 /** "in 2 days", "3 days ago"; "" for today and tomorrow, which dayText names. */

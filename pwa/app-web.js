@@ -2364,9 +2364,31 @@ function setupNeeded(what, on) {
     timeRedraw();
   });
   window.addEventListener("storage", (e) => { if (e.key === CASE_TIME_OFF_KEY) timeRedraw(); });
+  // Turn keyboard shortcuts off / on (Home's keyboard shortcuts), worded for
+  // what a press does; its hover lists the keys.
+  const keysItem = document.getElementById("home-keys-toggle");
+  const keysItemText = () => {
+    if (!keysItem) return;
+    const on = homeKeysOn();
+    keysItem.textContent = on ? "Turn keyboard shortcuts off" : "Turn keyboard shortcuts on";
+    keysItem.title = (on ? "Home's keys for the Hearings list, now on:" : "Home's keys for the Hearings list, now off:")
+      + "\n" + ((hearingLib && hearingLib.HOME_KEYS) || []).map((k) => `${k.keys}: ${k.does}`).join("\n") + "\nEvery button works as before either way.";
+  };
+  const keysRedraw = () => {
+    keysItemText();
+    if (!homeKeysOn()) holdHearing(null);
+    hearingsShown = "";
+    if (homeOpen || !tabs.length) renderCaseFolders();
+  };
+  keysItem?.addEventListener("click", () => {
+    try { if (homeKeysOn()) localStorage.setItem(HOME_KEYS_OFF, "1"); else localStorage.removeItem(HOME_KEYS_OFF); } catch { /* ok */ }
+    keysRedraw();
+  });
+  window.addEventListener("storage", (e) => { if (e.key === HOME_KEYS_OFF) keysRedraw(); });
   gear?.addEventListener("click", (e) => {
     e.stopPropagation();
     claudeItemText();
+    keysItemText();
     timeItemText();
     const open = menu.hidden;
     menu.hidden = !open;
@@ -2638,7 +2660,7 @@ async function setHearingNoteText(hg, note) {
 // agenda with no word why changes nothing: it is listed for the owner. Excel
 // holding the workbook leaves the plan for the next look, as a mark waits.
 let calLib = null;
-let calLog = null;   // [{ id, key, kind: added|off|held|kept, at, day, caseText, motion, reason, status, newDay, sheet, row, caseName, date, undone, cleared }]
+let calLog = null;   // [{ id, key, kind: added|off|held|kept|carried (a row tied to the day its hearing moved from: movedFrom, note, briefChecked), at, day, caseText, motion, reason, status, newDay, sheet, row, caseName, date, undone, cleared }]
 const calState = { waiting: 0, why: "", refused: [], at: 0 };
 let calBusy = false;
 const CAL_LOG_DAYS = 21;
@@ -2715,9 +2737,48 @@ function movedOf(hg) {
     const e = calLog[i];
     if (!e || e.key !== key || e.undone) continue;
     if (e.kind === "off" && e.reason === "moved" && hg.mark === "off") return { to: e.newDay || "", status: e.status || "" };
-    if (e.kind === "added" && e.movedFrom) return { from: e.movedFrom };
+    if ((e.kind === "added" || e.kind === "carried") && e.movedFrom) {
+      // When it moved: when its old row was marked off for it, else when the
+      // new row was written or tied to it.
+      const oldKey = e.movedFrom + key.slice(key.indexOf("|"));
+      const off = calLog.find((x) => x && x.key === oldKey && x.kind === "off" && !x.undone);
+      return { from: e.movedFrom, at: Math.min(e.at || 0, (off && off.at) || Infinity) || 0, entry: e };
+    }
   }
   return null;
+}
+/**
+ * A case's Claude runs as its hearing's row shows them (claude-runs.js,
+ * runsForHearing): the last week's, and on a hearing continued here from
+ * another day, the run it had when it moved (the owner, 2026-12-13).
+ */
+function runsOfHearing(hg, runs, folderName = "", now = Date.now()) {
+  const moved = movedOf(hg);
+  return runsLib.runsForHearing(hg, runs, folderName, now, moved && moved.from ? moved.at : 0);
+}
+/**
+ * The flag a continued hearing's row carries (the owner, 2026-12-13: "flag
+ * that the briefing schedule may have reset"): opposition and reply dates
+ * run from the hearing date, so a continuance may have moved them. A click
+ * says it was checked, and it goes for good.
+ */
+function resetChip(hg, moved, now) {
+  const chip = document.createElement("span");
+  chip.className = "ci-motions-chip ci-reset-chip";
+  chip.textContent = "Briefing may have reset";
+  const from = hearingLib.shortDate(calLib.dayAt(moved.from), now), to = hearingLib.shortDate(hg.date, now);
+  chip.setAttribute("role", "button");
+  chip.setAttribute("aria-label", `The briefing schedule of ${hg.caseName} may have reset: continued from ${from}. Click once checked.`);
+  chip.title = `Continued from ${from} to ${to}. Opposition and reply dates are counted back from the hearing date (Code Civ. Proc. § 1005(b)), so they may now run from ${to}: a paper late for ${from} may be timely now, unless the order continuing the hearing kept the old dates. The chips beside this are counted from ${to}.
+Click once you have checked; the flag goes.`;
+  chip.addEventListener("click", async (e) => {
+    e.stopPropagation(); e.preventDefault();
+    moved.entry.briefChecked = true;
+    await calLogSave();
+    hearingsShown = "";
+    renderCaseFolders();
+  });
+  return chip;
 }
 
 /** Bring the sheet up to the calendar: whether it changed the sheet. */
@@ -2734,7 +2795,12 @@ async function syncCalendar(sheet, briefing, now) {
   const held = plan.held.filter((x) => !x.seen);
   for (const x of held) log.push({ id: `${x.key}|held|${now}`, key: x.key, kind: "held", at: now, day: x.day, caseText: x.hg.caseName, caseNumber: x.hg.caseNumber || "", url: hearingLib.ecourtUrlOf(x.hg), motion: x.hg.motion, reason: x.reason, status: x.status, newDay: x.newDay, sheet: x.hg.sheet, row: x.hg.row, caseName: x.hg.caseName, date: x.hg.date });
   if (held.length) { await calLogSave(); calNotify("Check the hearings sheet", held.map((x) => calLib.changeText({ ...x, kind: "held" }).text)); }
-  const n = plan.adds.length + plan.offs.length;
+  // A new day's row already in the sheet, tied to the day its hearing moved
+  // from: nothing to write unless a note goes with it.
+  const ties = plan.carries.filter((c) => !c.note), noteCarries = plan.carries.filter((c) => c.note);
+  for (const c of ties) log.push({ id: `${c.key}|carried|${now}`, key: c.key, kind: "carried", at: now, day: c.day, caseText: c.hg.caseName, caseNumber: c.hg.caseNumber || "", movedFrom: c.movedFrom, cleared: true });
+  if (ties.length) { await calLogSave(); hearingsShown = ""; }
+  const n = plan.adds.length + plan.offs.length + noteCarries.length;
   if (!n) { calState.waiting = 0; calState.why = ""; calState.refused = []; return false; }
   if (!(await permitted(h, "readwrite", false))) { calState.waiting = n; calState.why = "leave"; return false; }
   calBusy = true;
@@ -2745,23 +2811,39 @@ async function syncCalendar(sheet, briefing, now) {
     const res = await calLib.addCalendarRows(bytes, plan.adds, now);
     bytes = res.bytes;
     calState.refused = res.refused.map((r) => ({ ...r, add: plan.adds.find((a) => a.key === r.key) }));
+    // A continued hearing's note goes with it (the owner, 2026-12-13): onto
+    // the row just written, or the new day's row the sheet already had.
+    const noted = new Set(), carried = [];
+    for (const p of res.placed) {
+      const a = plan.adds.find((x) => x.key === p.key);
+      if (!a || !a.note) continue;
+      try { bytes = await hearingLib.setHearingNote(bytes, { sheet: p.sheet, row: p.row, caseName: p.caseName, date: p.date }, a.note, { lead: p.date }); noted.add(p.key); } catch { /* the row keeps no note: the old row still has it */ }
+    }
+    for (const c of noteCarries) {
+      try { bytes = await hearingLib.setHearingNote(bytes, c.hg, c.note, { lead: c.hg.date }); carried.push(c); } catch { /* no Date column, or the row is gone */ }
+    }
     const offs = [];
     for (const o of plan.offs) {
       try { bytes = await hearingLib.markHearing(bytes, o.hg, "off"); offs.push(o); } catch { /* the row is gone: nothing to mark */ }
     }
-    if (!res.placed.length && !offs.length) { calState.waiting = 0; return false; }
+    if (!res.placed.length && !offs.length && !carried.length) { calState.waiting = 0; return false; }
     const err = await writeSheetBytes(h, bytes);
     if (err) { calState.waiting = n; calState.why = err; return false; }
     calState.waiting = 0; calState.why = "";
     const lines = [];
     for (const p of res.placed) {
       const a = plan.adds.find((x) => x.key === p.key);
-      const e = { id: `${p.key}|added|${now}`, key: p.key, kind: "added", at: now, day: a.day, caseText: a.caseText, caseNumber: a.caseNumber || "", url: a.url || "", motion: a.motion, movedFrom: a.movedFrom || "", sheet: p.sheet, row: p.row, caseName: p.caseName, date: p.date };
+      const e = { id: `${p.key}|added|${now}`, key: p.key, kind: "added", at: now, day: a.day, caseText: a.caseText, caseNumber: a.caseNumber || "", url: a.url || "", motion: a.motion, movedFrom: a.movedFrom || "", carried: !!a.movedFrom, note: noted.has(p.key) ? a.note : "", sheet: p.sheet, row: p.row, caseName: p.caseName, date: p.date };
       log.push(e);
       lines.push(calLib.changeText(e).text);
     }
     for (const o of offs) {
       const e = { id: `${o.key}|off|${now}`, key: o.key, kind: "off", at: now, day: o.day, caseText: o.hg.caseName, caseNumber: o.hg.caseNumber || "", url: hearingLib.ecourtUrlOf(o.hg), motion: o.hg.motion, reason: o.reason, status: o.status, newDay: o.newDay, sheet: o.hg.sheet, row: o.hg.row, caseName: o.hg.caseName, date: o.hg.date };
+      log.push(e);
+      lines.push(calLib.changeText(e).text);
+    }
+    for (const c of carried) {
+      const e = { id: `${c.key}|carried|${now}`, key: c.key, kind: "carried", at: now, day: c.day, caseText: c.hg.caseName, caseNumber: c.hg.caseNumber || "", url: hearingLib.ecourtUrlOf(c.hg), motion: c.hg.motion, movedFrom: c.movedFrom, note: c.note, sheet: c.hg.sheet, row: c.hg.row, caseName: c.hg.caseName, date: c.hg.date };
       log.push(e);
       lines.push(calLib.changeText(e).text);
     }
@@ -2826,9 +2908,11 @@ function runCell(hg, placeName, runs, now) {
   const cell = document.createElement("span");
   cell.className = "ci-run";
   if (!runs || !runsLib) return cell;
-  const mine = runsLib.runsForHearing(hg, runs.runs, placeName, now);
+  const mine = runsOfHearing(hg, runs.runs, placeName, now);
   if (!mine.length) return cell;
   const r = mine[0];
+  const moved = movedOf(hg);
+  const kept = !!(moved && moved.from && runsLib.isCarriedRun(r, now, moved.at));
   const { tone, line } = runsLib.runLine(r, runs.written, now);
   cell.classList.add("has", "tone-" + tone);
   // Steps done out of the run's steps, as a fraction (the owner, 2026-11-20:
@@ -2858,6 +2942,7 @@ function runCell(hg, placeName, runs, now) {
   cell.appendChild(row);
   cell.title = [`Claude run: ${r.name}${r.template ? " (" + r.template + ")" : ""}`, ...runsLib.stepLines(r),
     r.error ? `Failed: ${r.error}` : "", r.status === "done" && r.finishedAt ? `Finished ${runsLib.clockText(r.finishedAt, now)}.` : "", r.at && !(r.status === "done" && r.finishedAt) ? `Last moved ${runsLib.clockText(r.at, now)}.` : "",
+    kept ? `From before the hearing moved (it was set ${hearingLib.shortDate(calLib.dayAt(moved.from), now)}): kept on this row past the usual week.` : "",
     r.url ? "Click to open its chat." : "", mine.length > 1 ? `${mine.length - 1} earlier run${mine.length > 2 ? "s" : ""} for this case.` : ""].filter(Boolean).join("\n");
   cell.setAttribute("aria-label", `Claude run${r.template ? " of " + r.template : ""}: ${frac ? frac.done + " of " + frac.total + " steps done, " : ""}${line}`);
   if (r.url) {
@@ -3052,6 +3137,72 @@ document.addEventListener("keydown", (e) => {
   if (e.target && /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) return;
   if (document.querySelector(".hearing-row.selected")) selectHearing(null, "", false);
 });
+
+// ---- Home: keyboard shortcuts for the hearings --------------------------------
+//
+// The owner (2026-12-13): hotkeys to "jump to the next hearing, open its
+// E-Court page, or open its folder without the mouse ... but keep mouse
+// options too, and make it a setting I can turn off." One hearing is HELD
+// (`.kb-cursor`, by noteKey, kept across redraws): N holds the next one still
+// to work, J K and the arrows the one below or above, a click the one
+// clicked; E opens its eCourt page and O or Enter its case folder, each
+// through the row's own button's code (openEcourt, the row's openIt), so a
+// key and a click can never open differently. With none held, E and O take
+// the next hearing still to work. Which key means what is hearing-sheet.js's
+// (homeKeyAction); nothing here takes a key from a field, a dialog, or a tab
+// in front of Home. On unless switched off in Home's settings menu
+// (#home-keys-toggle), kept in localStorage so every PDF+ window follows it.
+const HOME_KEYS_OFF = "pdfplusHomeKeysOff";
+function homeKeysOn() {
+  try { return localStorage.getItem(HOME_KEYS_OFF) !== "1"; } catch { return true; }
+}
+let heldHearing = "";
+const hearingRows = () => [...document.querySelectorAll("#hearing-list .hearing-row")].filter((r) => r.__hg);
+function holdHearing(row, { scroll = true } = {}) {
+  for (const r of document.querySelectorAll("#hearing-list .hearing-row.kb-cursor")) if (r !== row) r.classList.remove("kb-cursor");
+  heldHearing = row && homeKeysOn() ? row.__selKey : "";
+  if (!heldHearing) { row?.classList.remove("kb-cursor"); return; }
+  row.classList.add("kb-cursor");
+  if (scroll) row.scrollIntoView({ block: "nearest" });
+}
+document.addEventListener("keydown", (e) => {
+  if (e.defaultPrevented || !hearingLib || !homeKeysOn()) return;
+  if (!(homeOpen || !tabs.length) || document.querySelector("dialog[open]")) return;
+  const t = e.target instanceof Element ? e.target : null;
+  const where = {
+    field: !!t && (/^(TEXTAREA|INPUT|SELECT)$/.test(t.tagName) || t.isContentEditable),
+    button: !!t && !!t.closest("button, a[href], summary, [role=button]"),
+    hearing: !!t && t.matches(".hearing-item"),
+    list: !t || t === document.body || t === document.documentElement || !!t.closest("#hearing-list"),
+  };
+  if (e.key === "Escape") { if (heldHearing && !where.field) holdHearing(null); return; }
+  const act = hearingLib.homeKeyAction(e, where);
+  if (!act) return;
+  const rows = hearingRows();
+  if (!rows.length) return;
+  const at = where.hearing && act === "open" ? rows.indexOf(t.closest(".hearing-row")) : rows.findIndex((r) => r.__selKey === heldHearing);
+  // Enter opens only a hearing that is held: pressed on nothing, it is no one's.
+  if (act === "open" && e.key === "Enter" && at < 0) return;
+  e.preventDefault();
+  const toWork = () => hearingLib.hearingToWork(rows.map((r) => r.__hg), at, Date.now());
+  if (act === "work") {
+    const i = toWork();
+    if (i < 0) shellToast("No hearing on the list is left to work.", 3000); else holdHearing(rows[i]);
+    return;
+  }
+  if (act === "down" || act === "up") {
+    holdHearing(rows[at < 0 ? (act === "down" ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, at + (act === "down" ? 1 : -1)))]);
+    return;
+  }
+  const row = rows[at < 0 ? toWork() : at];
+  if (!row) { shellToast("No hearing on the list is left to work.", 3000); return; }
+  holdHearing(row);
+  const hg = row.__hg;
+  if (act === "ecourt") {
+    if (hearingLib.ecourtUrlOf(hg)) openEcourt(hg);
+    else shellToast(`No eCourt link for ${hg.caseNumber || hg.caseName}.`, 4000);
+  } else row.__open();
+});
 /** A row button as the selected case's bar shows it: its icon, then its name in words. */
 function labelTools(el) {
   for (const b of el.matches(".ci-ico") ? [el] : el.querySelectorAll(".ci-ico")) {
@@ -3112,6 +3263,7 @@ function ecourtButton(hg) {
   const b = document.createElement("button");
   b.className = "ci-ecourt";
   b.title = `eCourt: open ${hg.caseNumber || hg.caseName} (${hearingLib.isWebLink(hg.url) ? "the hearings sheet's link" : hg.ecourtFrom === "sheet" ? "the link on another row of this case in the hearings sheet" : "the link E-Court Suite read from eCourt's calendar; this row of the hearings sheet has none"})`;
+  if (homeKeysOn()) b.title += "\nKeyboard: E, on the hearing held (N holds the next one still to work)";
   iconise(b, "external", "eCourt");
   b.addEventListener("click", (e) => { e.stopPropagation(); openEcourt(hg); });
   return b;
@@ -3126,7 +3278,7 @@ function openEcourt(hg) {
 /** The chats of a case's recent Claude runs (newest first), for its eCourt link (caseWindowUrl). */
 function caseRunChats(hg) {
   if (!runsLib || !runsSeen || !hg || !hg.caseNumber) return [];
-  try { return runsLib.runsForHearing(hg, runsSeen.runs, "", Date.now()).map((r) => r.url).filter(Boolean); } catch { return []; }
+  try { return runsOfHearing(hg, runsSeen.runs, "", Date.now()).map((r) => r.url).filter(Boolean); } catch { return []; }
 }
 
 /**
@@ -3269,7 +3421,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     (calLog || []).map((e) => e.id + (e.undone ? "u" : "") + (e.cleared ? "c" : "") + (e.resolved ? "r" : "")).join(","), calState.waiting, calState.why, calState.refused.length,
     hv.runs ? hv.runs.key : "", Math.floor(now / 120000),
     (hearingEdits || []).length, editsError ? 1 : 0, hv.briefing ? hv.briefing.key || (hv.briefing.none ? "none" : "") : "",
-    Math.floor(now / 600000), showClaudeButton() ? "claude" : "", hearingFilter, pinOff() ? "nopin" : "",
+    Math.floor(now / 600000), showClaudeButton() ? "claude" : "", homeKeysOn() ? "keys" : "", hearingFilter, pinOff() ? "nopin" : "",
     ...items.map((it) => { const { hg, place, r, controls, inDl } = it; return [it.older ? it.older.name : "", hg.sheet, hg.row, hg.date, hg.caseName, hg.motion, hg.mark, hg.waiting ? 1 : 0, hg.note, hg.noteWaiting ? 1 : 0, inDl ? 1 : 0, hearingLib.ecourtUrlOf(hg), hg.submitted, hg.submittedText,
       place ? place.kind + ":" + place.name + ":" + (r && r.inTree ? r.chain.join("/") : "") : "", r ? [folderSt(r).text, folderSt(r).tone, folderSt(r).sub || ""].join("/") : "",
       controls ? folderControlsSig(r, line) : "", tookOf(it) ? tookOf(it).minutes + "/" + tookOf(it).without : "", (() => { const f = hv.newFiling && hv.newFiling.get(it); return f ? [f.missing, f.since, f.now, f.what.join("/")].join(":") : ""; })()].join("|"); })].join("\n");
@@ -3401,7 +3553,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     done: (it) => it.hg.mark === "done",
     unbriefed: (it) => !it.hg.mark && briefingMissing(it.hg, hv.briefing),
     newfiling: (it) => !!(hv.newFiling && hv.newFiling.get(it)),
-    claude: (it) => !!(hv.runs && runsLib && runsLib.runsForHearing(it.hg, hv.runs.runs, it.place ? it.place.name : "").some((r) => runsLib.isGoingNow(r, now))),
+    claude: (it) => !!(hv.runs && runsLib && runsOfHearing(it.hg, hv.runs.runs, it.place ? it.place.name : "").some((r) => runsLib.isGoingNow(r, now))),
   }[hearingFilter];
   const rowItems = filterBy ? items.filter(filterBy) : items;
   if (!rowItems.length) {
@@ -3432,7 +3584,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   listEl.classList.toggle("has-multi-brief", !!multiBrief);
   listEl.classList.toggle("has-brief", chipMost > 0 || !!dashes);
   listEl.classList.toggle("has-claude", showClaudeButton());
-  listEl.classList.toggle("has-runs", !!(hv.runs && runsLib && rowItems.some(({ hg, place }) => runsLib.runsForHearing(hg, hv.runs.runs, place ? place.name : "").length)));
+  listEl.classList.toggle("has-runs", !!(hv.runs && runsLib && rowItems.some(({ hg, place }) => runsOfHearing(hg, hv.runs.runs, place ? place.name : "").length)));
   listEl.style.setProperty("--brief-w", (chipMost || 24) + "px");
   let lastDay = null;
   // Every other case a shade apart (the owner, 2026-11-24: "a subtle color
@@ -3624,6 +3776,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     if (hg.caseNumber && !hearingLib.caseNumbersIn(hg.caseName).includes(hg.caseNumber)) where.push(hg.caseNumber);
     const moved = movedOf(hg);
     if (moved && moved.from) where.push("Moved from " + hearingLib.shortDate(calLib.dayAt(moved.from), now));
+    if (moved && moved.from && !hg.mark && !moved.entry.briefChecked) b.querySelector(".ci-name-line").appendChild(resetChip(hg, moved, now));
     if (hg.submitted || hg.submittedText) where.push("Submitted " + (hg.submitted ? hearingLib.shortDate(hg.submitted, now) : hg.submittedText));
     // The case folder's name is on the hover only: the row is that folder.
     const folderSaid = folder ? place.name + (r && r.inTree ? ` (in ${r.chain.length > 1 ? r.chain[r.chain.length - 2] : r.root.name})` : "") : "";
@@ -3671,6 +3824,8 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     const pinned = !pinOff() && hearingLib.buttonsPinned(hg);
     b.setAttribute("aria-expanded", pinned || selectedHearing === selKey ? "true" : "false");
     b.addEventListener("click", (e) => {
+      // The hearing clicked is the one the keys act on (Home's keyboard shortcuts).
+      holdHearing(row, { scroll: false });
       if (e.detail >= 2) { if (!pinned) selectHearing(row, selKey, true); openIt(); return; }
       if (!pinned) selectHearing(row, selKey, selectedHearing !== selKey);
     });
@@ -3689,6 +3844,9 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     }
     // The buttons, built when the case is selected: under the row, labelled.
     row.__selKey = selKey;
+    row.__hg = hg;
+    row.__open = openIt;
+    if (heldHearing === selKey && homeKeysOn()) row.classList.add("kb-cursor");
     row.__tools = () => {
       const bar = document.createElement("div");
       bar.className = "hearing-tools";
@@ -3697,6 +3855,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       open.className = "ht-open";
       open.innerHTML = `${icon(folder ? "folder" : "search", { size: 16 })}<span>${folder ? "Open case folder" : "Find its folder…"}</span>`;
       open.title = folder ? `Open ${place.name}, the whole case folder, in a window of its own (or double-click the case)` : "Pick this case's folder (moved somewhere Home does not look?); Home keeps it as this hearing's";
+      if (homeKeysOn()) open.title += "\nKeyboard: O or Enter, on the hearing held (N holds the next one still to work)";
       open.addEventListener("click", (e) => { e.stopPropagation(); openIt(); });
       bar.appendChild(open);
       add(hearingLib.ecourtUrlOf(hg) ? ecourtButton(hg) : null);
