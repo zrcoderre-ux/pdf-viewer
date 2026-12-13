@@ -1243,3 +1243,7 @@ body { font-variant-numeric: tabular-nums; }
   font-size: 11px; font-weight: 650; white-space: nowrap; cursor: pointer;
 }
 .ci-newfiling-chip:hover { background: color-mix(in srgb, var(--c-accent, #2563eb) 12%, transparent); }
+
+/* A continued hearing's flag (resetChip): the motions badge's look; a click says it was checked. */
+.ci-reset-chip { cursor: pointer; }
+.home-app .ci-name-line .ci-reset-chip:hover { background: var(--c-warn-fill); color: var(--c-warn-ink); }

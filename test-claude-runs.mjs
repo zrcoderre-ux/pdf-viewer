@@ -5,7 +5,7 @@
 //
 // Run: node test-claude-runs.mjs   (from the repo root). Every name is invented.
 
-import { parseClaudeRuns, runsForHearing, runState, runLine, stepLines, durationText, isGoing, QUIET_MS, CLAUDE_RUNS_FILE, stepFraction, isGoingNow, STALE_MS, RECENT_MS } from "./viewer/claude-runs.js";
+import { parseClaudeRuns, runsForHearing, runState, runLine, stepLines, durationText, isGoing, QUIET_MS, CLAUDE_RUNS_FILE, stepFraction, isGoingNow, STALE_MS, RECENT_MS, isCarriedRun } from "./viewer/claude-runs.js";
 
 let fails = 0, passes = 0;
 function check(label, got, want) {
@@ -71,6 +71,19 @@ check("a case's runs of the last week only; one going now whatever its age", run
   { id: "week", caseNumber: "25STCV12345", status: "done", at: NOW - 3 * 86400000, finishedAt: NOW - 3 * 86400000, name: "y" },
   { id: "going", caseNumber: "25STCV12345", status: "running", at: NOW - 60000, startedAt: NOW - 20 * 86400000, name: "z" }], "", NOW).map((r) => r.id), ["going", "week"]);
 check("…none in the week: nothing shown", runsForHearing({ caseNumber: "25STCV12345" }, [{ id: "old", caseNumber: "25STCV12345", status: "done", at: NOW - 10 * 86400000, finishedAt: NOW - 10 * 86400000, name: "x" }], "", NOW).length, 0);
+// The owner (2026-12-13, the continuance tracker: "do it"): a hearing continued keeps the run it had when it moved.
+{
+  const D = 86400000, c = { caseNumber: "25STCV12345" };
+  const runs = [
+    { id: "earlier", caseNumber: "25STCV12345", status: "done", at: NOW - 40 * D, finishedAt: NOW - 40 * D, name: "x" },
+    { id: "its", caseNumber: "25STCV12345", status: "done", at: NOW - 23 * D, finishedAt: NOW - 23 * D, name: "y" },
+    { id: "between", caseNumber: "25STCV12345", status: "done", at: NOW - 12 * D, finishedAt: NOW - 12 * D, name: "z" },
+  ];
+  check("a hearing moved 20 days ago keeps the run of the week before the move; an earlier motion's still not", runsForHearing(c, runs, "", NOW, NOW - 20 * D).map((r) => r.id), ["its"]);
+  check("…a newer run of the last week goes first", runsForHearing(c, runs.concat([{ id: "new", caseNumber: "25STCV12345", status: "done", at: NOW - D, finishedAt: NOW - D, name: "n" }]), "", NOW, NOW - 20 * D).map((r) => r.id), ["new", "its"]);
+  check("…a hearing that did not move: none", runsForHearing(c, runs, "", NOW).length, 0);
+  check("…which run is there only for the move", [isCarriedRun(runs[1], NOW, NOW - 20 * D), isCarriedRun(runs[0], NOW, NOW - 20 * D), isCarriedRun({ status: "done", at: NOW - D, finishedAt: NOW - D }, NOW, NOW - 20 * D)], [true, false, false]);
+}
 check("durations", [durationText(38000), durationText(252000), durationText(3900000)], ["38s", "4m 12s", "1h 05m"]);
 
 console.log(`\n${passes} passed, ${fails} failed`);

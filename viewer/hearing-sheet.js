@@ -788,9 +788,10 @@ function findRowNow(hearings, hg) {
  * The workbook with hearing `hg`'s note set to `note` ("" takes it off), as
  * new bytes; written in the row's Date cell as above. The row is found afresh
  * as markHearing finds it; none, and it throws. A sheet without a Date column
- * cannot hold one, and throws.
+ * cannot hold one, and throws. `lead`: the row's date, written before a note
+ * whose own words name one, where the cell holds no date.
  */
-export async function setHearingNote(data, hg, note) {
+export async function setHearingNote(data, hg, note, { lead = 0 } = {}) {
   if (data && typeof data.arrayBuffer === "function" && !(data instanceof Uint8Array)) data = new Uint8Array(await data.arrayBuffer());
   note = String(note || "").replace(/\s+/g, " ").trim();
   const { hearings } = await readHearings(data);
@@ -815,6 +816,10 @@ export async function setHearingNote(data, hg, note) {
     if (lead) leadAt = textToDate(lead.date);
     else if (!dateNote(x.v) && textToDate(x.v)) leadAt = textToDate(x.v);
   }
+  // A note carried from another day's row (calendar-sync.js, `carries`) into
+  // a cell with no date of its own: where its words name a date, the row
+  // would be read under THAT date, so its own (`lead`) is written in front.
+  if (!leadAt && lead && note && textToDate(note)) leadAt = lead;
   const isDateStyle = (s) => !!(styles[Number(s || 0)] && styles[Number(s || 0)].date);
   const next = replaceCell(sheetXml, target.row, target.cols.date, (ref, s) => {
     if (note) return `<c r="${ref}"${s ? ` s="${s}"` : ""} t="inlineStr"><is><t xml:space="preserve">${escapeXmlText(leadAt ? mdy(leadAt) + NOTE_SEP + note : note)}</t></is></c>`;

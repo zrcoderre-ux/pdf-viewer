@@ -51,6 +51,12 @@ export function parseClaudeRuns(text) {
   return { written: Number(data.written) || 0, runs, workflows };
 }
 
+/** Whether a run shows only because its hearing moved (runsForHearing's `movedAt`): too old otherwise. */
+export function isCarriedRun(r, now = Date.now(), movedAt = 0) {
+  const t = Number(r && (r.finishedAt || r.at)) || 0;
+  return !!r && !isGoingNow(r, now) && now - t > RECENT_MS && movedAt > 0 && t <= movedAt && movedAt - t <= RECENT_MS;
+}
+
 /** Whether a run is going (or stopped and waiting on the owner), not over. */
 export const isGoing = (r) => !!r && GOING.has(r.status);
 
@@ -77,10 +83,16 @@ export function isGoingNow(r, now = Date.now()) {
 // Otherwise it usually refers to an earlier motion in that case"); a run going
 // now is shown whatever its age.
 export const RECENT_MS = 7 * 24 * 3600 * 1000;
-export function runsForHearing(hg, runs, folderName = "", now = Date.now()) {
+export function runsForHearing(hg, runs, folderName = "", now = Date.now(), movedAt = 0) {
   const num = String((hg && hg.caseNumber) || "").toUpperCase();
   const folder = String(folderName || "").trim().toLowerCase();
-  const recent = (r) => isGoingNow(r, now) || now - (Number(r.finishedAt) || Number(r.at) || 0) <= RECENT_MS;
+  // A hearing continued is the same motion on a new date (the owner,
+  // 2026-12-13: carry the runs to the new date), so its row keeps the run it
+  // had when it moved (`movedAt`): one that ended in the week before that,
+  // however long ago that now is. A run older still is an earlier motion's.
+  const ended = (r) => Number(r.finishedAt) || Number(r.at) || 0;
+  const carried = (r) => movedAt > 0 && ended(r) <= movedAt && movedAt - ended(r) <= RECENT_MS;
+  const recent = (r) => isGoingNow(r, now) || now - ended(r) <= RECENT_MS || carried(r);
   const mine = (runs || []).filter((r) => recent(r) && (num && r.caseNumber ? r.caseNumber === num : !!folder && folder.length >= 4 && r.name.toLowerCase().includes(folder)));
   // The run going now first, else the most recent (a run failed or left
   // days ago does not outrank a newer one).
