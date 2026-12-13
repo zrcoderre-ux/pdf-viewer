@@ -69,6 +69,7 @@ import { keyLibrary, storeKey, fillKeySelect, keyIds } from "./key-library.js";
 import * as RD from "./redact.js";
 import { buildRedactedPdf, readBadLayerPages, markBadLayerInBytes, setCitedBranchInBytes, pageCount as pdfPageCount } from "./pdf-edit.js";
 import * as CP from "./cited-pages.js";
+import * as OB from "./objections.js";
 import * as XW from "./xlsx-write.js";
 import * as pdfjsLib from "../pdfjs/build/pdf.mjs";
 import { fontDocument, fontCanvas, renderPageOnto, pageOutputScale, watchPixelRatio } from "./pdf-fonts.js";
@@ -3404,6 +3405,7 @@ async function adoptFolderNow(h, { quiet = false, light = false } = {}) {
   folderDocs = light ? [] : (found.combined ? [found.combined].concat(found.docs) : found.docs);
   folderPdfs = light ? [] : found.pdfs;
   loadCited(light ? null : h); // the cites PDF-Linker could not place (CITED PAGES)
+  loadObjections(light ? null : h); // the rulings kept on its objections (OBJECTIONS)
   // …in the order the operator set for this folder, where one was set
   // (THE FOLDER'S ORDER): the combined file first whatever it says.
   if (!light) {
@@ -5121,6 +5123,7 @@ async function letGoOfFolder({ forget = true } = {}) {
   findShown = { rev: null, docs: null, texts: new Map() };
   dirHandle = null;
   loadCited(null);
+  loadObjections(null);
   folderName = "";
   folderId = "";
   folderIsText = false;
@@ -22425,6 +22428,304 @@ if (citedBtn) {
   citedBtn.addEventListener("click", () => { if (citedPop.hidden) renderCitedPop(); else closeCitedPop(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !citedPop.hidden) { e.preventDefault(); closeCitedPop(); } });
   document.addEventListener("mousedown", (e) => { if (!citedPop.hidden && !citedPop.contains(e.target) && e.target !== citedBtn) closeCitedPop(); });
+}
+
+// ── OBJECTIONS: evidentiary objections ruled on in a grid ────────────────────
+//
+// The owner (2026-12-13), of "Evidentiary objection grid. List objections by
+// number with blank Sustained/Overruled boxes, then export the list in house
+// form": "do it". ⚖ Objections reads a document of the case folder for its
+// numbered objections (objections.js: by their shape in the export, a table
+// or rule 3.1354's prose form; no model reads anything), lists them a row
+// each with the material, the grounds asserted and a box for Sustained,
+// Overruled and In part, and Copy rulings puts the section on the clipboard
+// in the house's list form ("Objection 4 (Vega Decl., ¶ 6). Sustained. Lacks
+// foundation. (Evid. Code, § 403.)"), the ones not ruled on skipped.
+//
+// The rulings are kept in `Objection Rulings.json` in the case folder, written
+// at each change (never in the Text Files folder, where the button is not
+// shown). Real names: the grid shows the export as the pages do, the real
+// names; what it keeps and what it copies is the pseudonyms, as every copy
+// from the reader is, a name typed into the grid included (egressText).
+const objBtn = $("obj-btn"), objPop = $("obj-pop");
+let objDir = null;                 // the case folder the rulings are kept in
+let objStore = OB.parseStore("");  // …and the rulings (objections.js)
+let objLoad = 0, objSel = "", objRead = new Map(), objWrite = Promise.resolve(), objUndo = null;
+const objDocs = () => folderDocs.filter((d) => !d.combined && !d.md);
+async function loadObjections(h) {
+  const mine = ++objLoad;
+  let store = OB.parseStore("");
+  if (h) { try { store = OB.parseStore(await (await (await h.getFileHandle(OB.RULINGS_FILE)).getFile()).text()); } catch { /* none kept yet */ } }
+  if (mine !== objLoad) return;
+  objDir = h || null;
+  objStore = store;
+  objSel = "";
+  objRead = new Map();
+  objUndo = null;
+  closeObjPop();
+  refreshObjBtn();
+}
+function refreshObjBtn() {
+  if (objBtn) objBtn.hidden = !(objDir && objDir === dirHandle && !textFolderOpen() && objDocs().length);
+}
+function closeObjPop() { if (objPop) { objPop.hidden = true; objPop.replaceChildren(); } }
+/** A piece of the export's text as the pages show it: the real names, or the pseudonyms with Show fakes on. */
+function objShown(s) {
+  const t = String(s || "");
+  if (!t || !rev || settings.showFakes) return t;
+  // Behind a mark of no width, so a label that is only a number is not read as a margin number.
+  try { return TD.shownPages({ pages: [{ lines: ["⁠" + t] }] }, { rev })[0].slice(1); } catch { return t; }
+}
+/** What was typed in the grid as the file keeps it: every name the key binds in its pseudonym. */
+function objKept(s) {
+  const t = String(s || "").replace(/\s+/g, " ").trim();
+  return t ? egressText(t).text : "";
+}
+async function objObjectionsOf(d) {
+  const r = await readDoc(d);
+  const had = objRead.get(d.name);
+  if (had && had.stamp === r.stamp) return had.objections;
+  const objections = OB.parseObjections(TD.readExport(r.text).pages);
+  objRead.set(d.name, { stamp: r.stamp, objections });
+  return objections;
+}
+function objNote(text, error = false, undo = false) {
+  const n = objPop.querySelector(".ob-note");
+  if (!n) return;
+  n.textContent = text;
+  n.classList.toggle("error", !!error);
+  if (undo && objUndo) {
+    const b = citedEl("button", "secondary", "Undo");
+    b.addEventListener("click", () => { objStore = objUndo; objUndo = null; saveObjStore(); renderObjPop("Taken back."); });
+    n.append(" ", b);
+  }
+}
+/** The rulings written into the folder, one write after another; an empty store makes no file. */
+function saveObjStore() {
+  const dir = objDir, text = OB.storeText(objStore);
+  const empty = !Object.keys(objStore.docs).length && !Object.keys(objStore.options).length;
+  objWrite = objWrite.then(async () => {
+    if (!dir || dir !== objDir) return;
+    try {
+      if (dir.requestPermission && (await dir.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error("writing into the folder was not allowed");
+      let fh;
+      if (empty) { try { fh = await dir.getFileHandle(OB.RULINGS_FILE); } catch { return; } }
+      else fh = await dir.getFileHandle(OB.RULINGS_FILE, { create: true });
+      await writeHandleBytes(fh, text);
+    } catch (e) {
+      if (!objPop.hidden) objNote(`Not saved: ${OB.RULINGS_FILE} could not be written (${e && e.message ? e.message : e}). The rulings stand here until the folder is closed.`, true);
+    }
+  });
+  return objWrite;
+}
+/** The objection where it stands: its document opened where it is not, at the page it starts on. */
+async function showObjection(d, o) {
+  const at = () => {
+    const m = reel.find((x) => x.d === d);
+    return m ? m.from + o.page : fileHandle === d.handle ? o.page : -1;
+  };
+  let i = doc ? at() : -1;
+  if (i < 0) { if (!(await openFolderDoc(d))) return; i = at(); }
+  if (i >= 0 && doc && doc.pages[i]) goToPageFromList(doc.pages[i]);
+}
+function objCountText(d, objections) {
+  const n = OB.ruledCount(objStore, d.name, objections);
+  return objections.length ? `${n} of ${objections.length} ruled on` : "no numbered objections were found in this document";
+}
+/** One objection's row: its number, the material, the grounds asserted, and the three boxes. */
+function objRow(d, o, objections) {
+  const kept = OB.rulingOf(objStore, d.name, o.id);
+  const tr = citedEl("tr", "ob-row" + (kept.ruling ? " ruled" : ""));
+  tr.tabIndex = 0;
+  tr.dataset.id = o.id;
+  const set = (patch, focus = null) => {
+    try { objStore = OB.withRuling(objStore, d.name, o.id, patch); } catch (e) { objNote(`Not kept: ${e && e.message ? e.message : e}`, true); return; }
+    saveObjStore();
+    const next = objRow(d, o, objections);
+    tr.replaceWith(next);
+    (focus && next.querySelector(focus) || next).focus();
+    const count = objPop.querySelector(".ob-count");
+    if (count) count.textContent = objCountText(d, objections);
+    objNote("");
+  };
+  const num = citedEl("td", "ob-num");
+  const go = citedEl("button", "ob-go", String(o.n));
+  go.title = "Show this objection in the document (Enter)";
+  go.addEventListener("click", () => showObjection(d, o));
+  num.append(go);
+  const mat = citedEl("td", "ob-mat");
+  const ev = citedEl("input", "ob-ev");
+  ev.type = "text";
+  ev.value = objShown(OB.evidenceOf(o, kept));
+  ev.placeholder = "The evidence, as the ruling names it";
+  ev.title = "The evidence this objection addresses, as the ruling's list names it: Objection 4 (Vega Decl., ¶ 6). Read off the objection; type over it to change it, or clear it to print none";
+  ev.addEventListener("change", () => { const v = objKept(ev.value); set({ evidence: v === (o.evidence || "") ? null : v }, ".ob-ev"); });
+  const text = (s) => { const el = citedEl("div", "ob-text", objShown(s)); el.title = "Click to show all of it"; el.addEventListener("click", () => el.classList.toggle("open")); return el; };
+  mat.append(ev, text(o.material));
+  const grd = citedEl("td", "ob-grd");
+  grd.append(text(o.grounds));
+  if (kept.ruling) {
+    const picked = kept.grounds || [];
+    if (kept.ruling !== "overruled") {
+      const chips = citedEl("div", "ob-chips");
+      const shown = o.stated.map((g) => g.id).concat(picked.filter((id) => !o.stated.some((g) => g.id === id)));
+      shown.forEach((id, k) => {
+        const g = OB.groundOf(id);
+        const b = citedEl("button", "ob-chip", g.label);
+        b.setAttribute("aria-pressed", picked.includes(id) ? "true" : "false");
+        b.title = `The ground the objection is sustained on${k < 9 ? ` (${k + 1})` : ""}`;
+        b.addEventListener("click", () => set({ grounds: picked.includes(id) ? picked.filter((x) => x !== id) : picked.concat(id) }));
+        chips.append(b);
+      });
+      const more = citedEl("select", "ob-more");
+      more.title = "A ground the objection did not state";
+      more.append(new Option("+ ground", ""));
+      for (const g of OB.GROUNDS) if (!shown.includes(g.id)) more.append(new Option(g.label, g.id));
+      more.addEventListener("change", () => { if (more.value) set({ grounds: picked.concat(more.value) }); });
+      chips.append(more);
+      grd.append(chips);
+    }
+    const said = citedEl("input", "ob-said");
+    said.type = "text";
+    said.value = objShown(kept.text || "");
+    said.placeholder = (kept.ruling !== "overruled" && objShown(OB.groundText(o, picked))) || (kept.ruling === "overruled" ? "A sentence of explanation, where one is needed" : "Tick the ground, or type it with its cite");
+    said.title = "What follows the ruling in the list. Left empty, the ticked grounds and their code cite print; typed words print in their place: a ground not on the list, or one sentence of explanation";
+    said.addEventListener("change", () => set({ text: objKept(said.value) || null }, ".ob-said"));
+    grd.append(said);
+  }
+  tr.append(num, mat, grd);
+  const rule = (r) => set(OB.rulingPatch(o, kept, kept.ruling === r ? "" : r));
+  for (const [r, key] of [["sustained", "S"], ["overruled", "O"], ["part", "P"]]) {
+    const td = citedEl("td", "ob-box");
+    const b = citedEl("button", "ob-check", kept.ruling === r ? "✓" : "");
+    b.setAttribute("role", "checkbox");
+    b.setAttribute("aria-checked", kept.ruling === r ? "true" : "false");
+    b.setAttribute("aria-label", `Objection ${o.n}: ${OB.RULING_WORDS[r]}`);
+    b.title = `${OB.RULING_WORDS[r]} (${key})`;
+    b.addEventListener("click", () => rule(r));
+    td.append(b);
+    tr.append(td);
+  }
+  tr.addEventListener("keydown", (e) => {
+    if (e.target !== tr || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const step = (to) => { if (to && to.classList.contains("ob-row")) { to.focus(); to.scrollIntoView({ block: "nearest" }); } };
+    if (k === "s") rule("sustained");
+    else if (k === "o") rule("overruled");
+    else if (k === "p") rule("part");
+    else if (k === "x" || k === "Delete" || k === "Backspace") { if (kept.ruling) set({ ruling: null, grounds: null }); }
+    else if (k === "ArrowDown" || k === "j") step(tr.nextElementSibling);
+    else if (k === "ArrowUp" || k === "k") step(tr.previousElementSibling);
+    else if (k === "Enter") showObjection(d, o);
+    else if (/^[1-9]$/.test(k)) { const chip = tr.querySelectorAll(".ob-chip")[Number(k) - 1]; if (chip) chip.click(); else return; }
+    else return;
+    e.preventDefault();
+  });
+  return tr;
+}
+async function renderObjPop(note = "", error = false, undo = false) {
+  if (!objDir || objDir !== dirHandle) return closeObjPop();
+  const docs = objDocs();
+  const named = docs.filter((x) => OB.nameSaysObjections(x.name));
+  if (!docs.some((x) => x.name === objSel)) objSel = (named[0] || docs.find((x) => x.handle === fileHandle) || docs[0] || {}).name || "";
+  const d = docs.find((x) => x.name === objSel);
+  if (!d) return closeObjPop();
+  let objections = [];
+  try { objections = await objObjectionsOf(d); } catch (e) { note = `${d.name} could not be read (${e && e.message ? e.message : e}).`; error = true; }
+  if (objSel !== d.name || objDir !== dirHandle) return;
+  const head = citedEl("div", "ob-head");
+  const pick = citedEl("select", "ob-doc");
+  pick.title = "The document whose objections are ruled on. The ones named for objections come first";
+  for (const x of named.concat(docs.filter((y) => !named.includes(y)))) pick.append(new Option(TD.docLabel(shownDocName(x.name)) + (objStore.docs[x.name] ? " ●" : ""), x.name));
+  pick.value = d.name;
+  pick.addEventListener("change", () => { objSel = pick.value; renderObjPop(); });
+  const title = citedEl("input", "ob-title");
+  title.type = "text";
+  title.value = objShown((objStore.docs[d.name] && objStore.docs[d.name].title) || "");
+  title.placeholder = TD.docLabel(shownDocName(d.name));
+  title.title = "Whose objections these are, as the list heads them where more than one document is ruled on: Defendant's Objections to Plaintiff's Evidence";
+  title.addEventListener("change", () => { objStore = OB.withTitle(objStore, d.name, objKept(title.value)); saveObjStore(); });
+  head.append(citedEl("b", "", "Objections"), pick, citedEl("span", "ob-count", objCountText(d, objections)), title);
+  const body = citedEl("div", "ob-body");
+  if (objections.length) {
+    const table = citedEl("table", "ob-grid");
+    const hr = citedEl("tr");
+    for (const [h, cls] of [["No.", "ob-num"], ["Evidence, and the material objected to", ""], ["Grounds asserted", ""], ["Sustained", "ob-box"], ["Overruled", "ob-box"], ["In part", "ob-box"]]) hr.append(citedEl("th", cls, h));
+    const thead = citedEl("thead"), tbody = citedEl("tbody");
+    thead.append(hr);
+    for (const o of objections) tbody.append(objRow(d, o, objections));
+    table.append(thead, tbody);
+    body.append(table);
+  } else {
+    body.append(citedEl("p", "ob-empty", "No numbered objections were found in this document. They are read from a table drawn with ruled columns, or from the form “Objection Number 1 / Material Objected to: / Grounds for Objection:”. Choose another document above."));
+  }
+  const foot = citedEl("div", "ob-foot");
+  const opt = (key, label, tip) => {
+    const l = citedEl("label", "ob-opt"), box = citedEl("input");
+    box.type = "checkbox";
+    box.checked = !!objStore.options[key];
+    box.addEventListener("change", () => { objStore = OB.withOption(objStore, key, box.checked); saveObjStore(); });
+    l.append(box, " " + label);
+    l.title = tip;
+    return l;
+  };
+  const rest = citedEl("button", "secondary", "Overrule the rest");
+  rest.title = "Every objection of this document not ruled on yet is overruled";
+  rest.hidden = !objections.length;
+  rest.addEventListener("click", () => {
+    const open = objections.filter((o) => !OB.rulingOf(objStore, d.name, o.id).ruling);
+    if (!open.length) { objNote("Every objection here is ruled on already."); return; }
+    objUndo = objStore;
+    for (const o of open) objStore = OB.withRuling(objStore, d.name, o.id, { ruling: "overruled" });
+    saveObjStore();
+    renderObjPop(`${open.length} objection${open.length === 1 ? "" : "s"} overruled.`, false, true);
+  });
+  const copy = citedEl("button", "primary", "Copy rulings");
+  copy.title = "The EVIDENTIARY OBJECTIONS section for the ruling, on the clipboard: a line for each objection ruled on in this folder, the rest skipped. In the pseudonyms, as every copy from the reader is";
+  copy.addEventListener("click", copyObjRulings);
+  const close = citedEl("button", "secondary", "Close");
+  close.addEventListener("click", closeObjPop);
+  const btns = citedEl("div", "ob-btns");
+  btns.append(rest, copy, close);
+  const opts = citedEl("div", "ob-opts");
+  opts.append(
+    opt("group", "One line for a run ruled alike", "Two or more consecutive objections ruled in the same words print as one line, which names no evidence: Objections 5 through 9. Overruled."),
+    opt("rest", "Say once that the rest need no ruling (summary judgment)", "Where an objection is left unruled, the section opens with: " + OB.REST_SENTENCE),
+    citedEl("span", "ob-keys", "On a row: S, O, P rule · X clears · 1–9 tick a ground · ↑ ↓ move · Enter shows it"));
+  foot.append(opts, btns);
+  const noteEl = citedEl("p", "ob-note" + (error ? " error" : ""), "");
+  const focusId = objPop.contains(document.activeElement) && document.activeElement.closest ? (document.activeElement.closest(".ob-row") || {}).dataset : null;
+  objPop.replaceChildren(head, body, foot, noteEl);
+  objPop.hidden = false;
+  objNote(note, error, undo);
+  const r = objBtn.getBoundingClientRect();
+  objPop.style.top = Math.min(r.bottom + 4, Math.max(4, window.innerHeight - 240)) + "px";
+  objPop.style.maxHeight = Math.max(200, window.innerHeight - r.bottom - 12) + "px";
+  objPop.style.left = Math.max(4, Math.min(window.innerWidth - objPop.offsetWidth - 4, r.left)) + "px";
+  const first = (focusId && focusId.id && [...objPop.querySelectorAll(".ob-row")].find((x) => x.dataset.id === focusId.id)) || objPop.querySelector(".ob-row:not(.ruled)") || objPop.querySelector(".ob-row");
+  if (first) first.focus();
+}
+/** Every document's rulings, in the folder's order, on the clipboard in house form. */
+async function copyObjRulings() {
+  const docs = [];
+  for (const d of objDocs()) {
+    if (!objStore.docs[d.name]) continue;
+    try { docs.push({ name: d.name, title: TD.docLabel(d.name), objections: await objObjectionsOf(d) }); } catch { /* unreadable now: its rulings wait */ }
+  }
+  const text = OB.houseList(docs, objStore);
+  if (!text) { objNote("Nothing is ruled on yet.", true); return; }
+  const lines = text.split("\n").filter((l) => /^Objections? \d/.test(l)).length;
+  try {
+    await navigator.clipboard.writeText(egressText(text).text);
+    objNote(`Copied: ${lines} line${lines === 1 ? "" : "s"} under ${OB.SECTION_LABEL}, in the pseudonyms.`);
+  } catch (e) {
+    objNote(`Not copied: ${e && e.message ? e.message : e}`, true);
+  }
+}
+if (objBtn) {
+  objBtn.addEventListener("click", () => { if (objPop.hidden) renderObjPop(); else closeObjPop(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !objPop.hidden) { e.preventDefault(); closeObjPop(); } });
+  document.addEventListener("mousedown", (e) => { if (!objPop.hidden && !objPop.contains(e.target) && e.target !== objBtn) closeObjPop(); });
 }
 
 // The side-by-side pane only: not a page swapped ⇄ to its PDF in the text's
