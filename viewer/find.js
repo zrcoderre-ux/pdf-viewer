@@ -82,7 +82,7 @@ export function findIn(norm, query, { caseSensitive = false, wholeWord = false }
 }
 
 /** The lowest edge of the floating bars on screen, in client pixels (0 for none). */
-function barsBottom() {
+export function barsBottom() {
   let b = 0;
   for (const el of document.querySelectorAll(".float-bar")) {
     if (el.hidden || !el.getClientRects().length) continue;
@@ -116,7 +116,7 @@ export function placeFindBar(bar) {
   if (top !== me.top) bar.style.top = `${Math.round(top)}px`;
 }
 
-function rawToPoint(nodes, off) {
+export function rawToPoint(nodes, off) {
   // Binary search for the node holding raw offset `off`.
   let lo = 0, hi = nodes.length - 1;
   while (lo <= hi) {

@@ -109,6 +109,8 @@
         "viewer/annot-pdf.js",
         "viewer/features.js",
         "viewer/find.js",
+        "viewer/compare-marks.js",
+        "viewer/text-diff.js",
         "viewer/print.js",
         "viewer/signature.js",
         "viewer/pdf-crypt.js",

@@ -22,6 +22,25 @@ In addition to citation linking, the viewer supports:
   own, the button reopens the PDF at the same address in a page made for the
   two (a PDF dropped on the viewer is carried over too); unsaved changes are
   asked about first, as when leaving any page.
+- **Compare two PDFs** — with two PDFs side by side, the **Compare** button
+  on the bar between them (under the link) reads the text of both and marks
+  what differs: in red on the left, what the PDF on the right no longer has;
+  in green on the right, what it adds. A bar at the foot steps through the
+  changes (the up and down arrows; each change is brought on screen on both
+  sides and drawn in a stronger colour), shows the one you are on as the
+  words struck and the words put in, and **List every change** opens them
+  all, each with its page and the words round it; a click on one goes there.
+  It compares words, not lines, so text that only moved to another line or
+  page is not a change, and a word hyphenated at a line's end is read whole.
+  Capitals count. Pleading paper's margin numbers and each page's header and
+  footer are left out, since they fall beside different words whenever the
+  text moves; untick **Ignore line numbers, headers and footers** in the list
+  to compare them too. A paragraph moved to another place shows as removed
+  where it was and added where it is. Only text is compared: a picture, a
+  signature or formatting that changed is not seen, and a scan is compared as
+  it was recognized, so run Recognize text on one first. **Compare again**
+  (the round arrow) reads both again after an edit; × closes the comparison
+  and takes the marks off. Nothing is written into either PDF.
 - **Web addresses are clickable** — the PDF's own links work as they do in
   Acrobat, and an address written out in the text (`https://…`, `http://…`,
   `www.…`) is a link too where the PDF has none over it, including one wrapped
