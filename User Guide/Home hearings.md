@@ -132,7 +132,7 @@ is cut short after that, so nothing is pushed off the edge.
 ## The summary and the days
 
 The summary above the list counts what needs doing first (**not
-downloaded**, **with briefing not filed**, **with a new filing to download**,
+downloaded**, **with briefing not filed**, **with a paper filed late**, **with a new filing to download**,
 **Claude runs going**), then **to
 work up**, **downloaded** and **done**. Each count is a button: click it to
 list only those hearings, and click it again (or **to work up**) to list them
@@ -191,6 +191,9 @@ as the eCourt case page colours them:
 - plain: not due yet; dashed ?: nothing on file yet, but eCourt may not have
   posted it.
 
+A paper filed late says how late on its chip's hover, in court days ("filed
+12/10, 2 court days late").
+
 A problem is filled in solid so it stands out; a paper in order is only
 outlined. Where every chip on a row is due the same day, the date is said once,
 after the chips.
@@ -205,8 +208,18 @@ each row shows its own motion.
 Hover a chip for its filed date as well and when it was last checked. You do
 not need to open the case: the extension's hourly refresh (below) keeps every
 upcoming hearing up to date, and opening the case in eCourt or its day's agenda
-updates it at once too; Home picks it up within seconds. A dash means the
-extension has not looked at that hearing yet. The summary line counts hearings
+updates it at once too; Home picks it up within seconds. Where the extension has not looked at a hearing yet, Home works the due dates
+out itself from the hearing date and shows them as plain, dotted chips with no
+✓ or ✗: 16 court days' notice plus 2 for electronic service, opposition 9 court
+days and reply 5 court days before the hearing (Code Civ. Proc. § 1005(b)); a
+summary judgment motion on 81, 20 and 11 days (Code Civ. Proc. § 437c), or, in
+an unlawful detainer (a case number with UD in it), on Code Civ. Proc. § 1170.7
+and Cal. Rules of Court, rule 3.1351; judicial holidays skipped. These are the
+dates E-Court Suite itself uses. They say nothing of what is on file, and the
+extension's own answer replaces them as soon as it reports. A row that is not a
+motion (a conference, a trial, an order to show cause), an ex parte
+application, a motion in limine, a motion for new trial and a petition get no
+dates: a dash means the extension has not looked at that hearing yet. The summary line counts hearings
 with a paper not filed.
 
 With E-Court Suite 3.49.30 or later the extension also checks by itself: once
