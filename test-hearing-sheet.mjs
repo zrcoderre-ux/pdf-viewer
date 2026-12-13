@@ -1112,7 +1112,26 @@ async function browserPart() {
     check("…the one picked goes in the request, with the case and its date", [req2.workflowId, req2.workflowName, req2.caseNumber, req2.hearingDate === iso(inDays(2))], ["wf-tent", "Tentative ruling", "25STCV12345", true]);
     check("…and the menu closes", await shell.$$eval(".ci-word-menu", (m) => m.length), 0);
     await shell.evaluate(async () => { await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Downloads")).removeEntry("Claude Run Status.json"); window.dispatchEvent(new Event("focus")); });
+    // The owner (2026-12-12): "Add the ability in settings to hide the Claude run buttons."
+    await pick(acmeC);
+    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-claude").length > 0, null, { timeout: 15000 });
+    await shell.click("#home-settings");
+    check("the settings menu offers to hide the Claude run buttons", await shell.$eval("#claude-buttons-toggle", (b) => [b.hidden, b.textContent, getComputedStyle(b).display !== "none"]), [false, "Hide Claude run buttons", true]);
+    await shell.click("#claude-buttons-toggle");
+    await shell.waitForFunction(() => !document.querySelectorAll("#hearing-list .ci-claude").length, null, { timeout: 15000 });
+    check("…a press takes them off every hearing, and the menu closes", [await shell.$$eval("#hearing-list .ci-claude", (b) => b.length), await shell.$eval("#home-settings-menu", (m) => m.hidden), await shell.evaluate(() => document.getElementById("hearing-list").classList.contains("has-claude"))], [0, true, false]);
+    await shell.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await shell.waitForTimeout(800);
+    check("…and they stay off at the next look", await shell.$$eval("#hearing-list .ci-claude", (b) => b.length), 0);
+    await shell.click("#home-settings");
+    check("…the menu then offers to show them", await shell.$eval("#claude-buttons-toggle", (b) => b.textContent), "Show Claude run buttons");
+    await shell.click("#claude-buttons-toggle");
+    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-claude").length > 0, null, { timeout: 15000 });
+    check("…and a second press puts them back", await shell.evaluate(() => localStorage.getItem("pdfplusHideClaudeRun")), null);
     await shell.evaluate(() => { delete window.pdfplusNative; });
+    await shell.click("#home-settings");
+    check("in a browser, where there are no Claude run buttons, the menu does not offer it", await shell.$eval("#claude-buttons-toggle", (b) => b.hidden), true);
+    await shell.keyboard.press("Escape");
 
     console.log("14f. the calendar E-Court Suite read, written into the sheet, with Undo");
     const putCalendar = (calendar) => shell.evaluate(async (calendar) => {
