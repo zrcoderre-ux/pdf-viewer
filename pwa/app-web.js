@@ -124,7 +124,7 @@ async function updateCaseStrip(force = false) {
       b.addEventListener("click", () => openEcourt(hg));
       out.push(asStrip(b, "external", "eCourt"));
     }
-    if (hg && listing && canAskClaude()) out.push(asStrip(claudeButton(hg, r), "message", "Claude run"));
+    if (hg && listing && showClaudeButton()) out.push(asStrip(claudeButton(hg, r), "message", "Claude run"));
     if (listing && canOpenWord() && caseLib.wordDocs(listing).length) {
       const box = wordButton(r);
       const n = caseLib.wordDocs(listing).length;
@@ -2161,6 +2161,17 @@ const CLAUDE_MARKER_URL = "https://claude.ai/#cum-pdfplus-run";
 function canAskClaude() {
   return !!(window.pdfplusNative && typeof window.pdfplusNative.folderPath === "function");
 }
+// The owner (2026-12-12): "Add the ability in settings to hide the Claude run
+// buttons." One switch in Home's settings menu (#claude-buttons-toggle), kept
+// in localStorage so every PDF+ window reads it: hidden, no Claude run button
+// is drawn on a hearing's row or in a case window's strip. The Claude column
+// (a run's progress) and the "Claude runs going" pill are not buttons that
+// start a run, and stay.
+const HIDE_CLAUDE_KEY = "pdfplusHideClaudeRun";
+function claudeHidden() {
+  try { return localStorage.getItem(HIDE_CLAUDE_KEY) === "1"; } catch { return false; }
+}
+function showClaudeButton() { return canAskClaude() && !claudeHidden(); }
 /**
  * The Claude button: a menu of the Claude extension's workflows (the owner,
  * 2026-11-20: "change the claude run button to a drop down menu that lets me
@@ -2313,8 +2324,33 @@ function setupNeeded(what, on) {
   const gear = document.getElementById("home-settings");
   const menu = document.getElementById("home-settings-menu");
   const shut = () => { if (menu) menu.hidden = true; gear?.setAttribute("aria-expanded", "false"); };
+  // Hide / Show Claude run buttons: offered where there are any (PDF+, the
+  // desktop app), worded for what a press does.
+  const claudeItem = document.getElementById("claude-buttons-toggle");
+  const claudeItemText = () => {
+    if (!claudeItem) return;
+    claudeItem.hidden = !canAskClaude();
+    const hid = claudeHidden();
+    claudeItem.textContent = hid ? "Show Claude run buttons" : "Hide Claude run buttons";
+    claudeItem.title = hid
+      ? "Put the Claude run button back on each hearing and in a case window's bar"
+      : "Take the Claude run button off each hearing and out of a case window's bar. A run's progress still shows in its row";
+  };
+  const claudeRedraw = () => {
+    claudeItemText();
+    hearingsShown = "";
+    if (homeOpen) renderCaseFolders();
+    updateCaseStrip(true);
+  };
+  claudeItem?.addEventListener("click", () => {
+    try { if (claudeHidden()) localStorage.removeItem(HIDE_CLAUDE_KEY); else localStorage.setItem(HIDE_CLAUDE_KEY, "1"); } catch { /* ok */ }
+    claudeRedraw();
+  });
+  // Another PDF+ window switched it: this one's buttons go or come back too.
+  window.addEventListener("storage", (e) => { if (e.key === HIDE_CLAUDE_KEY) claudeRedraw(); });
   gear?.addEventListener("click", (e) => {
     e.stopPropagation();
+    claudeItemText();
     const open = menu.hidden;
     menu.hidden = !open;
     gear.setAttribute("aria-expanded", open ? "true" : "false");
@@ -3146,7 +3182,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     (calLog || []).map((e) => e.id + (e.undone ? "u" : "") + (e.cleared ? "c" : "") + (e.resolved ? "r" : "")).join(","), calState.waiting, calState.why, calState.refused.length,
     hv.runs ? hv.runs.key : "", Math.floor(now / 120000),
     (hearingEdits || []).length, editsError ? 1 : 0, hv.briefing ? hv.briefing.key || (hv.briefing.none ? "none" : "") : "",
-    Math.floor(now / 600000), canAskClaude() ? "claude" : "", hearingFilter, pinOff() ? "nopin" : "",
+    Math.floor(now / 600000), showClaudeButton() ? "claude" : "", hearingFilter, pinOff() ? "nopin" : "",
     ...items.map((it) => { const { hg, place, r, controls, inDl } = it; return [it.older ? it.older.name : "", hg.sheet, hg.row, hg.date, hg.caseName, hg.motion, hg.mark, hg.waiting ? 1 : 0, hg.note, hg.noteWaiting ? 1 : 0, inDl ? 1 : 0, hearingLib.ecourtUrlOf(hg), hg.submitted, hg.submittedText,
       place ? place.kind + ":" + place.name + ":" + (r && r.inTree ? r.chain.join("/") : "") : "", r ? [folderSt(r).text, folderSt(r).tone, folderSt(r).sub || ""].join("/") : "",
       controls ? folderControlsSig(r, line) : "", (() => { const f = hv.newFiling && hv.newFiling.get(it); return f ? [f.missing, f.since, f.now, f.what.join("/")].join(":") : ""; })()].join("|"); })].join("\n");
@@ -3308,7 +3344,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   const multiBrief = hv.briefing && !hv.briefing.none && rowItems.some(({ hg }) => hg.mark !== "off" && briefingsOf(hg, hv.briefing).length > 1);
   listEl.classList.toggle("has-multi-brief", !!multiBrief);
   listEl.classList.toggle("has-brief", chipMost > 0 || !!dashes);
-  listEl.classList.toggle("has-claude", canAskClaude());
+  listEl.classList.toggle("has-claude", showClaudeButton());
   listEl.classList.toggle("has-runs", !!(hv.runs && runsLib && rowItems.some(({ hg, place }) => runsLib.runsForHearing(hg, hv.runs.runs, place ? place.name : "").length)));
   listEl.style.setProperty("--brief-w", (chipMost || 24) + "px");
   let lastDay = null;
@@ -3582,7 +3618,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
         nb.addEventListener("click", (e) => { e.stopPropagation(); notePad.click(); });
         add(nb);
       }
-      add(r && !r.locked && canAskClaude() ? claudeButton(hg, r) : null);
+      add(r && !r.locked && showClaudeButton() ? claudeButton(hg, r) : null);
       const own = controls && r && !r.locked;
       if (own && canOpenWord() && caseLib.wordDocs(r.listing).length) add(wordButton(r));
       if (own && caseLib.hasShareLog(r.listing)) add(shareLogButton(r));

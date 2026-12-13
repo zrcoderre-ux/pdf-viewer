@@ -1151,3 +1151,24 @@ added. Two changes:
 Tests: `test-hearing-sheet.mjs` part 13 (an empty note not drawn at rest,
 drawn under the pointer; the button's two labels; it opens and closes the
 note).
+
+## Hiding the Claude run buttons (2026-12-12)
+
+The owner: "Add the ability in settings to hide the Claude run buttons."
+
+- Home's settings menu carries **Hide Claude run buttons** / **Show Claude run
+  buttons** (`#claude-buttons-toggle`), worded for what a press does, and
+  offered only where there are such buttons (PDF+, the desktop app:
+  `canAskClaude`). Shown is the default.
+- The choice is `localStorage` `pdfplusHideClaudeRun` ("1" hidden, absent
+  shown; `claudeHidden`), so every PDF+ window reads the same one and a
+  window hears another's press over the `storage` event.
+- Every place that draws the button asks `showClaudeButton()`, not
+  `canAskClaude()`: a hearing's row on Home, and the case window's strip
+  (`updateCaseStrip`). A new place that draws one asks the same.
+- The Claude column (a run's progress, `runCell`) and the "Claude runs going"
+  pill start no run and stay.
+
+Tests: `test-hearing-sheet.mjs` part 14e (the menu's item and its two
+wordings, the buttons off every hearing and still off at the next look, back
+on a second press, no item in a browser).
