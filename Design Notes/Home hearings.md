@@ -1445,3 +1445,7 @@ its own; the ruling then shows among the case's others.
 
 Tests: `test-rulings.mjs` (the rules); `test-hearing-sheet.mjs` (asked for on
 Done, the chip, the panel, a ruling saved and removed).
+
+**A hearing's page notes** (the owner, 2026-12-13). The notes pinned to pages
+in the reader are listed under the hearing's own note, with a count beside
+the sticky note (`pageNotesOf`, `.ci-pins`): see `Design Notes/Page notes.md`.

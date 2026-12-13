@@ -74,6 +74,7 @@ import * as CC from "./cite-check.js";
 import * as OB from "./objections.js";
 import * as JN from "./judicial-notice.js";
 import * as RO from "./roster.js";
+import * as PN from "./page-notes.js";
 import * as SS from "./separate-statement.js";
 import * as FC from "./fact-cites.js";
 import * as XW from "./xlsx-write.js";
@@ -3419,6 +3420,7 @@ async function adoptFolderNow(h, { quiet = false, light = false } = {}) {
   loadObjections(light ? null : h); // the rulings kept on its objections (OBJECTIONS)
   loadNotice(light ? null : h); // …and on its requests for judicial notice (JUDICIAL NOTICE)
   noteRosterSoon(); // the case's parties, for the Text blocks picker (THE PARTY ROSTER)
+  loadNotes(light ? null : h); // the notes pinned to its pages (PAGE NOTES)
   // …in the order the operator set for this folder, where one was set
   // (THE FOLDER'S ORDER): the combined file first whatever it says.
   if (!light) {
@@ -5138,6 +5140,7 @@ async function letGoOfFolder({ forget = true } = {}) {
   loadCited(null);
   loadObjections(null);
   loadNotice(null);
+  loadNotes(null);
   folderName = "";
   folderId = "";
   folderIsText = false;
@@ -5769,6 +5772,19 @@ function buildPages(into, pages, { from = 0, to = pages.length, spots: theirSpot
         // Read off the section at the click, never closed over: a document
         // hung ABOVE this one renumbers every page below it (reelShift).
         b.addEventListener("click", (e) => { e.preventDefault(); toggleSwap(Number(sec.dataset.index)); });
+        tools.appendChild(b);
+      }
+      if (PS.pdfPageOf(p)) {
+        // 📌 A note pinned to this page (PAGE NOTES, below); read off the
+        // section at the click for the same reason. Dressed once the page is
+        // on the stage (dressNotePins), since a page built ahead is no
+        // document's yet.
+        const b = document.createElement("button");
+        b.className = "note-page";
+        b.type = "button";
+        b.hidden = true;
+        b.textContent = "📌";
+        b.addEventListener("click", (e) => { e.preventDefault(); openNotesAt(Number(sec.dataset.index)); });
         tools.appendChild(b);
       }
       {
@@ -23132,6 +23148,311 @@ if (jnBtn) {
   jnBtn.addEventListener("click", () => { if (jnPop.hidden) renderJnPop(); else closeJnPop(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !jnPop.hidden) { e.preventDefault(); closeJnPop(); } });
   document.addEventListener("mousedown", (e) => { if (!jnPop.hidden && !jnPop.contains(e.target) && e.target !== jnBtn) closeJnPop(); });
+}
+
+// ── PAGE NOTES: a note pinned to a page, one list for the case ───────────────
+//
+// The owner (2026-12-13), of "Notes pinned to pages. Margin notes in PDF+
+// that stay with the case folder and collect into one list per case": "do
+// the rest". 📌 Notes pins a note to the page being read, in the text or in
+// PDF mode, and lists every note of the case folder, each going to its page;
+// a page of the text that carries one says so in its label. Home lists a
+// hearing's page notes under the hearing's own note (pwa/app-web.js).
+//
+// The notes are kept in `Page Notes.json` in the case folder (page-notes.js),
+// written at each change, never in the Text Files folder. A note is filed
+// under its document's export and the PDF's page number, so the text and PDF
+// mode show the same note. Real names: the note shows what was typed; what is
+// kept and what Copy list writes is the pseudonyms, as every copy from the
+// reader is (egressText). No model reads or writes anything.
+const notesBtn = $("notes-btn"), notesPop = $("notes-pop");
+const NOTE_GO_KEY = "pdfplus.pageNoteGo"; // Home's "show me this note": { folder, doc, page, at }
+const NOTE_GO_MS = 60000;
+let notesDir = null;                // the case folder the notes are kept in
+let notesStore = PN.parseStore(""); // …and the notes
+let notesLoad = 0, notesWrite = Promise.resolve(), notesAt = null, notesPinTimer = 0;
+let notesChannel = null;
+try { notesChannel = new BroadcastChannel("pdfplus-shell"); } catch { notesChannel = null; }
+const notesOn = () => !!(notesDir && notesDir === dirHandle && !textFolderOpen());
+async function loadNotes(h) {
+  const mine = ++notesLoad;
+  let store = PN.parseStore("");
+  if (h) { try { store = PN.parseStore(await (await (await h.getFileHandle(PN.NOTES_FILE)).getFile()).text()); } catch { /* none kept yet */ } }
+  if (mine !== notesLoad) return;
+  notesDir = h || null;
+  notesStore = store;
+  notesAt = null;
+  closeNotesPop({ keep: false });
+  refreshNotesBtn();
+  dressNotePinsSoon();
+  takeNoteGo();
+}
+function refreshNotesBtn() {
+  if (!notesBtn) return;
+  notesBtn.hidden = !(notesOn() && (folderDocs.length || folderPdfs.length));
+  const n = PN.count(notesStore);
+  notesBtn.textContent = n ? `📌 Notes (${n})` : "📌 Notes";
+}
+/** A note as the page shows it: the real names, or the pseudonyms with Show fakes on. */
+const noteShown = (t) => String(t || "").split("\n").map((l) => objShown(l)).join("\n");
+/** …and as the file keeps it: every name the key binds in its pseudonym. */
+const noteKept = (t) => PN.cleanText(t).split("\n").map((l) => (l.trim() ? egressText(l).text : l)).join("\n");
+/** The name a PDF's notes are kept under: its export's, else its own written out as the reader writes names. */
+function noteKeyOfPdf(pdfName) {
+  const d = folderDocs.find((x) => !x.combined && !x.md && pdfForName(x.name) === pdfName);
+  return d ? PN.docKey(d.name) : PN.pdfKey(egressText(pdfName).text);
+}
+const noteDocOf = (key) => folderDocs.find((x) => !x.md && PN.docKey(x.name) === key) || null;
+/** The folder's PDF a note's document is, or "". */
+function notePdfOf(key) {
+  if (PN.isPdfKey(key)) { const p = folderPdfs.find((x) => PN.pdfKey(egressText(x.name).text) === key); return p ? p.name : ""; }
+  const d = noteDocOf(key);
+  return (d && !d.combined && pdfForName(d.name)) || "";
+}
+function noteLabel(key) {
+  if (PN.isPdfKey(key)) return pmLabel(notePdfOf(key) || PN.docLabel(key));
+  const d = noteDocOf(key);
+  return TD.docLabel(shownDocName(d ? d.name : key));
+}
+/** The document and PDF page of the text's page `i` ({ key, page }), or null where it has no PDF page number. */
+function noteAtIndex(i) {
+  if (!doc || !doc.pages[i]) return null;
+  const m = reel.length ? reelMemberOf(i) : null;
+  const end = m ? m.from + m.count : doc.pages.length;
+  // A banner has no number of its own: the note is its first page's.
+  let page = 0;
+  for (let k = i; k < Math.min(end, i + 3) && !page; k++) page = PS.pdfPageOf(doc.pages[k]) || 0;
+  const name = m ? (m.d ? m.d.name : m.name) : fileName;
+  const d = folderDocs.find((x) => x.name === name);
+  if (!page || !d || d.md) return null;
+  return { key: PN.docKey(name), page };
+}
+/** The page being read, in the text or in PDF mode. */
+function noteHere() {
+  if (!notesOn()) return null;
+  if (pdfModeOn) {
+    const src = pmList[pmAt];
+    let page = 0;
+    try { page = pmWin().__pdfViewerVisiblePage(); } catch { page = 0; }
+    return src && page ? { key: noteKeyOfPdf(src.name), page } : null;
+  }
+  return noteAtIndex(readingPage());
+}
+/** Each page label's 📌 on the stage: shown with a case folder open, and saying whether the page carries a note. */
+function dressNotePins() {
+  if (!pagesEl) return;
+  const on = notesOn();
+  for (const b of pagesEl.querySelectorAll(".tpage .note-page")) {
+    const sec = b.closest(".tpage");
+    const at = on && sec ? noteAtIndex(Number(sec.dataset.index)) : null;
+    const note = at ? PN.noteOf(notesStore, at.key, at.page) : null;
+    b.hidden = !at;
+    b.classList.toggle("has", !!note);
+    const label = note ? "📌 Note" : "📌";
+    if (b.textContent !== label) b.textContent = label;
+    b.title = note ? `Note on this page: ${PN.oneLine(noteShown(note.text), 300)}\n(click to read or change it)` : "Pin a note to this page (kept in the case folder, and listed under 📌 Notes)";
+  }
+}
+function dressNotePinsSoon() {
+  if (notesPinTimer) return;
+  notesPinTimer = setTimeout(() => { notesPinTimer = 0; dressNotePins(); }, 150);
+}
+if (stageEl) stageEl.addEventListener("scroll", dressNotePinsSoon, { passive: true });
+/** The notes written into the folder, one write after another; no file is made where there was no note. */
+function saveNotesStore() {
+  const dir = notesDir, text = PN.storeText(notesStore), empty = PN.isEmpty(notesStore);
+  notesWrite = notesWrite.then(async () => {
+    if (!dir || dir !== notesDir) return;
+    try {
+      if (dir.requestPermission && (await dir.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error("writing into the folder was not allowed");
+      let fh;
+      if (empty) { try { fh = await dir.getFileHandle(PN.NOTES_FILE); } catch { return; } }
+      else fh = await dir.getFileHandle(PN.NOTES_FILE, { create: true });
+      await writeHandleBytes(fh, text);
+      // Home lists a hearing's page notes: told at once, in whichever window it is.
+      try { notesChannel && notesChannel.postMessage({ type: "pagenotes", folder: dir.name }); } catch { /* no channel */ }
+    } catch (e) {
+      toast(`Not saved: ${PN.NOTES_FILE} could not be written (${e && e.message ? e.message : e}). The notes stand here until the folder is closed.`, { error: true, ms: 7000 });
+    }
+  });
+  refreshNotesBtn();
+  dressNotePins();
+  return notesWrite;
+}
+/** What the box holds, kept as the note on the page it is open at; whether anything changed. */
+function commitNote() {
+  const ta = notesPop && notesPop.querySelector(".pn-text");
+  if (!ta || !notesAt || !notesOn()) return false;
+  const had = PN.noteOf(notesStore, notesAt.key, notesAt.page);
+  const text = noteKept(ta.value);
+  if (text === (had ? had.text : "")) return false;
+  notesStore = PN.withNote(notesStore, notesAt.key, notesAt.page, text, Date.now());
+  saveNotesStore();
+  return true;
+}
+function closeNotesPop({ keep = true } = {}) {
+  if (!notesPop || notesPop.hidden) return;
+  if (keep) commitNote();
+  notesPop.hidden = true;
+  notesPop.replaceChildren();
+}
+/** A note's page shown: in PDF mode its PDF at the page, else its export at the page. */
+async function goToNote(key, page) {
+  if (pdfModeOn) {
+    const pdf = notePdfOf(key);
+    const idx = pdf ? pmList.findIndex((x) => x.name === pdf) : -1;
+    if (idx < 0) { toast(`${noteLabel(key)} is not among the case folder's PDFs any more.`, { error: true }); return false; }
+    return pmShow(idx, { page });
+  }
+  const d = noteDocOf(key);
+  if (!d) {
+    toast(PN.isPdfKey(key) ? `${noteLabel(key)} has no text export: its page ${page} is shown in 📑 PDF mode.` : `${noteLabel(key)} is not among the case folder's documents any more.`, { error: true });
+    return false;
+  }
+  const find = () => {
+    if (!doc) return -1;
+    const m = reel.find((x) => x.d === d);
+    const from = m ? m.from : fileHandle === d.handle ? 0 : -1;
+    if (from < 0) return -1;
+    const to = m ? m.from + m.count : doc.pages.length;
+    let best = -1;
+    for (let i = from; i < to; i++) {
+      const n = PS.pdfPageOf(doc.pages[i]);
+      if (n === page) return i;
+      if (n && n < page) best = i;
+    }
+    return best >= 0 ? best : from;
+  };
+  let i = find();
+  if (i < 0) { if (!(await openFolderDoc(d))) return false; i = find(); }
+  if (i < 0 || !doc || !doc.pages[i]) return false;
+  goToPageFromList(doc.pages[i]);
+  return true;
+}
+function renderNotesPop(note = "", error = false) {
+  if (!notesOn()) return closeNotesPop({ keep: false });
+  const here = noteHere();
+  if (!notesAt) notesAt = here;
+  const at = notesAt;
+  const kept = at ? PN.noteOf(notesStore, at.key, at.page) : null;
+  const head = citedEl("div", "pn-head");
+  if (at) {
+    head.append(citedEl("span", "pn-on", kept ? "Note on " : "Pin a note to "), citedEl("strong", "pn-doc", noteLabel(at.key)), citedEl("span", "pn-page", `, page ${at.page}`));
+    // Shown while the page in view is another one (refreshNotesHere): the list stays open while the reading goes on.
+    const b = citedEl("button", "secondary pn-here", "Page in view");
+    b.hidden = true;
+    b.addEventListener("click", () => { const now = noteHere(); if (!now) return; commitNote(); notesAt = now; renderNotesPop(); });
+    head.append(b);
+  } else head.append(citedEl("span", "pn-on", "Go to a page of one of the folder's documents to pin a note to it."));
+  const ta = citedEl("textarea", "pn-text");
+  ta.rows = 4;
+  ta.placeholder = "A note on this page…";
+  ta.value = kept ? noteShown(kept.text) : "";
+  ta.disabled = !at;
+  ta.setAttribute("aria-label", at ? `Note on ${noteLabel(at.key)}, page ${at.page}` : "Note");
+  const noteEl = citedEl("p", "pn-note" + (error ? " error" : ""), note);
+  const btns = citedEl("div", "pn-btns");
+  const save = citedEl("button", "primary", "Save");
+  save.disabled = !at;
+  save.addEventListener("click", () => { const did = commitNote(); renderNotesPop(did ? (PN.noteOf(notesStore, at.key, at.page) ? "Saved." : "Note removed.") : "Nothing to save."); });
+  btns.append(save);
+  if (kept) {
+    const rm = citedEl("button", "secondary", "Remove note");
+    rm.addEventListener("click", () => { notesStore = PN.withNote(notesStore, at.key, at.page, ""); saveNotesStore(); renderNotesPop("Note removed."); });
+    btns.append(rm);
+  }
+  btns.append(citedEl("span", "pn-hint", `Ctrl+Enter saves · kept in ${PN.NOTES_FILE} in the case folder`));
+  ta.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save.click(); }
+    else if (e.key === "Escape") { e.preventDefault(); closeNotesPop(); }
+    // Typing a note is not the reader's keys.
+    e.stopPropagation();
+  });
+  // The list: every note of the case, the documents in the folder's order.
+  const order = folderDocs.filter((d) => !d.md).map((d) => PN.docKey(d.name));
+  const all = PN.list(notesStore, order);
+  const body = citedEl("div", "pn-body");
+  body.append(citedEl("div", "pn-section", all.length ? `Every note in this case (${all.length})` : "No notes in this case yet."));
+  let last = null;
+  for (const n of all) {
+    if (n.doc !== last) { body.append(citedEl("div", "pn-name", noteLabel(n.doc))); last = n.doc; }
+    const row = citedEl("button", "pn-row" + (at && at.key === n.doc && at.page === n.page ? " here" : ""));
+    row.title = "Show this page, and open its note";
+    row.append(citedEl("span", "pn-p", `p. ${n.page}`), citedEl("span", "pn-t", noteShown(n.text)));
+    row.addEventListener("click", async () => {
+      commitNote();
+      notesAt = { key: n.doc, page: n.page };
+      renderNotesPop();
+      await goToNote(n.doc, n.page);
+      refreshNotesHere();
+    });
+    body.append(row);
+  }
+  const foot = citedEl("div", "pn-foot");
+  const copy = citedEl("button", "secondary", "Copy list");
+  copy.title = "Every note of the case on the clipboard, a line each under its document, in the pseudonyms";
+  copy.disabled = !all.length;
+  copy.addEventListener("click", async () => {
+    commitNote();
+    const list = PN.list(notesStore, order);
+    const text = PN.listText(list, (k) => PN.docLabel(PN.isPdfKey(k) ? k : (noteDocOf(k) || { name: k }).name));
+    try {
+      await navigator.clipboard.writeText(egressText(text).text);
+      renderNotesPop(`Copied: ${list.length} note${list.length === 1 ? "" : "s"} under ${PN.SECTION_LABEL}, in the pseudonyms.`);
+    } catch (e) { renderNotesPop(`Not copied: ${e && e.message ? e.message : e}`, true); }
+  });
+  const close = citedEl("button", "secondary", "Close");
+  close.addEventListener("click", () => closeNotesPop());
+  foot.append(copy, close);
+  notesPop.replaceChildren(head, ta, btns, noteEl, body, foot);
+  notesPop.hidden = false;
+  const r = notesBtn.getBoundingClientRect();
+  notesPop.style.top = Math.min(r.bottom + 4, Math.max(4, window.innerHeight - 240)) + "px";
+  notesPop.style.maxHeight = Math.max(200, window.innerHeight - r.bottom - 12) + "px";
+  notesPop.style.left = Math.max(4, Math.min(window.innerWidth - notesPop.offsetWidth - 4, r.left)) + "px";
+  refreshNotesHere();
+  if (at && !note) setTimeout(() => { if (ta.isConnected) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }, 0);
+}
+/** "Page in view" on the open list: offered while the page being read is not the one the box is on. */
+function refreshNotesHere() {
+  const b = notesPop && !notesPop.hidden ? notesPop.querySelector(".pn-here") : null;
+  if (!b) return;
+  const here = noteHere();
+  const other = !!(here && notesAt && (here.key !== notesAt.key || here.page !== notesAt.page));
+  if (b.hidden === other) b.hidden = !other;
+  if (other) b.title = `Pin a note to the page in view instead: ${noteLabel(here.key)}, page ${here.page}`;
+}
+setInterval(() => { if (notesPop && !notesPop.hidden) refreshNotesHere(); }, 600);
+/** 📌 on a page's label: the note of that page. */
+function openNotesAt(i) {
+  const at = noteAtIndex(i);
+  if (!at || !notesOn()) return;
+  if (!notesPop.hidden) commitNote();
+  notesAt = at;
+  renderNotesPop();
+}
+/**
+ * Home's "show me this note" (pwa/app-web.js, a page note's row under a
+ * hearing): left in localStorage for the reader that has the folder, taken by
+ * the one whose folder it names, once, while it is fresh.
+ */
+async function takeNoteGo() {
+  if (!notesOn()) return;
+  let go = null;
+  try { go = JSON.parse(localStorage.getItem(NOTE_GO_KEY) || "null"); } catch { go = null; }
+  if (!go || go.folder !== notesDir.name || !(Date.now() - go.at < NOTE_GO_MS) || !go.doc || !go.page) return;
+  try { localStorage.removeItem(NOTE_GO_KEY); } catch { /* read-only storage */ }
+  const dir = notesDir;
+  // A folder just opened is still bringing its first document up.
+  for (let k = 0; k < 60 && !doc && dir === notesDir; k++) await new Promise((r) => setTimeout(r, 250));
+  if (dir !== notesDir) return;
+  if (await goToNote(go.doc, go.page)) { notesAt = { key: go.doc, page: go.page }; if (notesBtn && !notesBtn.hidden) renderNotesPop(" "); }
+}
+window.addEventListener("storage", (e) => { if (e.key === NOTE_GO_KEY && e.newValue) takeNoteGo(); });
+if (notesBtn) {
+  notesBtn.addEventListener("click", () => { if (notesPop.hidden) { notesAt = null; renderNotesPop(); } else closeNotesPop(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !notesPop.hidden) { e.preventDefault(); closeNotesPop(); } });
+  document.addEventListener("mousedown", (e) => { if (!notesPop.hidden && !notesPop.contains(e.target) && e.target !== notesBtn && !(e.target.closest && e.target.closest(".note-page"))) closeNotesPop(); });
 }
 
 // ── FACT TABLE: a separate statement's facts as a table ─────────────────────

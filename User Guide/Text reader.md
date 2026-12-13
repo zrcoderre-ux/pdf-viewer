@@ -2683,6 +2683,14 @@ PDF-Linker bookmarks each PDF at the pages the folder's separate statements and 
 
 **Cites to what is not there.** The same button checks every cite against what its source holds, and its **⚠** counts the ones that fail: a cite to an exhibit with no cover sheet in the declaration or in any other PDF of the folder ("Marsh Decl., Ex. C"; "Ex. 7"), to a paragraph past the declaration's last numbered one ("¶ 12" where it ends at ¶ 6), or to a page the source does not print or is too short to hold (page 90 of a deposition excerpt that prints 1 and 44 to 46). Each line says what the source does have and who cites it; the citing document's name opens it at the cite. A cite whose source has not been found is not judged, only listed to match. Where PDF-Linker read no exhibit cover at all, or not every page's number, the finding sits apart under **Not found, and may only be unread**. Matching an exhibit to its PDF takes its finding away. In the **▦ Fact table** a flagged cite is underlined in a red wave and says why on hover. The paragraph check needs a folder PDF-Linker has run in full since this was added; nothing is read by a model.
 
+## Page notes
+
+With the case folder open, **📌 Notes** pins a note to the page you are reading, in the text or in PDF mode (the button stays on the bar there). Type the note and press **Save** (or Ctrl+Enter); closing the list keeps what you typed. Each page label in the text has its own 📌, which reads **📌 Note** where the page carries one and opens that page's note.
+
+Under the box is every note of the case, by document and page. Click one to go to its page and open its note; **Page in view** moves the box to the page you have since scrolled to. **Copy list** puts the notes on the clipboard under `PAGE NOTES`, a line each ("p. 4: the note").
+
+The notes are kept in `Page Notes.json` in the case folder, so they stay with the folder when it is moved. They are filed under the document and the PDF's page number, so the text and PDF mode show the same note. The list shows the names you typed; the file and Copy list hold the pseudonyms. Home lists a hearing's page notes under the hearing's own note.
+
 ## Objections
 
 With the case folder open, **⚖ Objections** lists a document's numbered evidentiary objections in a grid: the number, the evidence each addresses, the material objected to, the grounds asserted, and a box each for **Sustained**, **Overruled** and **In part**. The document named for objections is shown first; choose any other export at the top. Nothing is drafted for you: the objections are found by their shape, a table drawn with ruled columns or the form "Objection Number 1 / Material Objected to: / Grounds for Objection:", and a table with no drawn rules is not read.

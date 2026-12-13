@@ -1315,6 +1315,34 @@ async function permitted(h, mode, ask) {
   } catch { return false; }
 }
 
+// A CASE'S PAGE NOTES (the owner, 2026-12-13: "Notes pinned to pages. Margin
+// notes in PDF+ that stay with the case folder and collect into one list per
+// case"). The reader writes them into `Page Notes.json` in the case folder
+// (viewer/page-notes.js); Home lists a hearing's under the hearing's own
+// note, each opening the folder at its page. Read off the folder, a look
+// kept for PAGE_NOTES_MS, and again at once when a reader says it wrote
+// them (the "pagenotes" message on the shell's channel). The text is the
+// file's: the pseudonyms, since Home holds no key.
+const PAGE_NOTES_MS = 20000;
+const PAGE_NOTE_GO_KEY = "pdfplus.pageNoteGo"; // read by the reader (text-reader.js, takeNoteGo)
+let notesLib = null;
+const pageNotesSeen = new Map(); // folder name → { at, notes }
+async function pageNotesOf(dir) {
+  if (!dir) return [];
+  const now = Date.now();
+  const seen = pageNotesSeen.get(dir.name);
+  if (seen && now - seen.at < PAGE_NOTES_MS) return seen.notes;
+  let notes = [];
+  try {
+    if (!notesLib) notesLib = await import("./viewer/page-notes.js");
+    if (await permitted(dir, "read", false)) {
+      notes = notesLib.list(notesLib.parseStore(await (await (await dir.getFileHandle(notesLib.NOTES_FILE)).getFile()).text()));
+    }
+  } catch { notes = []; /* none kept, or not readable now */ }
+  pageNotesSeen.set(dir.name, { at: now, notes });
+  return notes;
+}
+
 /** One look at a folder: a listing for case-folders.js, the times read only off the files that say something. */
 async function readListing(dir) {
   const files = [], dirs = [];
@@ -3672,6 +3700,7 @@ async function hearingItems(rows, sheet, dl, dlState, now) {
     const fh = r ? r.handle : place && (place.kind === "folder" || place.kind === "opened") ? place.handle || (place.row && place.row.handle) : null;
     const item = { hg, place, r, older, controls: false, inDl: dlState === "ok" && fh ? await isInDownloads(dl, fh) : false };
     if (r && !owner.has(r)) { owner.set(r, item); item.controls = true; }
+    item.pins = fh ? await pageNotesOf(fh) : []; // the notes pinned to its pages
     items.push(item);
   }
   const downloaded = open.filter((h) => {
@@ -3849,7 +3878,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     Math.floor(now / 600000), showClaudeButton() ? "claude" : "", homeKeysOn() ? "keys" : "", hearingFilter, pinOff() ? "nopin" : "", rulingsText(), [...rulingsOpen].join(","),
     ...items.map((it) => { const { hg, place, r, controls, inDl } = it; return [it.older ? it.older.name : "", hg.sheet, hg.row, hg.date, hg.caseName, hg.motion, hg.mark, hg.waiting ? 1 : 0, hg.note, hg.noteWaiting ? 1 : 0, inDl ? 1 : 0, hearingLib.ecourtUrlOf(hg), hg.submitted, hg.submittedText,
       place ? place.kind + ":" + place.name + ":" + (r && r.inTree ? r.chain.join("/") : "") : "", r ? [folderSt(r).text, folderSt(r).tone, folderSt(r).sub || ""].join("/") : "",
-      controls ? folderControlsSig(r, line) : "", tookOf(it) ? tookOf(it).minutes + "/" + tookOf(it).without : "", (() => { const f = hv.newFiling && hv.newFiling.get(it); return f ? [f.missing, f.since, f.now, f.what.join("/")].join(":") : ""; })()].join("|"); })].join("\n");
+      controls ? folderControlsSig(r, line) : "", (it.pins || []).map((n) => n.doc + ":" + n.page + ":" + n.text).join("~"), tookOf(it) ? tookOf(it).minutes + "/" + tookOf(it).without : "", (() => { const f = hv.newFiling && hv.newFiling.get(it); return f ? [f.missing, f.since, f.now, f.what.join("/")].join(":") : ""; })()].join("|"); })].join("\n");
   if (sig === hearingsShown) return;
   hearingsShown = sig;
 
@@ -4144,6 +4173,56 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       });
       ta.addEventListener("focus", () => { noteEditing = key; });
       noteEl.append(ta, btns);
+      // The notes pinned to the case folder's pages (pageNotesOf), under the
+      // hearing's own: a count beside the sticky note, and the list here,
+      // each opening the folder at its page.
+      const pins = it.pins || [];
+      if (pins.length) {
+        const chip = document.createElement("span");
+        chip.className = "ci-pins";
+        chip.innerHTML = icon("pin", { size: 13 });
+        chip.append(String(pins.length));
+        chip.title = `${pins.length} note${pins.length === 1 ? "" : "s"} pinned to pages of this case folder (click to list them)`;
+        chip.setAttribute("role", "button");
+        chip.setAttribute("aria-label", `${pins.length} page note${pins.length === 1 ? "" : "s"} on ${hg.caseName}`);
+        chip.addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); if (noteEl.hidden) pad.click(); });
+        pad.after(chip);
+        const box = document.createElement("div");
+        box.className = "page-notes";
+        const hd = document.createElement("div");
+        hd.className = "page-notes-head";
+        hd.textContent = `Page notes (${pins.length})`;
+        hd.title = "Notes pinned to pages in the reader (📌 Notes), kept in Page Notes.json in the case folder, in the pseudonyms";
+        box.appendChild(hd);
+        let lastDoc = null;
+        for (const n of pins) {
+          if (n.doc !== lastDoc) {
+            const nm = document.createElement("div");
+            nm.className = "page-notes-doc";
+            nm.textContent = notesLib.docLabel(n.doc);
+            box.appendChild(nm);
+            lastDoc = n.doc;
+          }
+          const x = document.createElement("button");
+          x.className = "page-note-row";
+          x.title = "Open the case folder at this page";
+          const pg = document.createElement("span");
+          pg.className = "page-note-p";
+          pg.textContent = "p. " + n.page;
+          const tx = document.createElement("span");
+          tx.className = "page-note-t";
+          tx.textContent = n.text;
+          x.append(pg, tx);
+          x.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (!folder) return;
+            try { localStorage.setItem(PAGE_NOTE_GO_KEY, JSON.stringify({ folder: folder.name, doc: n.doc, page: n.page, at: Date.now() })); } catch { /* storage full: the folder still opens */ }
+            openIt();
+          });
+          box.appendChild(x);
+        }
+        noteEl.appendChild(box);
+      }
       pad.addEventListener("click", (e) => {
         e.stopPropagation();
         e.preventDefault();
@@ -5545,7 +5624,9 @@ shellChannel?.addEventListener("message", async (e) => {
     }
     runsStarted.push({ handle: d.dir, name: d.dir.name, at: d.at || Date.now(), how: d.how || "rerun" });
   }
-  if ((d.type === "run" || d.type === "folder") && !dropzone.hidden) renderCaseFolders();
+  // A reader wrote a case's page notes: read again at the next look, which is now.
+  if (d.type === "pagenotes") { if (d.folder) pageNotesSeen.delete(d.folder); else pageNotesSeen.clear(); }
+  if ((d.type === "run" || d.type === "folder" || d.type === "pagenotes") && !dropzone.hidden) renderCaseFolders();
 });
 
 // A reader's Re-run PDF-Linker has started the run (text-reader.js,
