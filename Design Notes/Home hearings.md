@@ -1172,3 +1172,46 @@ The owner: "Add the ability in settings to hide the Claude run buttons."
 Tests: `test-hearing-sheet.mjs` part 14e (the menu's item and its two
 wordings, the buttons off every hearing and still off at the next look, back
 on a second press, no item in a browser).
+
+## Due dates worked out on Home, and papers filed late (2026-12-13)
+
+The owner approved "compute the opposition and reply deadlines from the hearing
+date … then flag late papers on Home", adding: "look at e-court repo. It
+already does some of that." It does nearly all of it: the chips, their due
+dates and their late and missing colours above are E-Court Suite's own answer
+(`briefingSummary`). Two things were left.
+
+- **A hearing the extension has not reported** showed a dash. It now shows the
+  dates alone, worked out from the row's Date and Motion Type
+  (`viewer/deadlines.js`, `computedBriefings`; `computedBriefingsFor` in
+  hearing-sheet.js leaves out a row off calendar or done). The entries have the
+  briefing file's shape with `computed: true`, every paper "pending", so
+  `briefingChips` and `briefingCell` draw them as they draw the rest: no mark,
+  `.ci-brief.computed` dotted and quieter, never stale, the hover naming the
+  rule and saying nothing is known of what is on file. They need no briefing
+  file. A reported entry always wins (`briefShown` in app-web.js), and only
+  reported entries feed the counts, the ⚠ N motions badge and the new-filing
+  flag (`briefingsOf`).
+- `deadlines.js` is a PORT of E-Court Suite's `lib/deadlines.js` (court days,
+  judicial holidays, the § 1005(b), § 437c and § 1170.7 schedules,
+  `classifyMotion`) and of `computeDueDatesFor`'s choice among them. KEEP IN
+  SYNC with it. `test-deadlines.mjs` pins dates that engine gave, and, where
+  the E-Court repo is checked out beside this one, compares every court day of
+  four years.
+- **Which rows get dates** (`isBriefedMotion`): one that leads with Motion,
+  Demurrer, Application, Joinder or an abbreviation (MSJ, MTC, …), "Hearing on"
+  before it or not; several on one row are split at ";" and share an entry
+  where their dates agree. In doubt, none, and the dash stays: a conference,
+  trial or OSC; ex parte; in limine; new trial, JNOV and vacating the judgment
+  (no hearing-keyed schedule); a petition (a motion in a case with a complaint,
+  the pleading in one without, which the sheet cannot tell apart; so a minor's
+  compromise gets none either). The sheet has no case type, so an unlawful
+  detainer is known only by "UD" in its case number (`UD_CASE_RE`).
+- **Late papers.** `briefingChips` adds how late to a late chip's hover
+  (`courtDaysLate`, `lateBy`), and the summary has a **with a paper filed
+  late** pill and filter (`hasLatePaper`, `briefingLate`, filter key `late`):
+  a Mot, Opp or Rep chip in the "late" state. "Not filed" keeps its own pill;
+  amber "personal" is not counted.
+
+Tests: `test-deadlines.mjs`; `test-hearing-sheet.mjs` 14c (the worked-out
+chips on an unreported row, the late pill, its filter).

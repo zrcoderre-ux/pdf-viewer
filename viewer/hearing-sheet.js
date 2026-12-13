@@ -18,6 +18,7 @@
 
 import { zipEntries, readEntry, parseSharedStrings, colIndex, unescapeXml } from "./xlsx-read.js";
 import { replaceParts, colLetters, escapeXmlText } from "./xlsx-write.js";
+import { courtDaysLate, computedBriefings } from "./deadlines.js";
 
 // ---- case numbers -------------------------------------------------------------
 
@@ -1332,15 +1333,46 @@ function ownBriefingChips(entry) {
     const parts = [];
     if (s.due) parts.push(`due ${shortDay(s.due)}`);
     if (s.filed) parts.push(`filed ${shortDay(s.filed)}`);
+    // How late, in court days, on a paper filed after its date (the owner,
+    // 2026-12-13: "flag late papers"): counted on the court's own calendar.
+    const lateBy = s.state === "late" || s.state === "personal" ? courtDaysLate(s.due, s.filed) : 0;
+    if (lateBy) parts.push(`${lateBy} court day${lateBy === 1 ? "" : "s"} late`);
+    // A hearing E-Court Suite has not reported: the date alone, worked out
+    // from the hearing day (deadlines.js), and nothing known of what is on file.
+    if (entry.computed) {
+      out.push({ label, state: "pending", mark: "", computed: true, due: s.due ? `Due ${shortDay(s.due)}` : "",
+        title: `${SLOT_NAMES[k]}: due ${shortDay(s.due)}, worked out from the hearing date${k === "motion" ? " (electronic service assumed)" : ""}. Whether it is on file is not known until E-Court Suite reports this hearing.` });
+      continue;
+    }
     const said = s.note === "Not Posted Yet"
       ? "nothing on file yet, but eCourt posts filings up to 2 court days late"
       : s.note === "Not Filed" ? "not filed" : STATE_WORDS[s.state] || "";
     const title = `${SLOT_NAMES[k]}: ${[said, ...parts].filter(Boolean).join(", ")}${s.manual ? " (picked by hand in E-Court Suite)" : ""}`;
     // The deadline under the label (the owner, 2026-11-20: "expand the Motion
     // Opposition Reply labels to include due dates underneath").
-    out.push({ label, state, mark, title, due: s.due ? `Due ${shortDay(s.due)}` : "" });
+    out.push({ label, state, mark, title, due: s.due ? `Due ${shortDay(s.due)}` : "", lateBy });
   }
   return out;
+}
+
+/**
+ * What a hearing's row shows where E-Court Suite has reported nothing of it:
+ * the due dates worked out from its day and Motion Type (deadlines.js,
+ * computedBriefings), as entries briefingChips draws plain. [] for a row that
+ * names no briefed motion, or one off calendar or done.
+ */
+export function computedBriefingsFor(hg) {
+  if (!hg || hg.mark === "off" || hg.mark === "done") return [];
+  return computedBriefings(hg);
+}
+
+/**
+ * Whether a hearing has a paper FILED LATE among its entries: a Motion,
+ * Opposition or Reply chip in the "late" state (red !), as the case page
+ * colours it. A paper not filed at all is the other count (its "Not Filed").
+ */
+export function hasLatePaper(entries) {
+  return (entries || []).some((e) => !e.computed && e.kind !== "osc" && ownBriefingChips(e).some((c) => c.state === "late"));
 }
 
 // ---- Download the new filing -------------------------------------------------

@@ -18,6 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as caseLib from "./viewer/case-folders.js";
+import { scheduleFor } from "./viewer/deadlines.js";
 import { makeZip } from "./viewer/zip.js";
 import { zipEntries, readEntry } from "./viewer/xlsx-read.js";
 import {
@@ -269,7 +270,7 @@ const chips = briefingChips(entries[0]);
 check("chips as the case page colours them", chips.map((c) => [c.label, c.state, c.mark]), [["Mot", "filed", "✓"], ["Opp", "late", "!"], ["Rep", "missing", "✗"]]);
 check("…each with its due date to show under it", chips.map((c) => c.due), ["Due 11/1", "Due 11/1", "Due 11/1"]);
 check("…none where the file gives none; an OSC has none", [briefingChips({ kind: "motion", motion: slot("filed", "", { due: null }) })[0].due, briefingChips(entries[2])[0].due], ["", undefined]);
-check("…each one's hover says what and when", [chips[1].title, chips[2].title], ["Opposition: filed late, due 11/1, filed 11/2", "Reply: not filed, due 11/1"]);
+check("…each one's hover says what and when", [chips[1].title, chips[2].title], ["Opposition: filed late, due 11/1, filed 11/2, 1 court day late", "Reply: not filed, due 11/1"]);
 check("not posted yet is unsure, not missing", briefingChips({ kind: "motion", opp: slot("filed"), reply: slot("pending", "Not Posted Yet") }).map((c) => [c.state, c.mark]), [["filed", "✓"], ["unposted", "?"]]);
 {
   // The owner, 2026-11-26: no opposition on file, no reply expected, on any motion.
@@ -948,7 +949,7 @@ async function browserPart() {
       { caseNumber: "25STCV12345", day: iso(inDays(2)), motionType: "Demurrer", key: "a", kind: "motion", motion: st("filed", "", -12), opp: st("filed", "", -6), reply: st("missing", "Not Filed"), at: Date.now() },
       { caseNumber: "24STCV00777", day: iso(inDays(2)), motionType: "MSJ", key: "b", kind: "motion", motion: st("filed"), opp: st("pending", "Not Posted Yet"), reply: null, at: Date.now() },
     ]);
-    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-chip").length >= 5, null, { timeout: 15000 });
+    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-brief:not(.computed) .ci-chip").length >= 5, null, { timeout: 15000 });
     check("each hearing's Motion, Opposition and Reply, as the case page colours them", await chipsOf(acmeRowB), [["Mot ✓", "filed"], ["Opp ✓", "filed"], ["Rep ✗", "missing"]]);
     check("…an opposition not posted yet is unsure, not missing", await chipsOf(doeRowB), [["Mot ✓", "filed"], ["Opp ?", "unposted"]]);
     // The owner (2026-11-20): "It should also show the time of most recent update".
@@ -964,7 +965,17 @@ async function browserPart() {
     check("…one date every chip shares, said once after them", [await doeRowB.locator(".cc-due").count(), await doeRowB.locator(".cc-due-once").textContent()], [0, dueWant]);
     check("…a paper missing filled solid, one filed outlined", await acmeRowB.locator(".ci-chip").evaluateAll((cs) => cs.map((c) => getComputedStyle(c).backgroundColor === "rgba(0, 0, 0, 0)")), [true, true, false]);
     check("…and the chips whole in their column", await shell.$$eval("#hearing-list .ci-brief", (bs) => bs.every((b) => b.scrollWidth <= b.clientWidth + 0.5)), true);
-    check("…a hearing the extension has not reported: a dash that says how to get it", [await janeRowB.locator(".ci-brief").textContent(), /Refresh from eCourt/.test(await janeRowB.locator(".ci-brief").getAttribute("title"))], ["—", true]);
+    // The owner (2026-12-13): the opposition and reply due dates from the hearing
+    // date. A hearing the extension has not reported shows them worked out
+    // (viewer/deadlines.js), plain and dotted, and says where they came from.
+    {
+      const want = scheduleFor("Motion to Compel", inDays(3), "26STCV09999");
+      const dues = await Promise.all([want.motionDue, want.oppDue, want.replyDue].map(dueOf));
+      check("…a hearing the extension has not reported: its due dates worked out from the hearing day, no ✓ or ✗", await janeRowB.locator(".ci-chip").evaluateAll((cs) => cs.map((c) => [c.querySelector(".cc-label").textContent, c.querySelector(".cc-due").textContent, c.className.includes("st-pending")])),
+        [["Mot", dues[0], true], ["Opp", dues[1], true], ["Rep", dues[2], true]]);
+      check("…dotted, and the hover says PDF+ worked them out and how to get the rest", [await janeRowB.locator(".ci-brief").evaluate((b) => b.classList.contains("computed") && getComputedStyle(b.querySelector(".ci-chip")).borderTopStyle), /Worked out by PDF\+ from the hearing date under Code Civ\. Proc\. § 1005\(b\)/.test(await janeRowB.locator(".ci-brief").getAttribute("title")), /Refresh from eCourt/.test(await janeRowB.locator(".ci-brief").getAttribute("title"))], ["dotted", true, true]);
+      check("…a row done or off calendar gets none", await shell.$$eval("#hearing-list .hearing-row", (rs) => rs.filter((r) => r.querySelector(".ci-done-mark") || r.classList.contains("off")).every((r) => !r.querySelector(".ci-brief.computed"))), true);
+    }
     await shell.setViewportSize({ width: 2560, height: 1400 }); await shell.waitForTimeout(300);
     check("…the briefing in one column down the list, whatever the status beside it", await shell.$$eval("#hearing-list .ci-brief", (bs) => new Set(bs.map((b) => Math.round(b.getBoundingClientRect().left))).size), 1);
     await shell.setViewportSize({ width: 1200, height: 1000 }); await shell.waitForTimeout(300);
@@ -974,7 +985,7 @@ async function browserPart() {
       { caseNumber: "25STCV12345", day: iso(inDays(2)), motionType: "Demurrer", key: "a", kind: "motion", motion: st("filed", "", -12), opp: st("filed", "", -6), reply: st("missing", "Not Filed"), defaultConflict: { label: "OSC Re: Default Judgment", day: "", iso: iso(inDays(9)), caption: "Order to Show Cause Re: Default Judgment" }, at: Date.now() },
       { caseNumber: "24STCV00777", day: iso(inDays(2)), motionType: "MSJ", key: "b", kind: "motion", motion: st("filed"), opp: st("pending", "Not Posted Yet"), reply: null, at: Date.now() },
     ]);
-    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-chip").length >= 6, null, { timeout: 15000 });
+    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-brief:not(.computed) .ci-chip").length >= 6, null, { timeout: 15000 });
     const setWant = (await dueOf(inDays(9))).replace(/^Due/, "Set");
     check("a default-judgment OSC set in the same case: a red chip after the briefing, its date under it", await acmeRowB.locator(".ci-chip").evaluateAll((cs) => cs.map((c) => [c.querySelector(".cc-label").textContent, c.className.includes("st-missing"), c.querySelector(".cc-due").textContent])).then((l) => l[3]), ["OSC DJ !", true, setWant]);
     check("…every chip whole in its column", await shell.$$eval("#hearing-list .ci-brief", (bs) => bs.every((b) => { const c = b.getBoundingClientRect(); return [...b.querySelectorAll(".ci-chip")].every((x) => x.getBoundingClientRect().right <= c.right + 0.5); })), true);
@@ -1002,6 +1013,24 @@ async function browserPart() {
     await shell.waitForFunction(() => [...document.querySelectorAll("#hearing-list .ci-chip .cc-label")].some((c) => c.textContent === "Rep ✓"), null, { timeout: 15000 });
     check("updated: the file written again, the row says so on the next look", await chipsOf(acmeRowB), [["Mot ✓", "filed"], ["Opp ✓", "filed"], ["Rep ✓", "filed"]]);
     check("…and the count goes", /briefing not filed/.test(await shell.textContent("#hearings-summary")), false);
+    // The owner (2026-12-13): "flag late papers on Home". An opposition filed two days after its date.
+    await putBriefing([
+      { caseNumber: "25STCV12345", day: iso(inDays(2)), motionType: "Demurrer", key: "a", kind: "motion", motion: st("filed", "", -20), opp: { due: inDays(-9), filed: inDays(-7), state: "late", note: "", manual: false }, reply: st("pending", "", 1), at: Date.now() },
+      { caseNumber: "24STCV00777", day: iso(inDays(2)), motionType: "MSJ", key: "b", kind: "motion", motion: st("filed"), opp: st("filed"), reply: st("missing", "Not Filed"), at: Date.now() },
+    ]);
+    await shell.waitForFunction(() => /with a paper filed late/.test(document.getElementById("hearings-summary").textContent), null, { timeout: 15000 });
+    check("a paper filed late: counted in the summary, apart from one not filed", [/1 with a paper filed late/.test(await shell.textContent("#hearings-summary")), /1 with briefing not filed/.test(await shell.textContent("#hearings-summary"))], [true, true]);
+    check("…its chip red, the hover saying how many court days late", [await chipsOf(acmeRowB), /court days? late/.test(await acmeRowB.locator(".ci-chip").nth(1).getAttribute("title"))], [[["Mot ✓", "filed"], ["Opp !", "late"], ["Rep", "pending"]], true]);
+    if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with a late paper and worked out dates.png") });
+    await shell.locator("#hearings-summary .hs-pill", { hasText: "filed late" }).click();
+    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-row").length === 1, null, { timeout: 10000 });
+    check("…the pill shows only those hearings", await shell.$$eval("#hearing-list .hearing-row .ri-name", (ns) => ns.map((n) => n.textContent.slice(0, 11))), ["25STCV12345"]);
+    await shell.locator("#hearings-summary .hs-pill", { hasText: "filed late" }).click();
+    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-row").length > 1, null, { timeout: 10000 });
+    await putBriefing([
+      { caseNumber: "25STCV12345", day: iso(inDays(2)), motionType: "Demurrer", key: "a", kind: "motion", motion: st("filed"), opp: st("filed"), reply: st("filed"), at: Date.now() },
+    ]);
+    await shell.waitForFunction(() => !/filed late/.test(document.getElementById("hearings-summary").textContent), null, { timeout: 15000 });
 
     console.log("14d. the background refresh, and Refresh briefing");
     await putBriefing([

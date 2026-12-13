@@ -222,6 +222,7 @@ test-diagnose-popup.mjs              Browser: the text reader's 🩺 Diagnose po
 test-ocr-button.mjs                  Browser test (Playwright, Chromium): which pages Recognize text reads — a scan, a scan under an e-filing stamp (kept), a garbled invisible layer (replaced); visibly garbled and ordinary text left; skips without them
 test-folder-place.mjs                Node-runnable: where a case folder is for the Claude button (desktop/folder-place.js): the launcher's record, under Downloads or a known folder, a search by name; believed only where its file is there, never two places
 test-claude-runs.mjs                 Node-runnable: the Claude run status file read, a hearing's runs by case number or folder, each run at a glance (a run gone quiet included)
+test-deadlines.mjs                   Node-runnable: the briefing due dates Home works out itself, pinned to E-Court Suite's engine; which rows are briefed motions; court days late
 test-calendar-sync.mjs               Node-runnable: the calendar's plan, the sheet's layout read, rows put in (end, into a day, between days) with every reference moved, refusals, Undo, notes in the Date cell
 test-case-move.mjs                   Node + browser test (Playwright, Chromium, OPFS): a moved case folder's launcher rewritten, the refusals, and the move itself (file by file, a clash refused, a move finished, never into itself); the browser part skips without them
 test-pdf-tab.mjs                     Browser test (Playwright, Chromium, an OPFS case folder): ↗ Open PDF in new tab, as a browser tab and as the app shell's tab, at the page being read; skips without them
@@ -262,6 +263,7 @@ viewer/run-request.js                    Asking PDF-Linker to run a folder: the 
 viewer/hearing-sheet.js                  Home's Hearings list: the hearings workbook read (columns, dates, fills, links) and each hearing matched to its case folder
 viewer/calendar-sync.js                  The hearings sheet kept up to date from eCourt's calendar: the plan (add, off, held), rows written in the sheet's own layout, Undo
 viewer/claude-runs.js                    The Claude extension's workflow runs as Home shows them: the status file read, a hearing's runs, each run at a glance
+viewer/deadlines.js                      Briefing due dates from the hearing date (a port of E-Court Suite's lib/deadlines.js; KEEP IN SYNC), for a hearing it has not reported
 viewer/columns.js                        Its space-aligned columns laid out on the font's own grid (cuts pure in textdoc.js)
 viewer/pdfsync.js                        Its PDF pane: which PDF an export came from, page ranges, scroll sync (pure; test-pdfsync.mjs)
 viewer/form-templates.js                 A scanned court form recognised against PDF-Linker's blank, drawn in the form's own type (pure; test-form-templates.mjs, test-form-scan.mjs)
