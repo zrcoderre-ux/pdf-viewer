@@ -2670,3 +2670,7 @@ and `node test-leaks.mjs` cover them, and `node test-long-export-scan.mjs`
 covers what a long export costs to scan. `test-rules.html`, opened over http,
 reads the drawn boxes' geometry back out of a page, and `test-columns.html`
 where a two-column line's pieces stand side by side.
+
+## Cited pages
+
+PDF-Linker bookmarks each PDF at the pages the folder's separate statements and briefs cite: a **Cited** branch in the PDF's bookmarks, one entry per citing document, and under it one per cited page ("p. 45 (UMF 4, 7)"). A cite it cannot place is never guessed. With the case folder open, **🔖 Cited pages** lists the sources it could not place, each with the cites as written. Pick the PDF a source is, the PDF pages it runs from and to, and how its pages are numbered, then **Match**: the bookmarks are written into that PDF at once, and the match is kept for every later run. **Remove** takes a match back.

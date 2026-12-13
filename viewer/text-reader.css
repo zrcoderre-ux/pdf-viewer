@@ -1497,3 +1497,30 @@ li:hover > .reorder-btns, li:focus-within > .reorder-btns, .pm-order-panel .reor
 .table-pick-grid > span.on { background: var(--accent, #1a73e8); border-color: var(--accent, #1a73e8); opacity: .75; }
 .table-pick-grid > span.off { opacity: .3; cursor: not-allowed; }
 .table-pick-size { margin-top: 6px; font-size: 12px; text-align: center; white-space: nowrap; }
+
+/* CITED PAGES (text-reader.js): the sources PDF-Linker could not place, each
+   matched to a PDF. Laid out as the Diagnose popup is. */
+#cited-btn.attention { border-color: var(--accent); }
+#cited-pop {
+  position: fixed; z-index: 36; display: flex; flex-direction: column; gap: 8px; width: 720px; max-width: calc(100vw - 8px);
+  background: var(--chrome); color: var(--text); border: 1px solid var(--btn-border); border-radius: 6px; padding: 10px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); font-size: 12px; box-sizing: border-box;
+}
+#cited-pop[hidden], #cited-pop [hidden] { display: none; }
+#cited-pop .cp-body { overflow: auto; display: flex; flex-direction: column; gap: 10px; min-height: 40px; }
+#cited-pop .cp-group { border-top: 1px solid var(--btn-border); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+#cited-pop .cp-name { font-weight: 600; word-break: break-word; }
+#cited-pop .cp-sub, #cited-pop .cp-word, #cited-pop .cp-empty { color: var(--text-muted); line-height: 1.4; word-break: break-word; margin: 0; }
+#cited-pop .cp-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#cited-pop .cp-section { border-top: 1px solid var(--btn-border); padding-top: 8px; font-weight: 600; }
+#cited-pop .cp-match { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+#cited-pop select, #cited-pop input[type="number"] { font: inherit; font-size: 12px; background: var(--btn); color: var(--text); border: 1px solid var(--btn-border); border-radius: 4px; padding: 3px 5px; }
+#cited-pop .cp-file { flex: 1 1 220px; min-width: 160px; max-width: 100%; }
+#cited-pop input[type="number"] { width: 58px; }
+#cited-pop .cp-cover { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); }
+#cited-pop .cp-actions { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+#cited-pop .cp-note { margin: 0; flex: 1; color: var(--text-muted); line-height: 1.4; word-break: break-word; }
+#cited-pop .cp-note.error { color: #e53935; }
+#cited-pop button { background: var(--btn); color: var(--text); border: 1px solid var(--btn-border); border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 12px; flex: none; }
+#cited-pop button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+#cited-pop button.secondary { background: transparent; border-color: transparent; color: var(--text-muted); }
