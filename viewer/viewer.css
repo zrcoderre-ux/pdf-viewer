@@ -454,7 +454,9 @@ input[type="range"] { accent-color: var(--c-accent-strong); }
 /* ── Menus ───────────────────────────────────────────────────────────────── */
 .menu {
   position: fixed;
-  z-index: 1000;
+  /* Above the Table of Authorities panel (toa.js, 2147483600), which sits
+     where the More menu opens: the menu's own item switches the panel off. */
+  z-index: 2147483640;
   min-width: 220px;
   max-width: 320px;
   padding: 6px;

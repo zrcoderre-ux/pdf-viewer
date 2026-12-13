@@ -40,6 +40,7 @@
 import "./web-shim.js";
 import { findAllCitations, resolveUrl } from "./citation-linker.js";
 import { createToaPanel } from "./toa.js";
+import { enrich as enrichAuthorities } from "./cite-list.js";
 import { parseXlsx } from "./xlsx-read.js";
 import * as PK from "./pseudo-key.js";
 import * as TD from "./textdoc.js";
@@ -2228,6 +2229,10 @@ window.addEventListener("storage", (e) => {
 const toaPanel = createToaPanel({
   providerLabel: (p) => (p === "westlaw" ? "Westlaw" : "Lexis+"),
   top: "calc(var(--toolbar-height, 44px) + 8px)",
+  // The list's heading and file name: the one document open, by its name on
+  // disk (the scrubbed stem, never the real names the key gives back for it).
+  // A folder read as one document has no one name.
+  title: () => (doc && fileName && reel.length <= 1 ? TD.docLabel(fileName) : ""),
 });
 toaPanel.setEnabled(false);
 chrome.storage.sync.get({ provider: "lexis", toaEnabledText: false }, (s) => {
@@ -10911,7 +10916,7 @@ function placeCitationsNow() {
       if (url && !seen.has(c.key)) seen.set(c.key, { key: c.key, kind: c.kind, url });
     }
     clearCitationLinks();
-    lastCites = [...seen.values()];
+    lastCites = authorityTable(seen, found, full);
     $("st-cites").textContent = lastCites.length
       ? `${lastCites.length} authorit${lastCites.length === 1 ? "y" : "ies"} found — the links are off on the PDF's grid`
       : "";
@@ -11025,11 +11030,23 @@ function placeCitationsNow() {
       }
     }
   }
-  lastCites = [...seen.values()];
+  lastCites = authorityTable(seen, found, full);
   $("st-cites").textContent = linked ? `${linked} citation${linked === 1 ? "" : "s"} linked` : "";
   renderToa();
 }
 function renderToa() { if (toaOn) toaPanel.render(lastCites, provider); }
+/**
+ * The § Authorities panel's entries: each authority once, in Style Manual
+ * form with the pages a case is cited to (cite-list.js), and marked `veiled`
+ * where its link is built from a real name the file holds as a pseudonym
+ * (veiledUrls), so the list the panel copies or saves names such a case by
+ * its reporter cite alone.
+ */
+function authorityTable(seen, found, full) {
+  const list = enrichAuthorities([...seen.values()], found, full);
+  for (const a of list) a.veiled = veiledUrls.has(a.url);
+  return list;
+}
 
 // ── highlights: flagged values and real names standing in the clear ─────────────
 /**

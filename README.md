@@ -245,6 +245,7 @@ viewer/pseudo-key.js                 pseudonym_key.xlsx reader + fake↔real swa
 viewer/never-fake-words.js           PDF-Linker's never-fake list, built by build-never-fake-words.mjs (test-never-fake-words.mjs)
 viewer/xlsx-read.js                  Minimal .xlsx reader (pure; test-xlsx-read.mjs)
 viewer/xlsx-write.js                 Writes cells back into an .xlsx, the rest copied through (pure; test-xlsx-write.mjs)
+viewer/cite-list.js                  The authorities list for a Lexis check: Style Manual form, pin pages, the copied list (pure; test-cite-list.mjs)
 viewer/cited-pages.js                Text reader's Cited pages: a cite's source matched to a PDF, the Cited bookmark branch (pure; test-cited-pages.mjs)
 viewer/leaks.js                      Text reader's LEAKS.xlsx model: rows, Fix? cells, where a row points (pure; test-leaks.mjs)
 viewer/web-shim.js                   chrome.* shim for the hosted (PWA) pages
