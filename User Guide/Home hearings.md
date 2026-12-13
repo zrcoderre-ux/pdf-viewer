@@ -432,3 +432,16 @@ median of every motion, and its day's figure starts with **~**. Until a done
 hearing has time logged, the days show how many hearings they hold. Done and
 off-calendar hearings add nothing. Click the **Weeks ahead** heading to fold
 the panel away; folded, it still names the heavy days.
+
+## Ruling history
+
+Each hearing can carry its ruling: a few words such as **Granted in part**.
+Press **Ruling** among the case's buttons, press one of the dispositions to
+fill the box (or type your own, or add to it), and press Enter. Marking a
+hearing **Done** opens the same panel under the row where no ruling is
+recorded yet; Cancel shuts it, and nothing is kept unless you save.
+
+The ruling is kept by case number, on this computer, after the hearing's row
+has left the sheet. When the case is on the list again, a **2 rulings** chip
+by its name says so: hover for the list, or click to see each earlier
+hearing's date, motion and ruling under the row.
