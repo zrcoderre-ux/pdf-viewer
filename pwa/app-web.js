@@ -2348,9 +2348,31 @@ function setupNeeded(what, on) {
   });
   // Another PDF+ window switched it: this one's buttons go or come back too.
   window.addEventListener("storage", (e) => { if (e.key === HIDE_CLAUDE_KEY) claudeRedraw(); });
+  // Turn keyboard shortcuts off / on (Home's keyboard shortcuts), worded for
+  // what a press does; its hover lists the keys.
+  const keysItem = document.getElementById("home-keys-toggle");
+  const keysItemText = () => {
+    if (!keysItem) return;
+    const on = homeKeysOn();
+    keysItem.textContent = on ? "Turn keyboard shortcuts off" : "Turn keyboard shortcuts on";
+    keysItem.title = (on ? "Home's keys for the Hearings list, now on:" : "Home's keys for the Hearings list, now off:")
+      + "\n" + ((hearingLib && hearingLib.HOME_KEYS) || []).map((k) => `${k.keys}: ${k.does}`).join("\n") + "\nEvery button works as before either way.";
+  };
+  const keysRedraw = () => {
+    keysItemText();
+    if (!homeKeysOn()) holdHearing(null);
+    hearingsShown = "";
+    if (homeOpen || !tabs.length) renderCaseFolders();
+  };
+  keysItem?.addEventListener("click", () => {
+    try { if (homeKeysOn()) localStorage.setItem(HOME_KEYS_OFF, "1"); else localStorage.removeItem(HOME_KEYS_OFF); } catch { /* ok */ }
+    keysRedraw();
+  });
+  window.addEventListener("storage", (e) => { if (e.key === HOME_KEYS_OFF) keysRedraw(); });
   gear?.addEventListener("click", (e) => {
     e.stopPropagation();
     claudeItemText();
+    keysItemText();
     const open = menu.hidden;
     menu.hidden = !open;
     gear.setAttribute("aria-expanded", open ? "true" : "false");
@@ -2973,6 +2995,72 @@ document.addEventListener("keydown", (e) => {
   if (e.target && /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) return;
   if (document.querySelector(".hearing-row.selected")) selectHearing(null, "", false);
 });
+
+// ---- Home: keyboard shortcuts for the hearings --------------------------------
+//
+// The owner (2026-12-13): hotkeys to "jump to the next hearing, open its
+// E-Court page, or open its folder without the mouse ... but keep mouse
+// options too, and make it a setting I can turn off." One hearing is HELD
+// (`.kb-cursor`, by noteKey, kept across redraws): N holds the next one still
+// to work, J K and the arrows the one below or above, a click the one
+// clicked; E opens its eCourt page and O or Enter its case folder, each
+// through the row's own button's code (openEcourt, the row's openIt), so a
+// key and a click can never open differently. With none held, E and O take
+// the next hearing still to work. Which key means what is hearing-sheet.js's
+// (homeKeyAction); nothing here takes a key from a field, a dialog, or a tab
+// in front of Home. On unless switched off in Home's settings menu
+// (#home-keys-toggle), kept in localStorage so every PDF+ window follows it.
+const HOME_KEYS_OFF = "pdfplusHomeKeysOff";
+function homeKeysOn() {
+  try { return localStorage.getItem(HOME_KEYS_OFF) !== "1"; } catch { return true; }
+}
+let heldHearing = "";
+const hearingRows = () => [...document.querySelectorAll("#hearing-list .hearing-row")].filter((r) => r.__hg);
+function holdHearing(row, { scroll = true } = {}) {
+  for (const r of document.querySelectorAll("#hearing-list .hearing-row.kb-cursor")) if (r !== row) r.classList.remove("kb-cursor");
+  heldHearing = row && homeKeysOn() ? row.__selKey : "";
+  if (!heldHearing) { row?.classList.remove("kb-cursor"); return; }
+  row.classList.add("kb-cursor");
+  if (scroll) row.scrollIntoView({ block: "nearest" });
+}
+document.addEventListener("keydown", (e) => {
+  if (e.defaultPrevented || !hearingLib || !homeKeysOn()) return;
+  if (!(homeOpen || !tabs.length) || document.querySelector("dialog[open]")) return;
+  const t = e.target instanceof Element ? e.target : null;
+  const where = {
+    field: !!t && (/^(TEXTAREA|INPUT|SELECT)$/.test(t.tagName) || t.isContentEditable),
+    button: !!t && !!t.closest("button, a[href], summary, [role=button]"),
+    hearing: !!t && t.matches(".hearing-item"),
+    list: !t || t === document.body || t === document.documentElement || !!t.closest("#hearing-list"),
+  };
+  if (e.key === "Escape") { if (heldHearing && !where.field) holdHearing(null); return; }
+  const act = hearingLib.homeKeyAction(e, where);
+  if (!act) return;
+  const rows = hearingRows();
+  if (!rows.length) return;
+  const at = where.hearing && act === "open" ? rows.indexOf(t.closest(".hearing-row")) : rows.findIndex((r) => r.__selKey === heldHearing);
+  // Enter opens only a hearing that is held: pressed on nothing, it is no one's.
+  if (act === "open" && e.key === "Enter" && at < 0) return;
+  e.preventDefault();
+  const toWork = () => hearingLib.hearingToWork(rows.map((r) => r.__hg), at, Date.now());
+  if (act === "work") {
+    const i = toWork();
+    if (i < 0) shellToast("No hearing on the list is left to work.", 3000); else holdHearing(rows[i]);
+    return;
+  }
+  if (act === "down" || act === "up") {
+    holdHearing(rows[at < 0 ? (act === "down" ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, at + (act === "down" ? 1 : -1)))]);
+    return;
+  }
+  const row = rows[at < 0 ? toWork() : at];
+  if (!row) { shellToast("No hearing on the list is left to work.", 3000); return; }
+  holdHearing(row);
+  const hg = row.__hg;
+  if (act === "ecourt") {
+    if (hearingLib.ecourtUrlOf(hg)) openEcourt(hg);
+    else shellToast(`No eCourt link for ${hg.caseNumber || hg.caseName}.`, 4000);
+  } else row.__open();
+});
 /** A row button as the selected case's bar shows it: its icon, then its name in words. */
 function labelTools(el) {
   for (const b of el.matches(".ci-ico") ? [el] : el.querySelectorAll(".ci-ico")) {
@@ -3033,6 +3121,7 @@ function ecourtButton(hg) {
   const b = document.createElement("button");
   b.className = "ci-ecourt";
   b.title = `eCourt: open ${hg.caseNumber || hg.caseName} (${hearingLib.isWebLink(hg.url) ? "the hearings sheet's link" : hg.ecourtFrom === "sheet" ? "the link on another row of this case in the hearings sheet" : "the link E-Court Suite read from eCourt's calendar; this row of the hearings sheet has none"})`;
+  if (homeKeysOn()) b.title += "\nKeyboard: E, on the hearing held (N holds the next one still to work)";
   iconise(b, "external", "eCourt");
   b.addEventListener("click", (e) => { e.stopPropagation(); openEcourt(hg); });
   return b;
@@ -3182,7 +3271,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     (calLog || []).map((e) => e.id + (e.undone ? "u" : "") + (e.cleared ? "c" : "") + (e.resolved ? "r" : "")).join(","), calState.waiting, calState.why, calState.refused.length,
     hv.runs ? hv.runs.key : "", Math.floor(now / 120000),
     (hearingEdits || []).length, editsError ? 1 : 0, hv.briefing ? hv.briefing.key || (hv.briefing.none ? "none" : "") : "",
-    Math.floor(now / 600000), showClaudeButton() ? "claude" : "", hearingFilter, pinOff() ? "nopin" : "",
+    Math.floor(now / 600000), showClaudeButton() ? "claude" : "", homeKeysOn() ? "keys" : "", hearingFilter, pinOff() ? "nopin" : "",
     ...items.map((it) => { const { hg, place, r, controls, inDl } = it; return [it.older ? it.older.name : "", hg.sheet, hg.row, hg.date, hg.caseName, hg.motion, hg.mark, hg.waiting ? 1 : 0, hg.note, hg.noteWaiting ? 1 : 0, inDl ? 1 : 0, hearingLib.ecourtUrlOf(hg), hg.submitted, hg.submittedText,
       place ? place.kind + ":" + place.name + ":" + (r && r.inTree ? r.chain.join("/") : "") : "", r ? [folderSt(r).text, folderSt(r).tone, folderSt(r).sub || ""].join("/") : "",
       controls ? folderControlsSig(r, line) : "", (() => { const f = hv.newFiling && hv.newFiling.get(it); return f ? [f.missing, f.since, f.now, f.what.join("/")].join(":") : ""; })()].join("|"); })].join("\n");
@@ -3575,6 +3664,8 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     const pinned = !pinOff() && hearingLib.buttonsPinned(hg);
     b.setAttribute("aria-expanded", pinned || selectedHearing === selKey ? "true" : "false");
     b.addEventListener("click", (e) => {
+      // The hearing clicked is the one the keys act on (Home's keyboard shortcuts).
+      holdHearing(row, { scroll: false });
       if (e.detail >= 2) { if (!pinned) selectHearing(row, selKey, true); openIt(); return; }
       if (!pinned) selectHearing(row, selKey, selectedHearing !== selKey);
     });
@@ -3593,6 +3684,9 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     }
     // The buttons, built when the case is selected: under the row, labelled.
     row.__selKey = selKey;
+    row.__hg = hg;
+    row.__open = openIt;
+    if (heldHearing === selKey && homeKeysOn()) row.classList.add("kb-cursor");
     row.__tools = () => {
       const bar = document.createElement("div");
       bar.className = "hearing-tools";
@@ -3601,6 +3695,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       open.className = "ht-open";
       open.innerHTML = `${icon(folder ? "folder" : "search", { size: 16 })}<span>${folder ? "Open case folder" : "Find its folder…"}</span>`;
       open.title = folder ? `Open ${place.name}, the whole case folder, in a window of its own (or double-click the case)` : "Pick this case's folder (moved somewhere Home does not look?); Home keeps it as this hearing's";
+      if (homeKeysOn()) open.title += "\nKeyboard: O or Enter, on the hearing held (N holds the next one still to work)";
       open.addEventListener("click", (e) => { e.stopPropagation(); openIt(); });
       bar.appendChild(open);
       add(hearingLib.ecourtUrlOf(hg) ? ecourtButton(hg) : null);

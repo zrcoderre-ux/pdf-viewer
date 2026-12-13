@@ -1172,3 +1172,38 @@ The owner: "Add the ability in settings to hide the Claude run buttons."
 Tests: `test-hearing-sheet.mjs` part 14e (the menu's item and its two
 wordings, the buttons off every hearing and still off at the next look, back
 on a second press, no item in a browser).
+
+## Keyboard shortcuts for the hearings (2026-12-13)
+
+The owner, of hotkeys to "jump to the next hearing, open its E-Court page, or
+open its folder without the mouse": "yes, but keep mouse options too, and make
+it a setting I can turn off."
+
+- One hearing is **held** (`heldHearing`, by `noteKey`; `.kb-cursor`, a ring
+  on its row, kept across redraws; `holdHearing`). **N** holds the next
+  hearing still to work (`hearingToWork`: today or later, neither done nor
+  off, round again from the top after the last), **J**/**↓** and **K**/**↑**
+  the row below or above, a click the row clicked. **E** opens its eCourt
+  page, **O** or **Enter** its case folder; **Esc** lets go. With none held, E
+  and O take the next hearing still to work; Enter does nothing (a stray Enter
+  must not open a case).
+- A key runs the code its button runs: E is `openEcourt(hg)` (so the page
+  opens in a Chrome window, the case's own: `caseWindowUrl`), O is the row's
+  `openIt` (`row.__open`: the case folder in a window of its own, or
+  `locateCase` where there is none). Nothing is opened a second way.
+- Which key means what is pure, in `hearing-sheet.js` (`homeKeyAction`,
+  `HOME_KEYS` for the help and the settings item's hover). It answers nothing
+  for a key with Ctrl, Alt or the Windows key (Ctrl+O and Ctrl+N are the
+  shell's), a key typed into a field, Enter on a button that is not a hearing
+  (that button's own press), or an arrow pressed outside the Hearings list.
+  The handler in `app-web.js` also stands down with a tab in front of Home or
+  a dialog open. No key marks a hearing done or off: those write the sheet.
+- **Turn keyboard shortcuts off / on** in Home's settings menu
+  (`#home-keys-toggle`), `localStorage` `pdfplusHomeKeysOff` ("1" off, absent
+  on; `homeKeysOn`), heard by the other PDF+ windows over `storage`. On is the
+  default. Off, nothing is held (a click included), no key is taken, and the
+  buttons' hovers do not name a key.
+- No mouse path changed: every button is where it was.
+
+Tests: `test-hearing-sheet.mjs` part 6 (the keys, the next hearing to work)
+and part 10b (each key on Home, a field, the setting off and on).
