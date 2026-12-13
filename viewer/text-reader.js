@@ -70,6 +70,7 @@ import { keyLibrary, storeKey, fillKeySelect, keyIds } from "./key-library.js";
 import * as RD from "./redact.js";
 import { buildRedactedPdf, readBadLayerPages, markBadLayerInBytes, setCitedBranchInBytes, pageCount as pdfPageCount } from "./pdf-edit.js";
 import * as CP from "./cited-pages.js";
+import * as CC from "./cite-check.js";
 import * as OB from "./objections.js";
 import * as RO from "./roster.js";
 import * as SS from "./separate-statement.js";
@@ -22301,13 +22302,18 @@ async function loadCited(h) {
   refreshCitedBtn();
 }
 const citedNow = () => CP.withMatches(cited.store, cited.matches);
+// The cites that name an exhibit, a paragraph or a page the evidence does not
+// have (cite-check.js; the owner, 2026-12-13). Read off the list alone.
+const citedFindings = (now = citedNow()) => { try { return CC.check(cited.store, cited.matches, now); } catch { return []; } };
 function refreshCitedBtn() {
   if (!citedBtn) return;
   citedBtn.hidden = !cited;
   if (!cited) return;
-  const open = CP.openGroups(citedNow(), cited.matches).length;
-  citedBtn.textContent = open ? `🔖 Cited pages (${open})` : "🔖 Cited pages";
-  citedBtn.classList.toggle("attention", open > 0);
+  const now = citedNow();
+  const open = CP.openGroups(now, cited.matches).length;
+  const missing = citedFindings(now).length;
+  citedBtn.textContent = "🔖 Cited pages" + (open ? ` (${open})` : "") + (missing ? ` ⚠ ${missing}` : "");
+  citedBtn.classList.toggle("attention", open > 0 || missing > 0);
 }
 function closeCitedPop() { if (citedPop) { citedPop.hidden = true; citedPop.replaceChildren(); } }
 const citedEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -22349,6 +22355,27 @@ function citedGroupRow(g) {
   row.append(line);
   return row;
 }
+/** A cite that names what the evidence does not have (cite-check.js): what, why, and who cites it. */
+function citedFindingRow(f) {
+  const row = citedEl("div", "cp-missing" + (f.sure ? "" : " unsure"));
+  row.dataset.finding = f.id;
+  row.append(citedEl("div", "cp-name", f.name));
+  row.append(citedEl("div", "cp-sub", f.why));
+  const by = citedEl("div", "cp-sub cp-by", "Cited in ");
+  CC.citedBy(f).forEach((b, i) => {
+    if (i) by.append("; ");
+    const src = folderPdfs.find((p) => p.name === b.from);
+    const text = b.from.replace(/\.pdf$/i, "") + (b.labels ? ` (${b.labels})` : "");
+    if (!src) { by.append(text); return; }
+    const a = citedEl("a", "", text);
+    a.href = "#";
+    a.title = `Open ${b.from} at the first of these cites, PDF page ${b.fromPage}`;
+    a.addEventListener("click", (e) => { e.preventDefault(); openPdfSrcInTab(src, b.fromPage); });
+    by.append(a);
+  });
+  row.append(by);
+  return row;
+}
 function citedNote(text, error = false) {
   const n = citedPop.querySelector(".cp-note");
   if (n) { n.textContent = text; n.classList.toggle("error", !!error); }
@@ -22359,9 +22386,26 @@ function renderCitedPop(note = "", error = false) {
   const groups = CP.openGroups(now, cited.matches);
   const placed = now.filter((c) => c.to).length;
   const head = citedEl("div", "cp-head");
-  head.append(citedEl("b", "", "Cited pages"), citedEl("span", "", ` — ${placed} of ${now.length} cites bookmarked${groups.length ? `, ${groups.length} source${groups.length === 1 ? "" : "s"} to match` : ""}`));
+  const findings = citedFindings(now);
+  head.append(citedEl("b", "", "Cited pages"), citedEl("span", "", ` — ${placed} of ${now.length} cites bookmarked${groups.length ? `, ${groups.length} source${groups.length === 1 ? "" : "s"} to match` : ""}${findings.length ? `, ${findings.length} not found in the evidence` : ""}`));
   const body = citedEl("div", "cp-body");
   if (!now.length) body.append(citedEl("p", "cp-empty", "PDF-Linker found no record cites in this folder's separate statements and briefs."));
+  if (findings.length) {
+    const sure = findings.filter((f) => f.sure), unsure = findings.filter((f) => !f.sure);
+    if (sure.length) {
+      const h = citedEl("div", "cp-section cp-missing-head", `⚠ Not found in the evidence (${sure.length})`);
+      h.title = "A cite to an exhibit, a paragraph or a page that its source, as PDF-Linker read it, does not have. Each line says what the source does have";
+      body.append(h);
+      for (const f of sure) body.append(citedFindingRow(f));
+    }
+    if (unsure.length) {
+      const h = citedEl("div", "cp-section", `Not found, and may only be unread (${unsure.length})`);
+      h.title = "Nothing matching was read, but PDF-Linker read no exhibit cover, or not every page's number, where it looked: a cover sheet or a page number it could not read looks the same";
+      body.append(h);
+      for (const f of unsure) body.append(citedFindingRow(f));
+    }
+    if (groups.length) body.append(citedEl("div", "cp-section", "Sources to match"));
+  }
   for (const g of groups) body.append(citedGroupRow(g));
   const keys = Object.keys(cited.matches).sort();
   if (keys.length) {
@@ -22958,6 +23002,7 @@ function ssCiteLink(c, cls, text) {
  * pseudonym, each cite of `spans` (SS.citeSpans, over the text as shown) a
  * link to its page or, unplaced, a dotted underline.
  */
+let ssMissing = new Map(); // citeId → the finding that flags it (cite-check.js), for the table on screen
 function ssFill(el, atoms, spans) {
   let at = 0, si = 0, open = null;
   const put = (s, fake) => {
@@ -22982,6 +23027,9 @@ function ssFill(el, atoms, spans) {
       let node;
       if (placed.length) node = ssCiteLink(placed[0], "ss-cite", null);
       else { node = citedEl("span", "ss-cite open"); node.title = "Not placed in a PDF yet: match its source under 🔖 Cited pages."; }
+      // A cite to what the evidence does not have (cite-check.js) says so here too.
+      const miss = spans[si].cites.map((c) => ssMissing.get(CC.citeId(c))).find(Boolean);
+      if (miss) { node.classList.add("missing"); node.title = `⚠ ${miss.name} was not found in the evidence. ${miss.why}`; }
       el.append(node);
       open = { end: spans[si].end, el: node, more };
     }
@@ -23010,6 +23058,7 @@ function renderSs() {
   if (!st.hasResponse) ssView.group = "all";
   const pdfName = ssPdfName(cur);
   const cites = cited && pdfName ? citedNow() : [];
+  ssMissing = cites.length ? CC.findingByCite(citedFindings(cites)) : new Map();
   // What each cell shows, made once: the search and the sort read it too.
   const cells = new Map();
   const cell = (r, f) => {
