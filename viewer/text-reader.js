@@ -71,6 +71,7 @@ import * as RD from "./redact.js";
 import { buildRedactedPdf, readBadLayerPages, markBadLayerInBytes, setCitedBranchInBytes, pageCount as pdfPageCount } from "./pdf-edit.js";
 import * as CP from "./cited-pages.js";
 import * as OB from "./objections.js";
+import * as RO from "./roster.js";
 import * as SS from "./separate-statement.js";
 import * as XW from "./xlsx-write.js";
 import * as pdfjsLib from "../pdfjs/build/pdf.mjs";
@@ -2809,6 +2810,7 @@ function compileKeyNow() {
   ahead = k ? PK.compileTypeahead(k, allKeeps().map((x) => x.value)) : null;
   warmMatchers();
   paintDocNames(); // …and the titles in the names the key gives back (shownDocName)
+  noteRosterSoon(); // the parties' real names can be read now (THE PARTY ROSTER)
 }
 // A key's matcher is one alternation over every name in it, and the ENGINE
 // does not build it until something is matched against it — a few thousand
@@ -3412,6 +3414,7 @@ async function adoptFolderNow(h, { quiet = false, light = false } = {}) {
   folderPdfs = light ? [] : found.pdfs;
   loadCited(light ? null : h); // the cites PDF-Linker could not place (CITED PAGES)
   loadObjections(light ? null : h); // the rulings kept on its objections (OBJECTIONS)
+  noteRosterSoon(); // the case's parties, for the Text blocks picker (THE PARTY ROSTER)
   // …in the order the operator set for this folder, where one was set
   // (THE FOLDER'S ORDER): the combined file first whatever it says.
   if (!light) {
@@ -22447,6 +22450,74 @@ if (citedBtn) {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !citedPop.hidden) { e.preventDefault(); closeCitedPop(); } });
   document.addEventListener("mousedown", (e) => { if (!citedPop.hidden && !citedPop.contains(e.target) && e.target !== citedBtn) closeCitedPop(); });
 }
+
+// ── THE PARTY ROSTER: a case's parties, read once off a caption ──────────────
+//
+// The owner (2026-12-13), of "Party name roster. Pull each case's parties and
+// roles from the caption once, then feed the text-block fields
+// automatically": "do the rest". When a case folder is open with its own key,
+// the first pages of its documents are read for a caption (roster.js: by its
+// shape, no model), the one naming the most parties is taken (a later filing
+// says "et al."), and the roster is kept in localStorage under the case
+// number the caption gives, where the Text blocks picker reads it
+// (snippets-ui.js): a blank called Plaintiff or Defendant is filled, and
+// every other blank offers the parties.
+//
+// Real names: the caption is read as the pages show it, through the key, so
+// the roster holds the real names, as the picker's hearings and typed blanks
+// do. It is kept in this program's storage only, never in the case folder and
+// never in Text Files. Without the folder's own key nothing is read (the
+// export's stand-ins would be taken for the parties).
+//
+// Once: a folder is read again only when its list of documents has changed
+// (ROSTER_SEEN_KEY, by the folder's id).
+const ROSTER_DOCS_MAX = 80, ROSTER_PAGES = 2;
+let rosterTimer = 0, rosterRun = 0;
+function noteRosterSoon() {
+  clearTimeout(rosterTimer);
+  rosterTimer = setTimeout(() => { noteRoster().catch(() => { /* the picker goes without */ }); }, 1500);
+}
+/** The first pages of an export as the screen shows them (the real names): [lines per page]. */
+function rosterPages(text) {
+  let cut = -1, at = 0;
+  for (let n = 0; n <= ROSTER_PAGES; n++) {
+    const i = text.indexOf("\n====== Page ", at);
+    if (i < 0) { cut = -1; break; }
+    cut = i; at = i + 1;
+  }
+  const head = TD.readExport(cut < 0 ? text : text.slice(0, cut + 1));
+  head.pages = head.pages.slice(0, ROSTER_PAGES);
+  return TD.shownPages(head, { rev }).map((t) => t.split("\n"));
+}
+async function noteRoster() {
+  const dir = dirHandle, folder = stateFolder();
+  if (!dir || !folder || folderLight || textFolderOpen() || !rev || !TD.keyAnswersFlags(keyFolder, valuesStoreKey())) return null;
+  const docs = folderDocs.filter((d) => !d.combined && !d.md && !d.quarantined).slice(0, ROSTER_DOCS_MAX);
+  if (!docs.length) return null;
+  const sig = docs.length + ":" + docs.map((d) => d.name).join("|");
+  const seen = lsGet(RO.ROSTER_SEEN_KEY, {}) || {};
+  if (seen[folder] && seen[folder].sig === sig) return null;
+  const mine = ++rosterRun;
+  let best = null;
+  for (const d of docs) {
+    await idleClock();
+    if (mine !== rosterRun || dir !== dirHandle) return null;
+    let pages = [];
+    try { pages = rosterPages((await readDoc(d)).text); } catch { continue; }
+    for (const lines of pages) {
+      const r = RO.rosterOfPage(lines);
+      // A case folder is one case: a caption with another case's number (an exhibit's) is not its roster.
+      if (!r || !r.caseNumber || (best && r.caseNumber !== best.caseNumber && r.parties.length <= best.parties.length)) continue;
+      best = best && best.caseNumber === r.caseNumber ? RO.betterRoster(best, r) : r;
+    }
+  }
+  if (mine !== rosterRun || dir !== dirHandle) return null;
+  const keep = Object.entries(seen).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 200);
+  lsSet(RO.ROSTER_SEEN_KEY, Object.assign(Object.fromEntries(keep), { [folder]: { sig, at: Date.now(), found: !!best } }));
+  if (best) lsSet(RO.ROSTER_KEY, RO.keepRoster(lsGet(RO.ROSTER_KEY, {}), best));
+  return best;
+}
+window.__textReaderRoster = () => noteRoster();
 
 // ── OBJECTIONS: evidentiary objections ruled on in a grid ────────────────────
 //
