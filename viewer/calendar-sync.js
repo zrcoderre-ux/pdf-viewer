@@ -99,13 +99,16 @@ export function changeKey(day, x) {
  * are left alone.
  */
 export function planCalendar({ hearings = [], calendar = null, log = [], now = Date.now() } = {}) {
-  const out = { adds: [], offs: [], held: [], days: [] };
+  const out = { adds: [], offs: [], held: [], carries: [], days: [] };
   if (!calendar || !Array.isArray(calendar.days)) return out;
   const today = new Date(now); today.setHours(0, 0, 0, 0);
   const did = new Map();
-  for (const e of log || []) if (e && e.key) { if (!did.has(e.key)) did.set(e.key, new Set()); did.get(e.key).add(e.kind); }
+  for (const e of log || []) if (e && e.key) { if (!did.has(e.key)) did.set(e.key, new Set()); did.get(e.key).add(e.kind); if (e.carried) did.get(e.key).add("carried"); }
   const done = (key, ...kinds) => kinds.some((k) => did.has(key) && did.get(key).has(k));
   const gone = Array.isArray(calendar.gone) ? calendar.gone : [];
+  // The row a moved hearing left (marked off or not yet), for what goes with
+  // it to its new day: the owner's note.
+  const leftRow = (g) => { const at = dayAt(g && g.day); return (at && hearings.find((x) => x.date === at && x.mark !== "done" && sameCase(x, g))) || null; };
   for (const d of calendar.days) {
     const at = dayAt(d && d.day);
     if (!at || at < today.getTime()) continue;
@@ -121,7 +124,12 @@ export function planCalendar({ hearings = [], calendar = null, log = [], now = D
       if (done(key, "added")) continue;
       // Two rows of one case the same day (two times) are one key; added once.
       if (out.adds.some((a) => a.key === key)) continue;
-      out.adds.push({ key, day: d.day, at, motion: String(r.motion || ""), caseText: String(r.caseText || ""), url: String(r.url || ""), caseId: r.caseId || "", caseNumber: r.caseNumber || "" });
+      // A hearing continued to a day E-Court read comes in on that day's
+      // agenda: it is still the hearing that moved, and says so.
+      const from = gone.find((x) => x && x.reason === "moved" && x.newDay === d.day && x.day !== d.day && sameCase(r, x));
+      const left = from ? leftRow(from) : null;
+      out.adds.push({ key, day: d.day, at, motion: String(r.motion || ""), caseText: String(r.caseText || ""), url: String(r.url || ""), caseId: r.caseId || "", caseNumber: r.caseNumber || "",
+        ...(from ? { movedFrom: from.day, note: String((left && left.note) || "") } : {}) });
     }
     for (const h of sheetRows) {
       if (used.has(h) || h.mark) continue;
@@ -162,7 +170,24 @@ export function planCalendar({ hearings = [], calendar = null, log = [], now = D
     const row = { caseText: o.hg.caseName || g.caseText || "", caseId: g.caseId || caseIdOfUrl(o.hg.url), caseNumber: o.hg.caseNumber || g.caseNumber || "", url: o.hg.url || g.url || "" };
     const key = changeKey(o.newDay, row);
     if (done(key, "added") || out.adds.some((a) => a.key === key)) continue;
-    out.adds.push({ key, day: o.newDay, at, motion: String(o.hg.motion || g.motion || ""), caseText: String(row.caseText), url: String(row.url), caseId: row.caseId, caseNumber: row.caseNumber, movedFrom: o.day });
+    out.adds.push({ key, day: o.newDay, at, motion: String(o.hg.motion || g.motion || ""), caseText: String(row.caseText), url: String(row.url), caseId: row.caseId, caseNumber: row.caseNumber, movedFrom: o.day, note: String(o.hg.note || "") });
+  }
+  // The owner (2026-12-13, "Continuance tracker": "do it"): a hearing
+  // continued takes its note and its Claude runs to the new date. An add
+  // above carries the note as it is written; a new day's row already in the
+  // sheet (typed by hand, or added before the move was known) is tied to the
+  // day it came from here, once (`carried` in the log), with the old row's
+  // note where it has none of its own.
+  for (const g of gone) {
+    if (!g || g.reason !== "moved" || !g.newDay || g.newDay === g.day) continue;
+    const at = dayAt(g.newDay);
+    if (!at || at < today.getTime()) continue;
+    const h = hearings.find((x) => x.date === at && !x.mark && sameCase(x, g));
+    if (!h) continue;
+    const key = changeKey(g.newDay, h);
+    if (done(key, "carried") || out.carries.some((c) => c.key === key)) continue;
+    const left = leftRow(g);
+    out.carries.push({ key, day: g.newDay, at, hg: h, movedFrom: g.day, note: h.note ? "" : String((left && left.note) || "") });
   }
   return out;
 }
@@ -715,7 +740,8 @@ export async function removeCalendarRow(data, rec, now = Date.now()) {
 export function changeText(c) {
   const short = (iso) => { const at = dayAt(iso); return at ? new Date(at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : iso; };
   const who = c.caseText || (c.hg && c.hg.caseName) || "";
-  if (c.kind === "added" && c.movedFrom) return { text: `Moved ${who}: ${short(c.movedFrom)} → ${short(c.day)}`, title: `The case's Hearings tab moved its ${c.motion || "hearing"} from ${short(c.movedFrom)} to ${short(c.day)}. Written into the sheet under ${short(c.day)}; the ${short(c.movedFrom)} row is marked red.` };
+  if (c.kind === "added" && c.movedFrom) return { text: `Moved ${who}: ${short(c.movedFrom)} → ${short(c.day)}${c.note ? " (its note came with it)" : ""}`, title: `The case's Hearings tab moved its ${c.motion || "hearing"} from ${short(c.movedFrom)} to ${short(c.day)}. Written into the sheet under ${short(c.day)}; the ${short(c.movedFrom)} row is marked red.${c.note ? ` Its note is on the new row: “${c.note}”.` : ""} The briefing dates may now run from ${short(c.day)}.` };
+  if (c.kind === "carried") return { text: `Note carried ${who}: ${short(c.movedFrom)} → ${short(c.day)}`, title: `The hearing moved from ${short(c.movedFrom)} to ${short(c.day)}, and the note on its ${short(c.movedFrom)} row was written onto the ${short(c.day)} row: “${c.note || ""}”.` };
   if (c.kind === "added") return { text: `Added ${who}, ${short(c.day)}`, title: `New on eCourt's agenda for ${short(c.day)}: ${c.motion || "hearing"}. Written into the sheet as Copy All would copy it.` };
   if (c.kind === "off" && c.reason === "moved") {
     return { text: `Moved ${short(c.day)}${c.newDay ? " → " + short(c.newDay) : ""}: ${who}`, title: `The case's Hearings tab says “${c.status || "continued"}”${c.newDay ? ` and sets it for ${short(c.newDay)}, where it is written into the sheet` : ", with no new day yet"}. The ${short(c.day)} row's Motion Type and Case Name cells are marked red.` };

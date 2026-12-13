@@ -165,3 +165,44 @@ written into the sheet, both rows labelled, both undone). E-Court's
 `hearingCheck` was checked in node against Hearings-tab rows (moved with a new
 day, vacated, still scheduled, none that day). Not run here: the refresh in
 real Chrome against eCourt.
+
+## A continued hearing keeps its note, its Claude run, and says its briefing may have reset (2026-12-13)
+
+The owner, to "Continuance tracker. When E-Court shows a hearing moved, carry
+your notes and runs to the new date and flag that the briefing schedule may
+have reset": "do it". Nothing changed in E-Court Suite: `gone` already says
+moved and to when.
+
+- **The note.** `planCalendar` gives a moved hearing's add the old row's note
+  (`note`), and `syncCalendar` writes it onto the row just placed
+  (`setHearingNote`), in the same write. A hearing continued to a day E-Court
+  read comes in on that day's agenda; that add now finds its `gone` entry
+  (moved, `newDay` that day) and carries `movedFrom` and the note too. Where
+  the new day's row is already in the sheet (typed by hand, or added before
+  the move was known), `plan.carries` ties it to the old day once (a log
+  entry of kind `carried`, or `carried: true` on the add's own entry), with
+  the old row's note where the new row has none of its own. The old row keeps
+  its note. A carried note whose words name a date ("Sur-reply due 12/1"),
+  going into a Date cell with no date, would put the row under that date
+  (`dateNote`), so `setHearingNote`'s `lead` writes the row's own date in
+  front of it.
+- **The run.** `runsForHearing` takes `movedAt`: a row continued from another
+  day also shows the case's run that ended in the week before the move,
+  however long ago that now is (`isCarriedRun`; its hover says so). A run
+  older than that is still an earlier motion's and stays off, which is what
+  the one-week rule was for. `movedAt` is when the old row was marked off,
+  else when the new row was written or tied (`movedOf`'s `at`); every caller
+  goes through `runsOfHearing`.
+- **The flag.** The new row carries "Briefing may have reset" by its name
+  (`resetChip`, the motions badge's look) until the row is marked or the
+  owner clicks it (`briefChecked` on the log entry). Its hover says from when
+  to when and why: opposition and reply dates are counted back from the
+  hearing (Code Civ. Proc. § 1005(b)), and E-Court Suite's chips for the row
+  are already counted from the new date.
+
+The calendar log is kept 21 days past an entry's day, so the tie lasts as
+long as the new row is upcoming.
+
+Tests: `test-calendar-sync.mjs` parts 2, 10 and 11; `test-claude-runs.mjs`
+part 2; `test-hearing-sheet.mjs` 14f (the note on both rows, the flag on the
+new row only, gone after a click).

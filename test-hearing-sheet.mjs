@@ -1209,6 +1209,14 @@ async function browserPart() {
     });
     check("Home hands E-Court the sheet's hearings to check", !!listed && listed.some((h) => h.caseId === "333" && h.caseNumber === "26STCV09999"), true);
     const farDay = iso(inDays(40));
+    // The owner (2026-12-13, the continuance tracker): its note goes with it.
+    {
+      const jane = shell.locator('#hearing-list .hearing-row:not(.mark-off):has(.ri-name[title*="Jane Doe v. Initech"])').first();
+      await jane.locator(".ci-note").click();
+      await shell.locator(".hearing-note:not([hidden]) textarea").fill("Sur-reply due 12/1");
+      await shell.locator(".hearing-note:not([hidden]) .note-save").click();
+      for (let k = 0; k < 100 && (await sheetRows()).find((h) => h.caseNumber === "26STCV09999").note !== "Sur-reply due 12/1"; k++) await new Promise((r) => setTimeout(r, 100));
+    }
     await putCalendar({ at: Date.now(), windowDays: 10, days: [], gone: [
       { day: iso(inDays(3)), caseId: "333", caseNumber: "26STCV09999", caseText: "26STCV09999 Jane Doe v. Initech", motion: "Motion to Compel", reason: "moved", status: "Not Held - Continued - Stipulation", newDay: farDay, from: "sheet" }] });
     for (let k = 0; k < 150 && !(await sheetRows()).some((h) => h.caseNumber === "26STCV09999" && iso(h.date) === farDay); k++) await new Promise((r) => setTimeout(r, 100));
@@ -1217,12 +1225,21 @@ async function browserPart() {
     const janeNew = rowsNow.find((h) => h.caseNumber === "26STCV09999" && iso(h.date) === farDay);
     check("a hearing moved past the ten days: its old row marked red", janeOld && janeOld.mark, "off");
     check("…and written under its new day, linked", janeNew ? [janeNew.motion, janeNew.url] : null, ["Motion to Compel", "https://civil.lacourt.org/ecourt/ecms/case?id=333"]);
+    check("…its note carried to the new row, which keeps its day", janeNew ? janeNew.note : null, "Sur-reply due 12/1");
+    check("…and left on the old one", janeOld && janeOld.note, "Sur-reply due 12/1");
     await shell.waitForFunction(() => [...document.querySelectorAll("#calendar-changes .cal-item .cal-text")].some((t) => /^Moved /.test(t.textContent)), null, { timeout: 15000 });
     check("…listed as a move", await shell.$$eval("#calendar-changes .cal-item .cal-text", (x) => x.filter((t) => /^Moved /.test(t.textContent)).length), 2);
     await shell.evaluate(() => { const b = [...document.querySelectorAll("#hearing-list-toggle, #hearings-show-off, button")].find((x) => /^Show off calendar$/.test(x.textContent.trim())); if (b) b.click(); });
     await shell.waitForFunction(() => [...document.querySelectorAll("#hearing-list .ci-status")].some((p) => /^Moved to /.test(p.textContent)), null, { timeout: 15000 });
     check("the old row says where it went", await shell.$$eval("#hearing-list .ci-status", (ps) => ps.filter((p) => /^Moved to /.test(p.textContent)).length), 1);
     check("…the new one where it came from", await shell.$$eval("#hearing-list .ci-where", (ws) => ws.some((w) => /Moved from /.test(w.textContent))), true);
+    const resetChips = () => shell.$$eval("#hearing-list .hearing-row .ci-reset-chip", (cs) => cs.map((c) => [c.textContent, /Jane Doe v\. Initech/.test(c.closest(".hearing-row").querySelector(".ri-name").title), c.closest(".hearing-row").classList.contains("mark-off")]));
+    check("the new row flags that the briefing schedule may have reset; the old row does not", await resetChips(), [["Briefing may have reset", true, false]]);
+    check("…its hover says from when to when", /Continued from .+ to .+Code Civ\. Proc\. § 1005\(b\)/.test(await shell.locator("#hearing-list .ci-reset-chip").getAttribute("title")), true);
+    if (process.env.SHOT_CONTINUED) { await shell.locator("#hearing-list .ci-reset-chip").scrollIntoViewIfNeeded(); await shell.screenshot({ path: process.env.SHOT_CONTINUED }); }
+    await shell.locator("#hearing-list .ci-reset-chip").click();
+    await shell.waitForFunction(() => !document.querySelector("#hearing-list .ci-reset-chip"), null, { timeout: 10000 });
+    check("…a click says it was checked, and it stays gone", (await (async () => { await shell.evaluate(() => window.dispatchEvent(new Event("focus"))); await shell.waitForTimeout(1500); return resetChips(); })()).length, 0);
     await shell.evaluate(() => { const b = [...document.querySelectorAll("button")].find((x) => /^Hide off calendar$/.test(x.textContent.trim())); if (b) b.click(); });
     for (const kind of ["added", "off"]) {
       const undo = shell.locator(`#calendar-changes .cal-item.k-${kind}:not(.undone) button`, { hasText: "Undo" }).first();
