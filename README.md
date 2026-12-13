@@ -248,6 +248,7 @@ viewer/xlsx-read.js                  Minimal .xlsx reader (pure; test-xlsx-read.
 viewer/xlsx-write.js                 Writes cells back into an .xlsx, the rest copied through (pure; test-xlsx-write.mjs)
 viewer/objections.js                 Text reader's Objections grid: objections read off an export, the rulings kept, the list in house form (pure; test-objections.mjs)
 viewer/cite-list.js                  The authorities list for a Lexis check: Style Manual form, pin pages, the copied list (pure; test-cite-list.mjs)
+viewer/duplicate-exhibits.js         Text reader's Duplicate exhibits: exports cut into exhibits, compared by their words (pure; test-duplicate-exhibits.mjs)
 viewer/cited-pages.js                Text reader's Cited pages: a cite's source matched to a PDF, the Cited bookmark branch (pure; test-cited-pages.mjs)
 viewer/separate-statement.js         Text reader's Fact table: a separate statement's rows, evidence, status, filter and sort (pure; test-separate-statement.mjs)
 viewer/leaks.js                      Text reader's LEAKS.xlsx model: rows, Fix? cells, where a row points (pure; test-leaks.mjs)

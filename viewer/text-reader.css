@@ -1552,6 +1552,30 @@ li:hover > .reorder-btns, li:focus-within > .reorder-btns, .pm-order-panel .reor
 #ss-panel .ss-foot { padding: 6px 10px; border-top: 1px solid var(--btn-border); color: var(--text-muted); font-size: 12px; }
 @media print { #ss-panel { display: none !important; } }
 
+/* DUPLICATE EXHIBITS (text-reader.js): the exhibits that repeat another,
+   each with the copy to read first. Laid out as Cited pages is. */
+#dupe-btn { border-color: var(--accent); }
+#dupe-pop {
+  position: fixed; z-index: 36; display: flex; flex-direction: column; gap: 8px; width: 720px; max-width: calc(100vw - 8px);
+  background: var(--chrome); color: var(--text); border: 1px solid var(--btn-border); border-radius: 6px; padding: 10px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); font-size: 12px; box-sizing: border-box;
+}
+#dupe-pop[hidden], #dupe-pop [hidden] { display: none; }
+#dupe-pop .de-body { overflow: auto; display: flex; flex-direction: column; gap: 10px; min-height: 40px; }
+#dupe-pop .de-group { border-top: 1px solid var(--btn-border); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+#dupe-pop .de-member { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+#dupe-pop .de-lead { flex: none; width: 74px; color: var(--text-muted); }
+#dupe-pop .de-go { font-weight: 600; color: var(--text); word-break: break-word; text-decoration: underline; text-decoration-color: var(--btn-border); text-underline-offset: 2px; }
+#dupe-pop .de-go:hover { text-decoration-color: var(--accent); }
+#dupe-pop .de-sub, #dupe-pop .de-note { color: var(--text-muted); line-height: 1.4; word-break: break-word; margin: 0; }
+#dupe-pop .de-group > .de-sub { padding-left: 82px; }
+#dupe-pop .de-section { border-top: 1px solid var(--btn-border); padding-top: 8px; font-weight: 600; }
+#dupe-pop .de-actions { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+#dupe-pop .de-note { flex: 1; }
+#dupe-pop button { background: var(--btn); color: var(--text); border: 1px solid var(--btn-border); border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 12px; flex: none; }
+#dupe-pop button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+#dupe-pop button.secondary { background: transparent; border-color: transparent; color: var(--text-muted); }
+#dupe-pop .de-member button.secondary { padding: 0 4px; }
 /* CITED PAGES (text-reader.js): the sources PDF-Linker could not place, each
    matched to a PDF. Laid out as the Diagnose popup is. */
 #cited-btn.attention { border-color: var(--accent); }
