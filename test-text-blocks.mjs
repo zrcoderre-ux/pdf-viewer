@@ -91,7 +91,8 @@ try {
   });
 
   console.log("1. the picker as it opens");
-  check("the placeholders, until a block is written", (await names()).every((n) => /placeholder/.test(n)) && (await names()).length, 5);
+  const SK = 10; // the built-in tentative skeletons, always listed
+  check("the placeholders, until a block is written, and the skeletons", [(await names()).filter((n) => /placeholder/.test(n)).length, (await names()).length], [5, 5 + SK]);
   check("the search box has the keys", await page.evaluate(() => document.activeElement.id), "q");
   check("the hearing Home left is chosen", await page.$eval("#hearing", (s) => s.selectedOptions[0].textContent.replace(/^\w+ \d+ · /, "")), "25STCV12345 · Acme Corp. v. Globex, Inc. · Demurrer");
 
@@ -142,7 +143,7 @@ try {
   await page.click("#e-save");
   await page.waitForSelector("#pick:not([hidden])");
   check("saved, and in front", await page.$eval("#list .item.on .n", (e) => e.textContent), "Sanctions request");
-  check("the placeholders stay beside it", (await names()).length, 6);
+  check("the placeholders stay beside it", (await names()).length, 6 + SK);
   await page.click("#edit");
   await page.fill("#e-name", "Sanctions");
   await page.keyboard.press("Control+Enter");
@@ -178,7 +179,59 @@ try {
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#settings").then(() => page.click("#p-export"))]);
   check("Export names the file with spaces", dl.suggestedFilename(), "PDF+ Text Blocks.json");
 
-  console.log("6. no errors");
+  console.log("6. tentative skeletons");
+  await page.click("#p-done");
+  await page.selectOption("#hearing", hearings[0].key);
+  await page.fill("#q", "");
+  const groupNames = async (g) => page.$$eval("#list > *", (els, g) => { const out = []; let on = false; for (const e of els) { if (e.classList.contains("group")) on = e.textContent === g; else if (on && e.classList.contains("item")) out.push(e.querySelector(".n").textContent); } return out; }, g);
+  check("a group of their own, the hearing's motion first", (await groupNames("Skeleton")).slice(0, 2), ["Demurrer", "Demurrer with Motion to Strike"]);
+  check("kept through the import onto the placeholders", (await groupNames("Skeleton")).length, SK);
+  await page.goto(URL_ + "#skeleton");
+  await page.waitForSelector("#list .item");
+  check("the skeleton key: only the skeletons, the hearing's in front", [(await names()).length, await page.$eval("#list .item.on .n", (e) => e.textContent)], [SK, "Demurrer"]);
+  check("its blanks are filled, so Enter is the whole insert", await fieldsNow(), [["Moving role", "Defendant", "the block's own"], ["Opposing role", "Plaintiff", "the block's own"]]);
+  if (process.env.SHOT_SKELETON) await page.screenshot({ path: process.env.SHOT_SKELETON });
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => /Copied/.test(document.getElementById("status").textContent));
+  const c6 = await clip();
+  check("the sections, in order", c6.text.split("\n\n").filter((p) => /^[A-Z ]+(:|$)/.test(p)).map((p) => p.replace(/:.*/, "")), ["NATURE OF PROCEEDINGS", "BACKGROUND", "REQUEST FOR JUDICIAL NOTICE", "LEGAL STANDARD", "ANALYSIS", "CONCLUSION"]);
+  check("the disposition line second, and last", [c6.text.split("\n\n")[1], c6.text.split("\n\n").pop()], ["The Demurrer is [ ].", "The Demurrer is [ ]."]);
+  check("NATURE OF PROCEEDINGS bold in Word", /<p><b>NATURE OF PROCEEDINGS:<\/b> Hearing on Demurrer\.<\/p>/.test(c6.html), true);
+  await page.selectOption("#hearing", hearings[1].key);
+  check("another hearing: its own skeleton comes up", await page.$eval("#list .item.on .n", (e) => e.textContent), "Motion to Strike");
+  await page.evaluate(() => { location.hash = ""; });
+  await page.evaluate(() => { location.hash = "#skeleton"; });
+  await page.waitForFunction(() => document.getElementById("q").value === "skeleton");
+  check("the key pressed with the window open turns it to them", await page.$eval("#list .item.on .n", (e) => e.textContent), "Motion to Strike");
+  await page.click("#edit");
+  await page.fill("#e-text", "**NATURE OF PROCEEDINGS:** Hearing on Motion to Strike.\n\nMY OWN SECTION");
+  await page.click("#e-save");
+  await page.waitForSelector("#pick:not([hidden])");
+  await page.reload();
+  await page.waitForSelector("#list .item");
+  await page.fill("#q", "skmts");
+  check("a skeleton edited is the owner's, across a restart", await page.$eval("#preview", (p) => p.textContent), "NATURE OF PROCEEDINGS: Hearing on Motion to Strike.MY OWN SECTION");
+  await page.fill("#q", "skfees");
+  await page.click("#edit");
+  await page.click("#e-delete");
+  await page.click("#e-delete");
+  await page.waitForSelector("#pick:not([hidden])");
+  await page.reload();
+  await page.waitForSelector("#list .item");
+  check("one deleted stays deleted", (await groupNames("Skeleton")).includes("Motion for Attorney Fees"), false);
+  await page.click("#settings");
+  await page.click("#p-restore");
+  check("Restore asks once more", await page.$eval("#p-restore", (b) => b.textContent), "Press again to restore");
+  await page.click("#p-restore");
+  check("…and says what it did", await page.$eval("#p-skeleton-status", (s) => s.textContent), "The 10 skeletons are as PDF+ ships them.");
+  await page.click("#p-done");
+  check("the deleted one is back", (await groupNames("Skeleton")).includes("Motion for Attorney Fees"), true);
+  await page.fill("#q", "skmts");
+  check("the edited one as shipped", /MY OWN SECTION/.test(await page.$eval("#preview", (p) => p.textContent)), false);
+  await page.fill("#q", "good cause");
+  check("the owner's own blocks untouched", await names(), ["Good cause"]);
+
+  console.log("7. no errors");
   check("the page logged none", errors, []);
 } finally {
   if (browser) await browser.close().catch(() => {});

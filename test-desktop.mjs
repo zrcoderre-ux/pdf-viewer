@@ -685,7 +685,7 @@ try {
     // Pasting is switched off first: with it on (Windows) Insert presses
     // Ctrl+V in whatever is in front, which here would be this test's window.
     const set = await win.evaluate(() => window.pdfplusNative.blocksSet({ paste: false, keyOn: false }));
-    check("the settings as set", [set.key, set.keyOn, set.keyWorks, set.paste], ["Ctrl+Alt+B", false, false, false]);
+    check("the settings as set", [set.key, set.skeletonKey, set.keyOn, set.keyWorks, set.paste], ["Ctrl+Alt+B", "Ctrl+Alt+T", false, false, false]);
     check("…kept in settings.json", (() => { const j = JSON.parse(fs.readFileSync(path.join(profile, "settings.json"), "utf8")); return [j.blocksKey, j.blocksPaste]; })(), [false, false]);
     check("…and the key held again when switched on, or said not to work", await win.evaluate(async () => { const r = await window.pdfplusNative.blocksSet({ keyOn: true }); return r.keyOn && typeof r.keyWorks === "boolean"; }), true);
     await win.evaluate(() => window.pdfplusNative.blocksSet({ keyOn: false }));
@@ -699,9 +699,10 @@ try {
       return w ? { top: w.isAlwaysOnTop(), max: w.isMaximized(), small: w.getBounds().width <= 860 } : null;
     });
     check("…a small window on top, not a maximized one", state, { top: true, max: false, small: true });
-    check("…with the placeholders", await picker.$$eval("#list .item .n", (els) => els.length && els.every((e) => /placeholder/.test(e.textContent))), true);
+    check("…with the placeholders and the tentative skeletons", await picker.$$eval("#list .item .n", (els) => [els.filter((e) => /placeholder/.test(e.textContent)).length, els.length]), [5, 15]);
     await picker.click("#settings");
     await picker.waitForFunction(() => !document.getElementById("p-native").hidden && document.getElementById("p-key-name").textContent);
+    check("…naming the skeleton key beside the picker's", await picker.$eval("#p-skeleton-key", (e) => e.textContent), " (and the tentative skeletons with Ctrl+Alt+T)");
     check("its Settings show the key and paste switches as kept", await picker.evaluate(() => [document.getElementById("p-key").checked, document.getElementById("p-paste").checked]), [false, false]);
     await picker.click("#p-done");
     await picker.fill("#q", "bpnot");

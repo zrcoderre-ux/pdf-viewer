@@ -987,6 +987,10 @@ function registerSourceIpc() {
 
 const BLOCKS_KEY = "Control+Alt+B";
 const BLOCKS_KEY_NAME = "Ctrl+Alt+B";
+// The tentative skeletons (viewer/snippets.js, "Tentative skeletons"): the
+// same picker, opened on the skeletons with the chosen hearing's own first.
+const SKELETON_KEY = "Control+Alt+T";
+const SKELETON_KEY_NAME = "Ctrl+Alt+T";
 const BLOCKS_PAGE = `${ORIGIN}/viewer/snippets.html`;
 let blocksWin = null;
 let blocksKeyWorks = false;
@@ -996,11 +1000,15 @@ function documentWindows() {
   return BrowserWindow.getAllWindows().filter((w) => w !== blocksWin && w !== checkWin && !w.isDestroyed());
 }
 
-function openBlocks() {
+function openBlocks(skeletons = false) {
+  const page = skeletons === true ? BLOCKS_PAGE + "#skeleton" : BLOCKS_PAGE;
   if (blocksWin && !blocksWin.isDestroyed()) {
     if (blocksWin.isMinimized()) blocksWin.restore();
     blocksWin.show();
     blocksWin.focus();
+    // Only the hash changes, so the page is not loaded again: it turns to
+    // the skeletons (snippets-ui.js, atSkeletons).
+    if (skeletons === true) blocksWin.loadURL(page);
     return;
   }
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
@@ -1015,7 +1023,7 @@ function openBlocks() {
   win.on("page-title-updated", (e) => e.preventDefault());
   win.on("closed", () => { if (blocksWin === win) blocksWin = null; });
   win.once("ready-to-show", () => { win.show(); win.focus(); });
-  win.loadURL(BLOCKS_PAGE);
+  win.loadURL(page);
 }
 
 /** The picker put away, so the program that was in front is in front again. */
@@ -1051,6 +1059,7 @@ function pressPaste() {
 function blocksSettings() {
   return {
     key: BLOCKS_KEY_NAME,
+    skeletonKey: SKELETON_KEY_NAME,
     keyOn: settings.blocksKey !== false,
     keyWorks: blocksKeyWorks,
     paste: settings.blocksPaste !== false && process.platform === "win32",
@@ -1060,9 +1069,13 @@ function blocksSettings() {
 
 function applyBlocksKey() {
   try { globalShortcut.unregister(BLOCKS_KEY); } catch { /* none held */ }
+  try { globalShortcut.unregister(SKELETON_KEY); } catch { /* none held */ }
   blocksKeyWorks = false;
   if (settings.blocksKey === false) return;
-  try { blocksKeyWorks = globalShortcut.register(BLOCKS_KEY, openBlocks); } catch { blocksKeyWorks = false; }
+  try { blocksKeyWorks = globalShortcut.register(BLOCKS_KEY, () => openBlocks()); } catch { blocksKeyWorks = false; }
+  // The one switch covers both keys. The skeleton key held by another
+  // program is not said: the skeletons are in the picker either way.
+  try { globalShortcut.register(SKELETON_KEY, () => openBlocks(true)); } catch { /* the picker still lists them */ }
 }
 
 function registerBlocksIpc() {
