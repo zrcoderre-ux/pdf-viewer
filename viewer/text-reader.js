@@ -72,6 +72,7 @@ import { buildRedactedPdf, readBadLayerPages, markBadLayerInBytes, setCitedBranc
 import * as CP from "./cited-pages.js";
 import * as CC from "./cite-check.js";
 import * as OB from "./objections.js";
+import * as JN from "./judicial-notice.js";
 import * as RO from "./roster.js";
 import * as SS from "./separate-statement.js";
 import * as FC from "./fact-cites.js";
@@ -3416,6 +3417,7 @@ async function adoptFolderNow(h, { quiet = false, light = false } = {}) {
   folderPdfs = light ? [] : found.pdfs;
   loadCited(light ? null : h); // the cites PDF-Linker could not place (CITED PAGES)
   loadObjections(light ? null : h); // the rulings kept on its objections (OBJECTIONS)
+  loadNotice(light ? null : h); // …and on its requests for judicial notice (JUDICIAL NOTICE)
   noteRosterSoon(); // the case's parties, for the Text blocks picker (THE PARTY ROSTER)
   // …in the order the operator set for this folder, where one was set
   // (THE FOLDER'S ORDER): the combined file first whatever it says.
@@ -5135,6 +5137,7 @@ async function letGoOfFolder({ forget = true } = {}) {
   dirHandle = null;
   loadCited(null);
   loadObjections(null);
+  loadNotice(null);
   folderName = "";
   folderId = "";
   folderIsText = false;
@@ -22860,6 +22863,275 @@ if (objBtn) {
   objBtn.addEventListener("click", () => { if (objPop.hidden) renderObjPop(); else closeObjPop(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !objPop.hidden) { e.preventDefault(); closeObjPop(); } });
   document.addEventListener("mousedown", (e) => { if (!objPop.hidden && !objPop.contains(e.target) && e.target !== objBtn) closeObjPop(); });
+}
+
+// ── JUDICIAL NOTICE: a request for judicial notice ruled on in a grid ────────
+//
+// The owner (2026-12-13), of "Request for judicial notice grid. Like the
+// objection grid, list each RJN item with Granted/Denied and export it in
+// your list form": "do the rest". 🏛 Judicial notice is the Objections grid
+// turned to a request: judicial-notice.js reads a document for the items it
+// asks the court to notice (numbered, by exhibit or lettered, by their shape;
+// no model reads anything), each a row with what it is, the basis the party
+// stated and a box for Granted, Denied and In part, and Copy rulings puts
+// the section on the clipboard in the list form ("Request 2 (Ex. B, Grant
+// Deed). Granted. (Evid. Code, § 452, subd. (c).)"), the ones not ruled on
+// skipped. The rulings are kept in `Judicial Notice Rulings.json` in the
+// case folder. Real names as in OBJECTIONS: shown on screen, never kept or
+// copied (objShown, objKept). The popup wears the Objections grid's classes.
+const jnBtn = $("jn-btn"), jnPop = $("jn-pop");
+let jnDir = null, jnStore = JN.parseStore("");
+let jnLoad = 0, jnSel = "", jnRead = new Map(), jnWrite = Promise.resolve(), jnUndo = null;
+async function loadNotice(h) {
+  const mine = ++jnLoad;
+  let store = JN.parseStore("");
+  if (h) { try { store = JN.parseStore(await (await (await h.getFileHandle(JN.RULINGS_FILE)).getFile()).text()); } catch { /* none kept yet */ } }
+  if (mine !== jnLoad) return;
+  jnDir = h || null;
+  jnStore = store;
+  jnSel = "";
+  jnRead = new Map();
+  jnUndo = null;
+  closeJnPop();
+  if (jnBtn) jnBtn.hidden = !(jnDir && jnDir === dirHandle && !textFolderOpen() && objDocs().length);
+}
+function closeJnPop() { if (jnPop) { jnPop.hidden = true; jnPop.replaceChildren(); } }
+async function jnItemsOf(d) {
+  const r = await readDoc(d);
+  const had = jnRead.get(d.name);
+  if (had && had.stamp === r.stamp) return had.items;
+  const items = JN.parseRequests(TD.readExport(r.text).pages);
+  jnRead.set(d.name, { stamp: r.stamp, items });
+  return items;
+}
+function jnNote(text, error = false, undo = false) {
+  const n = jnPop.querySelector(".ob-note");
+  if (!n) return;
+  n.textContent = text;
+  n.classList.toggle("error", !!error);
+  if (undo && jnUndo) {
+    const b = citedEl("button", "secondary", "Undo");
+    b.addEventListener("click", () => { jnStore = jnUndo; jnUndo = null; saveJnStore(); renderJnPop("Taken back."); });
+    n.append(" ", b);
+  }
+}
+/** The rulings written into the folder, one write after another; an empty store makes no file. */
+function saveJnStore() {
+  const dir = jnDir, text = JN.storeText(jnStore);
+  const empty = !Object.keys(jnStore.docs).length && !Object.keys(jnStore.options).length;
+  jnWrite = jnWrite.then(async () => {
+    if (!dir || dir !== jnDir) return;
+    try {
+      if (dir.requestPermission && (await dir.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error("writing into the folder was not allowed");
+      let fh;
+      if (empty) { try { fh = await dir.getFileHandle(JN.RULINGS_FILE); } catch { return; } }
+      else fh = await dir.getFileHandle(JN.RULINGS_FILE, { create: true });
+      await writeHandleBytes(fh, text);
+    } catch (e) {
+      if (!jnPop.hidden) jnNote(`Not saved: ${JN.RULINGS_FILE} could not be written (${e && e.message ? e.message : e}). The rulings stand here until the folder is closed.`, true);
+    }
+  });
+  return jnWrite;
+}
+function jnCountText(d, items) {
+  const n = JN.ruledCount(jnStore, d.name, items);
+  return items.length ? `${n} of ${items.length} ruled on` : "no request for judicial notice was found in this document";
+}
+/** One item's row: its number or exhibit, what it is, the basis stated, and the three boxes. */
+function jnRow(d, o, items) {
+  const kept = JN.rulingOf(jnStore, d.name, o.id);
+  const tr = citedEl("tr", "ob-row" + (kept.ruling ? " ruled" : ""));
+  tr.tabIndex = 0;
+  tr.dataset.id = o.id;
+  const set = (patch, focus = null) => {
+    try { jnStore = JN.withRuling(jnStore, d.name, o.id, patch); } catch (e) { jnNote(`Not kept: ${e && e.message ? e.message : e}`, true); return; }
+    saveJnStore();
+    const next = jnRow(d, o, items);
+    tr.replaceWith(next);
+    (focus && next.querySelector(focus) || next).focus();
+    const count = jnPop.querySelector(".ob-count");
+    if (count) count.textContent = jnCountText(d, items);
+    jnNote("");
+  };
+  const num = citedEl("td", "ob-num");
+  const go = citedEl("button", "ob-go", o.kind === "whole" ? "↗" : o.kind === "exhibit" ? `Ex. ${o.key}` : o.key);
+  go.title = "Show this item in the document (Enter)";
+  go.addEventListener("click", () => showObjection(d, o));
+  num.append(go);
+  const mat = citedEl("td", "ob-mat");
+  const lab = citedEl("input", "ob-ev");
+  lab.type = "text";
+  lab.value = objShown(JN.labelOf(o, kept));
+  lab.placeholder = "What the item is, as the ruling names it";
+  lab.title = "What this item is, as the ruling's list names it: Request 2 (Ex. B, Grant Deed). Read off the request; type over it to change it, or clear it to print none";
+  lab.addEventListener("change", () => { const v = objKept(lab.value); set({ label: v === (o.label || "") ? null : v }, ".ob-ev"); });
+  const text = (s) => { const el = citedEl("div", "ob-text", objShown(s)); el.title = "Click to show all of it"; el.addEventListener("click", () => el.classList.toggle("open")); return el; };
+  mat.append(lab, text(o.material));
+  const grd = citedEl("td", "ob-grd");
+  grd.append(text(o.basis || (o.stated.length ? "Cited by the request: " + JN.basisText(o.stated).replace(/^\(|\.\)$/g, "") : "The request states no basis for this item.")));
+  if (kept.ruling) {
+    const chips = citedEl("div", "ob-chips");
+    const chip = (label, on, tip, k, click) => {
+      const b = citedEl("button", "ob-chip", label);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.title = tip + (k < 9 ? ` (${k + 1})` : "");
+      b.addEventListener("click", click);
+      chips.append(b);
+    };
+    const picked = kept.bases || [];
+    if (kept.ruling !== "denied") {
+      const shown = o.stated.concat(picked.filter((id) => !o.stated.includes(id)));
+      shown.forEach((id, k) => chip(JN.basisOf(id).chip, picked.includes(id), "The provision the grant rests on", k, () => set({ bases: picked.includes(id) ? picked.filter((x) => x !== id) : picked.concat(id) })));
+      const more = citedEl("select", "ob-more");
+      more.title = "A provision the request did not cite";
+      more.append(new Option("+ basis", ""));
+      for (const b of JN.BASES) if (!shown.includes(b.id)) more.append(new Option(b.chip, b.id));
+      more.addEventListener("change", () => { if (more.value) set({ bases: picked.concat(more.value) }); });
+      chips.append(more);
+    }
+    if (kept.ruling !== "granted") JN.REASONS.forEach((r, k) => chip(r.label, kept.reason === r.id, "Why the request is denied: " + r.text, kept.ruling === "denied" ? k : 99, () => set({ reason: kept.reason === r.id ? null : r.id })));
+    grd.append(chips);
+    const said = citedEl("input", "ob-said");
+    said.type = "text";
+    said.value = objShown(kept.text || "");
+    said.placeholder = JN.rulingTail(o, { ...kept, text: "" }).replace(/^ [^.]+\.\s*/, "") || (kept.ruling === "granted" ? "Tick the provision, or type the basis with its cite" : "Tick a reason, or type one sentence");
+    said.title = "What follows the ruling in the list. Left empty, the ticked provision's cite (and a denial's ticked reason) prints; typed words print in their place";
+    said.addEventListener("change", () => set({ text: objKept(said.value) || null }, ".ob-said"));
+    grd.append(said);
+  }
+  tr.append(num, mat, grd);
+  const rule = (r) => set(JN.rulingPatch(o, kept, kept.ruling === r ? "" : r));
+  for (const [r, key] of [["granted", "G"], ["denied", "D"], ["part", "P"]]) {
+    const td = citedEl("td", "ob-box");
+    const b = citedEl("button", "ob-check", kept.ruling === r ? "✓" : "");
+    b.setAttribute("role", "checkbox");
+    b.setAttribute("aria-checked", kept.ruling === r ? "true" : "false");
+    b.setAttribute("aria-label", `${o.kind === "whole" ? "The request" : JN.itemName(o)}: ${JN.RULING_WORDS[r]}`);
+    b.title = `${JN.RULING_WORDS[r]} (${key})`;
+    b.addEventListener("click", () => rule(r));
+    td.append(b);
+    tr.append(td);
+  }
+  tr.addEventListener("keydown", (e) => {
+    if (e.target !== tr || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const step = (to) => { if (to && to.classList.contains("ob-row")) { to.focus(); to.scrollIntoView({ block: "nearest" }); } };
+    if (k === "g") rule("granted");
+    else if (k === "d") rule("denied");
+    else if (k === "p") rule("part");
+    else if (k === "x" || k === "Delete" || k === "Backspace") { if (kept.ruling) set({ ruling: null, bases: null, reason: null }); }
+    else if (k === "ArrowDown" || k === "j") step(tr.nextElementSibling);
+    else if (k === "ArrowUp" || k === "k") step(tr.previousElementSibling);
+    else if (k === "Enter") showObjection(d, o);
+    else if (/^[1-9]$/.test(k)) { const c = tr.querySelectorAll(".ob-chip")[Number(k) - 1]; if (c) c.click(); else return; }
+    else return;
+    e.preventDefault();
+  });
+  return tr;
+}
+async function renderJnPop(note = "", error = false, undo = false) {
+  if (!jnDir || jnDir !== dirHandle) return closeJnPop();
+  const docs = objDocs();
+  const named = docs.filter((x) => JN.nameSaysNotice(x.name));
+  if (!docs.some((x) => x.name === jnSel)) jnSel = (named[0] || docs.find((x) => x.handle === fileHandle) || docs[0] || {}).name || "";
+  const d = docs.find((x) => x.name === jnSel);
+  if (!d) return closeJnPop();
+  let items = [];
+  try { items = await jnItemsOf(d); } catch (e) { note = `${d.name} could not be read (${e && e.message ? e.message : e}).`; error = true; }
+  if (jnSel !== d.name || jnDir !== dirHandle) return;
+  const head = citedEl("div", "ob-head");
+  const pick = citedEl("select", "ob-doc");
+  pick.title = "The request ruled on. The documents named for judicial notice come first";
+  for (const x of named.concat(docs.filter((y) => !named.includes(y)))) pick.append(new Option(TD.docLabel(shownDocName(x.name)) + (jnStore.docs[x.name] ? " ●" : ""), x.name));
+  pick.value = d.name;
+  pick.addEventListener("change", () => { jnSel = pick.value; renderJnPop(); });
+  const title = citedEl("input", "ob-title");
+  title.type = "text";
+  title.value = objShown((jnStore.docs[d.name] && jnStore.docs[d.name].title) || "");
+  title.placeholder = TD.docLabel(shownDocName(d.name));
+  title.title = "Whose request this is, as the list heads it where more than one request is ruled on: Defendant's Request for Judicial Notice";
+  title.addEventListener("change", () => { jnStore = JN.withTitle(jnStore, d.name, objKept(title.value)); saveJnStore(); });
+  head.append(citedEl("b", "", "Judicial notice"), pick, citedEl("span", "ob-count", jnCountText(d, items)), title);
+  const body = citedEl("div", "ob-body");
+  if (items.length) {
+    const table = citedEl("table", "ob-grid");
+    const hr = citedEl("tr");
+    for (const [h, cls] of [["Item", "ob-num"], ["What the Court is asked to notice", ""], ["Basis stated", ""], ["Granted", "ob-box"], ["Denied", "ob-box"], ["In part", "ob-box"]]) hr.append(citedEl("th", cls, h));
+    const thead = citedEl("thead"), tbody = citedEl("tbody");
+    thead.append(hr);
+    for (const o of items) tbody.append(jnRow(d, o, items));
+    table.append(thead, tbody);
+    body.append(table);
+  } else {
+    body.append(citedEl("p", "ob-empty", "No request for judicial notice was found in this document. The items are read where the document says “judicial notice” and then lists them by number, by exhibit (“Exhibit A: …”) or by letter. Choose another document above."));
+  }
+  const foot = citedEl("div", "ob-foot");
+  const opt = (key, label, tip) => {
+    const l = citedEl("label", "ob-opt"), box = citedEl("input");
+    box.type = "checkbox";
+    box.checked = !!jnStore.options[key];
+    box.addEventListener("change", () => { jnStore = JN.withOption(jnStore, key, box.checked); saveJnStore(); });
+    l.append(box, " " + label);
+    l.title = tip;
+    return l;
+  };
+  const rest = citedEl("button", "secondary", "Grant the rest");
+  rest.title = "Every item of this request not ruled on yet is granted, on the one provision it cites where it cites one";
+  rest.hidden = !items.length;
+  rest.addEventListener("click", () => {
+    const open = items.filter((o) => !JN.rulingOf(jnStore, d.name, o.id).ruling);
+    if (!open.length) { jnNote("Every item here is ruled on already."); return; }
+    jnUndo = jnStore;
+    for (const o of open) jnStore = JN.withRuling(jnStore, d.name, o.id, JN.rulingPatch(o, {}, "granted"));
+    saveJnStore();
+    renderJnPop(`${open.length} item${open.length === 1 ? "" : "s"} granted.`, false, true);
+  });
+  const copy = citedEl("button", "primary", "Copy rulings");
+  copy.title = "The REQUEST FOR JUDICIAL NOTICE section for the ruling, on the clipboard: a line for each item ruled on in this folder, the rest skipped. In the pseudonyms, as every copy from the reader is";
+  copy.addEventListener("click", copyJnRulings);
+  const close = citedEl("button", "secondary", "Close");
+  close.addEventListener("click", closeJnPop);
+  const btns = citedEl("div", "ob-btns");
+  btns.append(rest, copy, close);
+  const opts = citedEl("div", "ob-opts");
+  opts.append(
+    opt("group", "One line for a run ruled alike", "Two or more neighbouring items ruled in the same words print as one line, which names no document: Requests 1 through 4. Granted. (Evid. Code, § 452, subd. (d).)"),
+    opt("limit", "Say that notice does not reach the truth of what the documents recite", "Where an item is granted, the section closes with: " + JN.LIMIT_SENTENCE),
+    citedEl("span", "ob-keys", "On a row: G, D, P rule · X clears · 1–9 tick a basis · ↑ ↓ move · Enter shows it"));
+  foot.append(opts, btns);
+  const noteEl = citedEl("p", "ob-note" + (error ? " error" : ""), "");
+  const focusId = jnPop.contains(document.activeElement) && document.activeElement.closest ? (document.activeElement.closest(".ob-row") || {}).dataset : null;
+  jnPop.replaceChildren(head, body, foot, noteEl);
+  jnPop.hidden = false;
+  jnNote(note, error, undo);
+  const r = jnBtn.getBoundingClientRect();
+  jnPop.style.top = Math.min(r.bottom + 4, Math.max(4, window.innerHeight - 240)) + "px";
+  jnPop.style.maxHeight = Math.max(200, window.innerHeight - r.bottom - 12) + "px";
+  jnPop.style.left = Math.max(4, Math.min(window.innerWidth - jnPop.offsetWidth - 4, r.left)) + "px";
+  const first = (focusId && focusId.id && [...jnPop.querySelectorAll(".ob-row")].find((x) => x.dataset.id === focusId.id)) || jnPop.querySelector(".ob-row:not(.ruled)") || jnPop.querySelector(".ob-row");
+  if (first) first.focus();
+}
+/** Every request's rulings, in the folder's order, on the clipboard in list form. */
+async function copyJnRulings() {
+  const docs = [];
+  for (const d of objDocs()) {
+    if (!jnStore.docs[d.name]) continue;
+    try { docs.push({ name: d.name, title: TD.docLabel(d.name), items: await jnItemsOf(d) }); } catch { /* unreadable now: its rulings wait */ }
+  }
+  const text = JN.houseList(docs, jnStore);
+  if (!text) { jnNote("Nothing is ruled on yet.", true); return; }
+  const lines = text.split("\n").filter((l) => /^(?:Requests? |Exhibits? |The request)/.test(l)).length;
+  try {
+    await navigator.clipboard.writeText(egressText(text).text);
+    jnNote(`Copied: ${lines} line${lines === 1 ? "" : "s"} under ${JN.SECTION_LABEL}, in the pseudonyms.`);
+  } catch (e) {
+    jnNote(`Not copied: ${e && e.message ? e.message : e}`, true);
+  }
+}
+if (jnBtn) {
+  jnBtn.addEventListener("click", () => { if (jnPop.hidden) renderJnPop(); else closeJnPop(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !jnPop.hidden) { e.preventDefault(); closeJnPop(); } });
+  document.addEventListener("mousedown", (e) => { if (!jnPop.hidden && !jnPop.contains(e.target) && e.target !== jnBtn) closeJnPop(); });
 }
 
 // ── FACT TABLE: a separate statement's facts as a table ─────────────────────

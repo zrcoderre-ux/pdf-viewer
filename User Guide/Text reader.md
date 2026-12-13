@@ -2701,3 +2701,22 @@ Objection 4 (Vega Decl., ¶ 6). Sustained. Lacks foundation. (Evid. Code, § 403
 Where the party cited an Evidence Code section with a ground, that section prints; otherwise the list's own does, and a ground with no one section (speculation, argumentative) prints none. Two options: one line for a run of objections ruled alike ("Objections 5 through 9. Overruled."), and, on summary judgment, one sentence that the objections left unruled need no ruling. Where more than one document carries rulings, each set is headed by its title, which the box at the top right changes. **Overrule the rest** overrules every row not yet ruled on, with an Undo.
 
 The rulings are kept in `Objection Rulings.json` in the case folder as you make them. The grid shows real names as the pages do; the file and the copy carry the pseudonyms, as every copy from the reader does.
+
+## Judicial notice
+
+With the case folder open, **🏛 Judicial notice** lists what a request for judicial notice asks the Court to notice, a row an item: the party's own number, exhibit or letter, what the item is, the basis the request states for it, and a box each for **Granted**, **Denied** and **In part**. The document named for judicial notice (or "RJN") is shown first; choose any other export at the top. Nothing is drafted for you: the items are found by their shape, a list that follows the words "judicial notice" by number ("1. …"), by exhibit ("Exhibit A: …") or by letter. A request that lists nothing is one row. A request drawn as a table is not read.
+
+Tick a box to rule. On a granted row the Evidence Code provisions the request cites appear as buttons (section 452's subdivisions, section 453, section 451's); tick the one the grant rests on (a single cited provision is ticked for you), or add one with **+ basis**. On a denied row the buttons are two reasons, neither with a cite. The line under them shows what will print, and words typed there print instead. The box at the head of the row is what the item is called in the list ("Ex. B, Grant Deed"); it is read off the request and can be typed over or cleared. On a row the keys **G**, **D** and **P** rule, **X** clears, **1**-**9** tick a button, the arrows move, and **Enter** (or the number) shows the item in its document.
+
+**Copy rulings** puts the section on the clipboard in list form, the items not ruled on skipped:
+
+```
+REQUEST FOR JUDICIAL NOTICE
+
+Request 1 (Ex. A, Complaint). Granted. (Evid. Code, § 452, subd. (d).)
+Request 3. Denied. Not relevant to the disposition of the motion.
+```
+
+A request keyed by exhibit prints "Exhibit A (Grant Deed). Granted. …". Two options: one line for a run of items ruled alike ("Requests 1 through 4. Granted. (Evid. Code, § 452, subd. (d).)"), and a closing sentence that notice reaches the documents' existence and legal effect, not the truth of what they recite. Where more than one request carries rulings, each set is headed by its title, which the box at the top right changes. **Grant the rest** grants every row not yet ruled on, with an Undo.
+
+The rulings are kept in `Judicial Notice Rulings.json` in the case folder as you make them. The grid shows real names as the pages do; the file and the copy carry the pseudonyms, as every copy from the reader does.

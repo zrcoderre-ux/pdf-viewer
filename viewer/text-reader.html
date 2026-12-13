@@ -25,6 +25,7 @@
          The controls after it are shown only while it is on. -->
     <button id="cited-btn" hidden aria-haspopup="dialog" title="The pages of this folder's PDFs that its separate statements and briefs cite. PDF-Linker bookmarks the cites it can place; the ones it could not are listed here, a source at a time, to match to a PDF. A match is bookmarked in that PDF at once and kept for every later run. ⚠ counts the cites that name an exhibit, a paragraph or a page their source does not have">🔖 Cited pages</button>
     <button id="obj-btn" hidden aria-haspopup="dialog" title="Evidentiary objections: a document's numbered objections in a grid, each with its material, the grounds asserted and a box for Sustained, Overruled or In part. Copy rulings puts the section on the clipboard in the ruling's list form. The rulings are kept in the case folder">⚖ Objections</button>
+    <button id="jn-btn" hidden aria-haspopup="dialog" title="Requests for judicial notice: the items a request asks the Court to notice in a grid, each with what it is, the basis stated and a box for Granted, Denied or In part. Copy rulings puts the section on the clipboard in the ruling's list form. The rulings are kept in the case folder">🏛 Judicial notice</button>
     <button id="ss-btn" hidden aria-haspopup="dialog" title="Shown where a document on screen is a separate statement: its facts as a table — each fact, its evidence, the response and the reply in columns of their own, read off the rows PDF-Linker wrote. Filter to the disputed facts, search every column, sort by a column's heading. A cite PDF-Linker placed in a PDF opens that PDF at the cited page. With the case folder open, Briefs lists the pages of the briefs that cite each fact by number, and Not in a brief shows the facts no brief cites">▦ Fact table</button>
     <button id="pdf-mode-btn" title="PDF mode — the case folder's PDFs in the full PDF viewer, with every one of its tools (comments, Fill &amp; Sign, edit text, organize pages, redact, OCR…), at the page you are reading. Press it again to come back to the text, at the page the PDF was on (Ctrl+Shift+M)" aria-pressed="false" disabled>📑 PDF mode</button>
     <span id="pm-controls" class="pm-controls" hidden>
@@ -513,6 +514,7 @@
   </div>
   <div id="cited-pop" hidden role="dialog" aria-label="Cited pages"></div>
   <div id="obj-pop" hidden role="dialog" aria-label="Objections"></div>
+  <div id="jn-pop" hidden role="dialog" aria-label="Judicial notice"></div>
   <div id="ss-panel" hidden role="dialog" aria-label="Separate statement as a table"></div>
   <div id="diag-pop" hidden role="dialog" aria-label="Diagnose this page">
     <div class="dg-head"><b id="diag-pop-where"></b></div>
