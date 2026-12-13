@@ -221,8 +221,9 @@ try {
   console.log("6. a fact's number goes to its page");
   await row(6).locator("td.ss-n button").click();
   check("the table is shut", await page.locator("#ss-panel").isHidden(), true);
-  await page.waitForTimeout(400);
-  check("the text is at the fact's page", await page.evaluate(() => { const s = document.getElementById("stage"), p = document.querySelector('.tpage[data-index="1"]'); return Math.abs(p.getBoundingClientRect().top - s.getBoundingClientRect().top) < 80; }), true);
+  const atPage = () => { const s = document.getElementById("stage"), p = document.querySelector('.tpage[data-index="1"]'); return !!p && Math.abs(p.getBoundingClientRect().top - s.getBoundingClientRect().top) < 80; };
+  await page.waitForFunction(atPage, null, { timeout: 8000 }).catch(() => {});
+  check("the text is at the fact's page", await page.evaluate(atPage), true);
   await page.keyboard.press("Escape");
   await page.locator("#ss-btn").click();
   await page.keyboard.press("Escape");
