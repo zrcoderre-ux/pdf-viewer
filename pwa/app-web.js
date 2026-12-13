@@ -686,6 +686,50 @@ newTabBtn.addEventListener("click", () => pickFiles());
 document.getElementById("open-file")?.addEventListener("click", () => pickFiles());
 document.getElementById("combine-files")?.addEventListener("click", combineFiles);
 document.getElementById("images-to-pdf")?.addEventListener("click", imagesToPdf);
+
+// ---- Text blocks ------------------------------------------------------------
+//
+// The owner's standard paragraphs with fill-in blanks (viewer/snippets.js;
+// the owner, 2026-12-13: "yes", and they go into "Both Word and the Claude
+// chat"). The picker is a window of its own (viewer/snippets.html): in PDF+
+// the main process opens it, on top, and Ctrl+Alt+B opens it from any
+// program; in the PWA it is a pop-up. This button is the way in by mouse,
+// and the only way with the key switched off in the picker's Settings.
+//
+// The picker cannot read the hearings sheet, so Home leaves it the hearings
+// (`noteBlockHearings`, in localStorage, as the picker lists them: case name,
+// number, motion, day) and, when the button is pressed with a hearing open on
+// Home, which one to start on.
+let snippetLib = null;
+let blockHearings = [];
+let blockHearingsSaved = "";
+async function noteBlockHearings(all) {
+  blockHearings = (all || []).filter((h) => h && h.mark !== "off");
+  try {
+    if (!snippetLib) snippetLib = await import("./viewer/snippets.js");
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const text = JSON.stringify(snippetLib.hearingEntries(blockHearings.filter((h) => !h.date || h.date >= today.getTime() - 7 * 86400000)));
+    if (text === blockHearingsSaved) return;
+    blockHearingsSaved = text;
+    localStorage.setItem(snippetLib.HEARINGS_KEY, text);
+  } catch { /* the picker lists none */ }
+}
+async function openTextBlocks() {
+  try {
+    if (!snippetLib) snippetLib = await import("./viewer/snippets.js");
+    const hg = selectedHearing ? blockHearings.find((h) => noteKey(h) === selectedHearing) : null;
+    const e = hg ? snippetLib.hearingEntry(hg) : null;
+    if (e) localStorage.setItem("pdfplusSnippetHearing", e.key);
+  } catch { /* it opens on the hearing it had */ }
+  const nat = window.pdfplusNative;
+  if (nat && typeof nat.openBlocks === "function") { nat.openBlocks().catch(() => {}); return; }
+  const w = 860, h = 600;
+  const win = window.open(new URL("viewer/snippets.html", location.href).href, "pdfplus-text-blocks",
+    `popup,width=${w},height=${h},left=${Math.round(window.screenX + (window.outerWidth - w) / 2)},top=${Math.round(window.screenY + (window.outerHeight - h) / 3)}`);
+  if (!win) shellToast("The Text blocks window was blocked. Allow pop-ups for this app, then try again.", 6000);
+  else win.focus();
+}
+document.getElementById("text-blocks")?.addEventListener("click", openTextBlocks);
 const caseBtn = document.getElementById("open-case");
 if (caseBtn) caseBtn.addEventListener("click", (e) => { e.stopPropagation(); pickCaseFolder({ inWindow: true }); });
 const caseBtn2 = document.getElementById("open-case-tab");
@@ -3421,6 +3465,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   section.hidden = false;
   const { items, all, open, shownAll, downloaded } = hv;
   briefRows = (all || []).filter((h) => h.mark !== "off");
+  noteBlockHearings(all);
   const folderSt = (r) => (r.locked ? LOCKED_STATUS : caseLib.statusText(r.status, now));
   // How long a hearing marked done took: its case folder's logged time
   // ("Home: time per case"). Nothing for one not done, or with no folder.

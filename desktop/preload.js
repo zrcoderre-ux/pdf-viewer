@@ -69,6 +69,23 @@ contextBridge.exposeInMainWorld("pdfplusNative", {
   chooseSourceFolder: () => ipcRenderer.invoke("pdfplus:source-choose"),
   useBuiltInSource: () => ipcRenderer.invoke("pdfplus:source-builtin"),
   restart: () => ipcRenderer.invoke("pdfplus:restart"),
+  // Text blocks (main.js, "Text blocks"): the picker opened, a filled block
+  // copied and (from the picker) pasted into the program in front, the
+  // picker closed, and its two settings.
+  openBlocks: () => ipcRenderer.invoke("pdfplus:blocks-open"),
+  blocksInsert: (p) => {
+    const b = p && typeof p === "object" ? p : {};
+    return ipcRenderer.invoke("pdfplus:blocks-insert", { text: String(b.text || ""), html: String(b.html || ""), paste: b.paste === true });
+  },
+  blocksClose: () => ipcRenderer.invoke("pdfplus:blocks-close"),
+  blocksSettings: () => ipcRenderer.invoke("pdfplus:blocks-settings"),
+  blocksSet: (p) => {
+    const b = p && typeof p === "object" ? p : {};
+    const out = {};
+    if (typeof b.keyOn === "boolean") out.keyOn = b.keyOn;
+    if (typeof b.paste === "boolean") out.paste = b.paste;
+    return ipcRenderer.invoke("pdfplus:blocks-set", out);
+  },
   onOpenFiles: (cb) => {
     ipcRenderer.on("pdfplus:open-files", (_e, files) => cb(files));
     ipcRenderer.send("pdfplus:open-files-ready");
