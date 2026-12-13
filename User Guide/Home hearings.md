@@ -395,3 +395,20 @@ counts. Going back to Home stops it. Time is counted as text mode while the
 case window shows the text, and not while it is in PDF mode. The log stays on
 your computer. **Turn off case timing**, in Home's settings menu, stops the
 logging and takes the times off the rows.
+
+## Weeks ahead
+
+Under the summary, **Weeks ahead** lays out the next four weeks, Monday to
+Friday. Each day says how long its hearings still to work up are expected to
+take, with a bar against the heaviest day shown, and each week says its
+total. A day outlined in amber and marked **Heavy** is expected to take more
+than you usually log in a day. Click a day to jump to it on the list, and
+hover over it for the motions behind its figure.
+
+The times come from your own log. Each hearing you mark **Done** teaches its
+motion type how long its case folder took, and a motion type weighs the
+median of the ones you have done. A type you have not done yet counts as the
+median of every motion, and its day's figure starts with **~**. Until a done
+hearing has time logged, the days show how many hearings they hold. Done and
+off-calendar hearings add nothing. Click the **Weeks ahead** heading to fold
+the panel away; folded, it still names the heavy days.

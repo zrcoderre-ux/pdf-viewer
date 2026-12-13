@@ -1317,6 +1317,41 @@ async function browserPart() {
     check("…one not done says nothing, whatever is logged", await acmeRowB.locator(".ci-took").count(), 0);
     check("…and its Downloads marker is as it was", await roeRowB.locator(".ci-dl-chip").count(), 1);
     if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with the time a done case took.png") });
+    // The owner (2026-12-13): the weeks ahead, weighed by the time logged per motion type (viewer/workload.js).
+    await shell.waitForFunction(() => !document.getElementById("weeks-ahead").hidden && /from 1 done/.test(document.querySelector("#weeks-ahead .wa-basis").textContent), null, { timeout: 15000 });
+    check("Weeks ahead: the done hearing teaches its motion type its folder's time", await shell.$eval("#weeks-ahead .wa-basis", (e) => e.textContent), "Median time per motion, from 1 done: Strike 2 h 15 min");
+    check("…kept by folder and hearing day, for when the hearing has left the list", await shell.evaluate(() => Object.entries(JSON.parse(localStorage.getItem("pdfplusWorkload")).samples).map(([k, v]) => [k.split("|")[0], v.tags, v.minutes, v.without])), [["23STCV04444 Umbrella", ["Strike"], 135, 65]]);
+    check("…four weeks of five days", await shell.$$eval("#weeks-ahead .wa-week", (ws) => ws.map((w) => w.querySelectorAll(".wa-day").length)), [5, 5, 5, 5]);
+    const openOnSheet = (await sheetRows()).filter((h) => h.date && !h.mark && h.date >= new Date().setHours(0, 0, 0, 0) && [1, 2, 3, 4, 5].includes(new Date(h.date).getDay()) && h.date < new Date().setHours(0, 0, 0, 0) + 21 * 86400000).length;
+    check("…every weekday hearing still to work counted on its day", await shell.$$eval("#weeks-ahead .wa-day", (ds) => ds.reduce((a, d) => a + (Number((d.title.match(/(\d+) to work up/) || d.title.match(/: (\d+) hearings?\.(?!.*past)/) || [0, 0])[1]) || 0), 0)), openOnSheet);
+    check("…each weighing the median of every motion until its own type is done", await shell.$$eval("#weeks-ahead .wa-day:not(.empty):not(.past):not(.alldone) .wa-day-load", (xs) => xs.every((x) => /^~?\d+ h( \d+ min)?$|^~?\d+ min$/.test(x.textContent))), true);
+    const dayCell = shell.locator("#weeks-ahead .wa-day:not(:disabled)").first();
+    const dayOf = await dayCell.getAttribute("data-day");
+    check("…a day's cell names a day heading on the list", await shell.$$eval("#hearing-list .hearing-day", (hs, k) => hs.some((h) => h.dataset.day === k), dayOf), true);
+    if (process.env.SHOT_DIR) {
+      // A fuller picture: more motion types done, a usual day's work logged, and a heavier week.
+      await shell.evaluate(() => {
+        const d = new Date(), k = (n) => { const x = new Date(d.getTime() - n * 86400000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+        const st = JSON.parse(localStorage.getItem("pdfplusWorkload"));
+        const add = (name, n, tags, minutes) => { st.samples[`${name}|${k(n)}`] = { tags, minutes, without: minutes, day: k(n) }; };
+        add("24STCV01010 Hooli", 9, ["Demurrer"], 55); add("24STCV02020 Stark", 12, ["Demurrer"], 75); add("23STCV03030 Wayne", 15, ["MSJ"], 200);
+        add("23STCV04040 Wonka", 20, ["MSJ"], 260); add("25STCV05050 Soylent", 22, ["Compel"], 40); add("25STCV06060 Tyrell", 25, ["Quash Service"], 50);
+        localStorage.setItem("pdfplusWorkload", JSON.stringify(st));
+        const log = JSON.parse(localStorage.getItem("pdfplusCaseTime"));
+        log.cases["Earlier work"] = { days: { [k(3)]: 9000, [k(4)]: 10800, [k(5)]: 7200, [k(6)]: 9600, [k(7)]: 8400 }, last: Date.now() };
+        localStorage.setItem("pdfplusCaseTime", JSON.stringify(log));
+        window.dispatchEvent(new Event("focus"));
+      });
+      await shell.waitForFunction(() => /from 7 done/.test(document.querySelector("#weeks-ahead .wa-basis").textContent), null, { timeout: 15000 });
+      await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with the weeks ahead.png") });
+      await shell.evaluate(() => { const log = JSON.parse(localStorage.getItem("pdfplusCaseTime")); delete log.cases["Earlier work"]; localStorage.setItem("pdfplusCaseTime", JSON.stringify(log)); });
+    }
+    await shell.locator("#weeks-ahead .wa-head").click();
+    await shell.waitForFunction(() => !document.querySelector("#weeks-ahead .wa-grid"), null, { timeout: 15000 });
+    check("…shut by its heading, the heavy days still said, and kept shut", [await shell.$eval("#weeks-ahead .wa-head", (b) => b.getAttribute("aria-expanded")), await shell.$$eval("#weeks-ahead .wa-sum", (x) => x.length), await shell.evaluate(() => localStorage.getItem("pdfplusWorkloadShut"))], ["false", 1, "1"]);
+    await shell.locator("#weeks-ahead .wa-head").click();
+    await shell.waitForSelector("#weeks-ahead .wa-grid", { timeout: 15000 });
+    check("…and open again", await shell.evaluate(() => localStorage.getItem("pdfplusWorkloadShut")), null);
     await shell.click("#home-settings");
     check("the settings menu turns case timing off", await shell.$eval("#case-time-toggle", (b) => [b.hidden, b.textContent]), [false, "Turn off case timing"]);
     await shell.click("#case-time-toggle");

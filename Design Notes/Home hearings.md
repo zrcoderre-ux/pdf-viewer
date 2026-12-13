@@ -1298,6 +1298,48 @@ nothing. The Downloads marker on a done row is untouched. Home's settings
 menu has "Turn off case timing" (`pdfplusCaseTimeOff`): off, nothing is
 logged or shown, and what was logged is kept.
 
+## Weeks ahead (`viewer/workload.js`, `renderWeeksAhead`)
+
+The owner (2026-12-13) asked for a weekly workload view: the upcoming weeks'
+hearings weighted by the logged time per motion type, to spot heavy days
+early. It is a panel under Calendar changes (`#weeks-ahead`): four weeks,
+Monday to Friday (from the coming Monday on a weekend), a cell a day with
+the time its hearings still to work are expected to take, a bar against the
+heaviest day shown, and the week's total. A click on a day scrolls the list
+to that day's heading (`.hearing-day[data-day]`). Its heading shuts it
+(`pdfplusWorkloadShut`); shut, the heading still names the heavy days.
+
+Rules over the sheet and the time log, no model:
+
+- **A sample** is a hearing marked done whose case folder has five minutes
+  or more in the time log: its motion type and the folder's minutes. Home
+  sees a done hearing's folder only while the hearing is listed, so samples
+  are kept in localStorage (`pdfplusWorkload`, keyed folder | hearing day),
+  written again while the folder's time grows and dropped 400 days after the
+  hearing (`learn`). Two done hearings in one folder share its time evenly.
+  With case timing off nothing is learnt; what was learnt still weighs.
+- **A motion's type** is `motionTag`'s short tag, a cell naming several
+  motions ("; " between them) one tag each, its minutes shared evenly
+  (`tagsOf`).
+- **A type weighs the median** of its samples, so one long matter does not
+  move it; a type with no sample weighs the median of every motion, and the
+  day's figure carries a "~" (`rates`, `estimate`). The total time is used,
+  text mode included. With no sample at all the cells count hearings.
+- **Done and off-calendar hearings weigh nothing**; a day already past is
+  shown dimmed for the week's shape.
+- **Heavy** (`weeksAhead`): the day weighs more than a usual day's logged
+  work, the median of the log's days with 30 minutes or more across every
+  case, once there are five (`usualDay`). Before that, 1.5 times the median
+  hearing day ahead; with no time at all, 1.5 times the median count and two
+  hearings more. Fewer than three days ahead are too few to call one heavy
+  by comparison. The cell's hover says each type's count, time and how many
+  samples it rests on, and why the day is heavy (`dayTitle`); the line under
+  the weeks says what the figures rest on (`basisText`).
+
+The estimate is of time logged in PDF+ with the folder open, as the time log
+counts it, and is in the same unit as the usual day it is held against.
+Tests: `test-workload.mjs`, and the browser part of `test-hearing-sheet.mjs`.
+
 Tests: `test-case-time.mjs` (the rules), `test-case-folders.mjs` part 7 (a
 case window's looks, idle, minimized, off, PDF mode, Home in front),
 `test-hearing-sheet.mjs` (the done row, the settings item), `test-desktop.mjs`
