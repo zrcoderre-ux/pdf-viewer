@@ -1208,6 +1208,49 @@ it a setting I can turn off."
 Tests: `test-hearing-sheet.mjs` part 6 (the keys, the next hearing to work)
 and part 10b (each key on Home, a field, the setting off and on).
 
+## Find case: any case by number or party name, on Ctrl+K (2026-12-13)
+
+The owner approved "Quick case switcher. A search box (Ctrl+K) that jumps to
+any case by number or party name."
+
+- **Find case** in the tab strip (`#case-switch`), or **Ctrl+K** from Home or
+  from a document (`caseSwitchKey`, wired into each tab's frame and split
+  beside `newWindowKey`), opens a box (`openCaseSwitch`, a modal `<dialog>`,
+  so Home's own keys stand down under it). Ctrl+K again or Esc closes it.
+- **What is searched** (`caseSwitchEntries`, from what the last draw of Home
+  read, `switchData`): every hearing on the sheet, whether Home lists it now
+  or not (off calendar, past, behind a filter pill), and every case folder
+  Home knows (opened here, in Downloads, on the Folders list) that no listed
+  hearing stands on. A hearing's own folder is searched by its name with it.
+  The box asks Home for a fresh draw as it opens, and waits for the first one
+  in a window that has not drawn Home yet.
+- **The search is pure**, `caseSearch` in `hearing-sheet.js`: every word typed
+  must fit the case, in any order, capitals and accents aside; a number's
+  dashes and spaces are ignored. Best fit first (the start of the case
+  number, inside it, the start of a word of the name, of the folder's name,
+  inside either, the start of a word of the motion), equal fits as Home lists
+  them: hearings to come soonest first, off calendar after, then the past
+  latest first, then folders by name. Twelve results. No fuzzy matching.
+- **Enter or a click goes to the hearing on Home** (`showHearingRow`): Home is
+  brought in front, the row is held as a click holds it (`holdHearing`),
+  scrolled to the middle and lit for a moment (`.switch-hit`). A row the list
+  hides is shown first: the filter pill is cleared, and Show off calendar or
+  Show previous is switched on for a hearing that needs it. From there Home's
+  keys act on it (E, O).
+- **Ctrl+Enter, or the result's Folder button, opens the case folder** through
+  the row's own `openIt` (`row.__open`), and the result's eCourt button is
+  `openEcourt`: nothing is opened a second way. A hearing further back than
+  Show previous reaches (`PAST_DAYS`) has no row; its folder is opened where
+  `findPlace` finds one, and a toast says which. A folder with no hearing has
+  only itself to open (Enter too).
+- **Ctrl+K is one of Home's keys** (`HOME_KEYS`): off with Turn keyboard
+  shortcuts off, when the strip button no longer names it. The button always
+  works. In the text reader K alone strikes a selection; Ctrl+K was free.
+
+Tests: `test-hearing-sheet.mjs` part 6 (`caseSearch`) and part 10c (the box
+on Home: the key, the strip button, Enter, Ctrl+Enter, a hidden hearing
+shown, the result's buttons, the setting off).
+
 ## Due dates worked out on Home, and papers filed late (2026-12-13)
 
 The owner approved "compute the opposition and reply deadlines from the hearing
