@@ -34,17 +34,30 @@
 // recognized when it comes back (`expect`) and not passed on again. PDF mode
 // changing the PDF on the left is a new starting point, not a scroll.
 //
+// COMPARE. The divider's ± button reads both PDFs' text and marks what
+// differs: on the left what the right-hand PDF lacks (red), on the right what
+// it adds (green). A bar at the foot of the split steps through the changes,
+// bringing each on screen on both sides, and lists them. The comparing is
+// text-diff.js (words, not lines, so text that only moved to another line or
+// page is no change); each viewer hands over its text and paints its own
+// marks (compare-marks.js, __pdfViewerCompare). It compares TEXT: a picture,
+// a signature or formatting that changed is not seen, and a scan is compared
+// as it was recognized.
+//
 // CHOOSING. The button opens the side at once with a card in it: the host's
 // `choices` (PDF mode: the folder's PDFs; the app: its other tabs) and Open a
 // PDF…, which asks for a file. The card comes back from the divider's folder
 // button to put another PDF there.
 
 import { icon } from "./icons.js";
+import { compareDocuments } from "./text-diff.js";
 
 const VIEWER_SRC = new URL("viewer.html", import.meta.url).href;
 const AT_KEY = "pdfSplitAt";
+const FURNITURE_KEY = "pdfSplitCompareAll";   // "1": line numbers, headers and footers compared too
 const AT_MIN = 0.2, AT_MAX = 0.8;
 const GAP = 6;  // the divider's width, px
+const COMPARE_TITLE = "Compare — mark what the PDF on the right removes, adds or changes in the text";
 
 const CSS = `
 .pdf-split-on > iframe:not(.pdf-split-second), iframe.pdf-split-on {
@@ -86,6 +99,32 @@ const CSS = `
   background: transparent; color: #e6e8eb; cursor: pointer; }
 .pdf-split-tools button:hover { background: rgba(255,255,255,.12); }
 .pdf-split-tools button[aria-pressed="true"] { background: #2563eb; color: #fff; }
+.pdf-split-compare { position: absolute; z-index: 5; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(780px, calc(100% - 32px));
+  display: flex; flex-direction: column; gap: 6px; color: #e6e8eb; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; pointer-events: none; }
+.pdf-split-compare > * { pointer-events: auto; }
+.pdf-split-cmp-bar, .pdf-split-cmp-panel { background: #1f2329; border: 1px solid #3a414b; border-radius: 10px; box-shadow: 0 6px 22px rgba(0,0,0,.4); }
+.pdf-split-cmp-bar { display: flex; align-items: center; gap: 6px; padding: 5px 6px; min-height: 32px; }
+.pdf-split-cmp-bar button { flex: none; height: 28px; min-width: 28px; padding: 0 6px; border: 0; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.pdf-split-cmp-bar button:hover:not(:disabled) { background: rgba(255,255,255,.1); }
+.pdf-split-cmp-bar button:disabled { opacity: .4; cursor: default; }
+.pdf-split-cmp-bar button[aria-pressed="true"] { background: rgba(255,255,255,.14); }
+.pdf-split-cmp-count { flex: none; min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; color: #a7adb6; }
+.pdf-split-cmp-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
+.pdf-split-cmp-panel { display: flex; flex-direction: column; max-height: min(46vh, 420px); overflow: hidden; }
+.pdf-split-cmp-panel[hidden] { display: none; }
+.pdf-split-cmp-head { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid #343a43; color: #a7adb6; }
+.pdf-split-cmp-head span { flex: 1; min-width: 0; }
+.pdf-split-cmp-head label { flex: none; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.pdf-split-cmp-rows { overflow: auto; padding: 4px; }
+.pdf-split-cmp-rows button { display: flex; gap: 10px; width: 100%; text-align: left; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.pdf-split-cmp-rows button:hover { background: rgba(255,255,255,.07); }
+.pdf-split-cmp-rows button[aria-current="true"] { background: rgba(37,99,235,.28); }
+.pdf-split-cmp-rows small { flex: none; width: 92px; color: #a7adb6; font-size: 12px; }
+.pdf-split-cmp-rows span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pdf-split-cmp-rows i { font-style: normal; color: #8b929c; }
+.pdf-split-compare del { text-decoration: line-through; background: rgba(239,68,68,.28); color: inherit; border-radius: 3px; padding: 0 2px; }
+.pdf-split-compare ins { text-decoration: none; background: rgba(34,197,94,.28); color: inherit; border-radius: 3px; padding: 0 2px; }
 .pdf-split-away { visibility: hidden !important; pointer-events: none !important; }
 .pdf-split-dragging iframe { pointer-events: none !important; }
 :root[data-theme="light"] .pdf-split-pick { background: #eef0f3; color: #1b1f24; }
@@ -101,6 +140,14 @@ const CSS = `
 :root[data-theme="light"] .pdf-split-tools button { color: #1b1f24; }
 :root[data-theme="light"] .pdf-split-tools button:hover { background: rgba(16,24,40,.08); }
 :root[data-theme="light"] .pdf-split-tools button[aria-pressed="true"] { background: #2563eb; color: #fff; }
+:root[data-theme="light"] .pdf-split-compare { color: #1b1f24; }
+:root[data-theme="light"] .pdf-split-cmp-bar, :root[data-theme="light"] .pdf-split-cmp-panel { background: #fff; border-color: #d5d9e0; box-shadow: 0 6px 22px rgba(16,24,40,.16); }
+:root[data-theme="light"] .pdf-split-cmp-bar button:hover:not(:disabled), :root[data-theme="light"] .pdf-split-cmp-rows button:hover { background: rgba(16,24,40,.07); }
+:root[data-theme="light"] .pdf-split-cmp-bar button[aria-pressed="true"] { background: rgba(16,24,40,.1); }
+:root[data-theme="light"] .pdf-split-cmp-count, :root[data-theme="light"] .pdf-split-cmp-head, :root[data-theme="light"] .pdf-split-cmp-rows small { color: #5b6470; }
+:root[data-theme="light"] .pdf-split-cmp-rows i { color: #6b7480; }
+:root[data-theme="light"] .pdf-split-cmp-head { border-color: #e2e5ea; }
+:root[data-theme="light"] .pdf-split-cmp-rows button[aria-current="true"] { background: rgba(37,99,235,.14); }
 `;
 
 function addStyle(doc) {
@@ -143,6 +190,11 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
   let ready = null;      // …its load
   let shown = null;      // what it shows: { name, file?, handle? }
   let bar = null, pick = null, linkBtn = null;
+  let cmpBtn = null;     // the divider's Compare button
+  let cmpEl = null;      // …its bar at the foot of the split, and the list over it
+  let cmp = null;        // the comparison shown: { left, right, changes, stats, at }
+  let cmpRun = 0;        // a comparison asked for after this one supersedes it
+  let listOpen = false;
   const attached = new Set();            // viewer windows told of the state
   const last = new WeakMap();            // window → its last scrollY
   const expect = new WeakMap();          // window → the scrollY this moved it to
@@ -155,7 +207,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
   function applyShown() {
     const on = open && visible;
     scope.classList.toggle("pdf-split-on", on);
-    for (const el of [frame, bar, pick]) if (el) el.classList.toggle("pdf-split-away", !on);
+    for (const el of [frame, bar, pick, cmpEl]) if (el) el.classList.toggle("pdf-split-away", !on);
   }
   function notify() {
     for (const w of [...attached]) {
@@ -187,6 +239,8 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     };
     linkBtn = btn("link", "Scroll together — scrolling one side scrolls the other, page for page", () => setLinked(!linked));
     linkBtn.setAttribute("aria-pressed", String(linked));
+    cmpBtn = btn("compare", COMPARE_TITLE, () => (cmpEl ? endCompare() : compare()));
+    cmpBtn.setAttribute("aria-pressed", "false");
     btn("folder", "Show another PDF on the right", () => showCard());
     btn("x", "Close side by side", () => close());
     tools.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -336,6 +390,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     if (frame && hasUnsaved() && !win.confirm(`“${label(shown && shown.name)}” has changes that are not saved. Show another PDF in its place anyway?`)) return false;
     if (!frame) makeFrame();
     hideCard();
+    endCompare();
     let w;
     try {
       w = await ready;
@@ -398,6 +453,227 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     for (const w of [lastLeft, secondWin()]) if (w) { try { last.set(w, w.scrollY); } catch { /* gone */ } }
   }
 
+  // ── comparing the two ──
+  const api = (w) => { try { return (w && w.__pdfViewerCompare) || null; } catch { return null; } };
+  function compareAll() { try { return localStorage.getItem(FURNITURE_KEY) === "1"; } catch { return false; } }
+
+  function makeCompareBar() {
+    cmpEl = doc.createElement("div");
+    cmpEl.className = "pdf-split-compare";
+    cmpEl.setAttribute("role", "region");
+    cmpEl.setAttribute("aria-label", "Compare");
+    const panel = doc.createElement("div");
+    panel.className = "pdf-split-cmp-panel";
+    panel.hidden = true;
+    const row = doc.createElement("div");
+    row.className = "pdf-split-cmp-bar";
+    const b = (name, title, fn, key) => {
+      const el = doc.createElement("button");
+      el.type = "button";
+      el.title = title;
+      el.setAttribute("aria-label", title);
+      el.dataset.cmp = key;
+      el.innerHTML = icon(name, { size: 16 });
+      el.addEventListener("click", fn);
+      return el;
+    };
+    const count = doc.createElement("span");
+    count.className = "pdf-split-cmp-count";
+    const text = doc.createElement("span");
+    text.className = "pdf-split-cmp-text";
+    text.setAttribute("aria-live", "polite");
+    row.append(
+      b("chevron-up", "Previous change", () => step(-1), "prev"),
+      b("chevron-down", "Next change", () => step(1), "next"),
+      count, text,
+      b("list", "List every change", () => setList(!listOpen), "list"),
+      b("rotate-cw", "Compare again — after an edit, or text recognized since", () => compare(), "again"),
+      b("x", "Close the comparison and take its marks off", () => endCompare(), "close"),
+    );
+    cmpEl.append(panel, row);
+    cmpEl.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (listOpen) setList(false); else endCompare();
+    });
+    stage.appendChild(cmpEl);
+    applyShown();
+  }
+  const part = (key) => (cmpEl ? cmpEl.querySelector(`[data-cmp="${key}"]`) : null);
+  function say(msg, { busy = false } = {}) {
+    if (!cmpEl) makeCompareBar();
+    cmpEl.querySelector(".pdf-split-cmp-text").textContent = msg;
+    cmpEl.querySelector(".pdf-split-cmp-count").textContent = "";
+    for (const k of ["prev", "next", "list"]) part(k).disabled = true;
+    part("again").disabled = busy;
+    setList(false);
+  }
+
+  /** Compare the two PDFs' text and mark the differences on both. Resolves true where it ran. */
+  async function compare() {
+    const run = ++cmpRun;
+    dropMarks();
+    if (!cmpEl) makeCompareBar();
+    if (cmpBtn) cmpBtn.setAttribute("aria-pressed", "true");
+    let left = null;
+    try { left = primary(); } catch { left = null; }
+    const right = shown ? secondWin() : null;
+    if (!left || !right || !api(left) || !api(right)) { say("Open a PDF on the right, then compare."); return false; }
+    say("Reading both PDFs…", { busy: true });
+    // Every page's text has to be in: a scan still being recognized is waited for.
+    for (let t = 0; !(api(left).ready() && api(right).ready()); t++) {
+      if (run !== cmpRun || !cmpEl) return false;
+      if (t === 20) say("Waiting for the pages’ text (a scan is still being recognized)…", { busy: true });
+      if (t > 6000) { say("The pages’ text did not come in. Compare again when the PDFs have loaded."); return false; }
+      await sleep(100);
+    }
+    await sleep(0);
+    if (run !== cmpRun || !cmpEl) return false;
+    let result;
+    try {
+      result = compareDocuments(api(left).read(), api(right).read(), { ignoreFurniture: !compareAll() });
+    } catch (e) {
+      say(`Could not compare: ${e.message || e}`);
+      return false;
+    }
+    const { changes, stats } = result;
+    if (!stats.aWords || !stats.bWords) {
+      say(`The PDF on the ${!stats.aWords ? "left" : "right"} has no text to compare. Recognize text on a scan first.`);
+      return false;
+    }
+    api(left).paint("left", changes.map((c) => ({ spans: c.a.spans, at: c.a.at })));
+    api(right).paint("right", changes.map((c) => ({ spans: c.b.spans, at: c.b.at })));
+    cmp = { left, right, changes, stats, at: -1 };
+    part("again").disabled = false;
+    part("list").disabled = false;
+    renderList();
+    if (changes.length) go(0); else showAt();
+    return true;
+  }
+  const clip = (t, n = 220) => (t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t);
+  const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? "" : "s"}`;
+  function summary() {
+    const { changes, stats } = cmp;
+    if (!changes.length) return "No differences in the text.";
+    return `${plural(changes.length, "change")}: ${plural(stats.removed, "word")} removed, ${stats.added.toLocaleString()} added`;
+  }
+  // A change as words: what went (struck, red) and what came (green).
+  function describe(into, c, { context = false } = {}) {
+    const add = (tag, t) => { if (!t) return; const el = doc.createElement(tag); el.textContent = t; into.append(el, " "); };
+    if (context) add("i", c.before && "…" + clip(c.before, 60));
+    if (c.kind !== "added") add("del", clip(c.a.text));
+    if (c.kind !== "removed") add("ins", clip(c.b.text));
+    if (context) add("i", c.after && clip(c.after, 60) + "…");
+  }
+  function showAt() {
+    const n = cmp.changes.length;
+    const text = cmpEl.querySelector(".pdf-split-cmp-text");
+    cmpEl.querySelector(".pdf-split-cmp-count").textContent = n ? (cmp.at >= 0 ? `${cmp.at + 1} of ${n}` : `${n}`) : "";
+    text.textContent = "";
+    if (cmp.at >= 0) describe(text, cmp.changes[cmp.at]); else text.textContent = summary();
+    text.title = cmp.at >= 0 ? `${cmp.changes[cmp.at].a.text || "(nothing)"}  →  ${cmp.changes[cmp.at].b.text || "(nothing)"}` : "";
+    part("prev").disabled = part("next").disabled = n < 1;
+    const rows = cmpEl.querySelector(".pdf-split-cmp-rows");
+    if (rows) {
+      for (const r of rows.querySelectorAll('[aria-current="true"]')) r.removeAttribute("aria-current");
+      const r = rows.children[cmp.at];
+      if (r) { r.setAttribute("aria-current", "true"); if (listOpen) r.scrollIntoView({ block: "nearest" }); }
+    }
+  }
+  // The two viewers this comparison was made of are still the two on screen
+  // (PDF mode's ‹ › put another PDF on the left).
+  function stillThese() {
+    let left = null;
+    try { left = primary(); } catch { left = null; }
+    return !!cmp && cmp.left === left && cmp.right === secondWin();
+  }
+  /** Stand on change `i`: both sides brought to it, the scroll link not set off by it. */
+  function go(i) {
+    if (!cmp || !cmp.changes[i]) return;
+    if (!stillThese()) { dropMarks(); say("The PDF on the left changed. Compare again."); return; }
+    cmp.at = i;
+    for (const w of [cmp.left, cmp.right]) {
+      try {
+        const before = w.scrollY;
+        api(w).show(i);
+        const got = w.scrollY;
+        if (Math.abs(got - before) >= 1) expect.set(w, got);
+        last.set(w, got);
+      } catch { /* gone */ }
+    }
+    showAt();
+  }
+  function step(dir) {
+    if (!cmp || !cmp.changes.length) return;
+    const n = cmp.changes.length;
+    go(cmp.at < 0 ? (dir > 0 ? 0 : n - 1) : (cmp.at + dir + n) % n);
+  }
+  function renderList() {
+    const panel = cmpEl.querySelector(".pdf-split-cmp-panel");
+    panel.innerHTML = "";
+    const head = doc.createElement("div");
+    head.className = "pdf-split-cmp-head";
+    const sum = doc.createElement("span");
+    const skipped = cmp.stats.aSkipped + cmp.stats.bSkipped;
+    sum.textContent = summary() + (cmp.changes.length ? "" : " Only text is compared: not pictures, signatures or formatting.");
+    const lab = doc.createElement("label");
+    lab.title = "Pleading paper's margin numbers and each page's header and footer fall beside different words when the text moves, which reads as a change on every page. Ticked, they are left out of both sides." +
+      (skipped ? ` Left out now: ${skipped.toLocaleString()} pieces.` : "");
+    const box = doc.createElement("input");
+    box.type = "checkbox";
+    box.checked = !compareAll();
+    box.addEventListener("change", () => {
+      try { localStorage.setItem(FURNITURE_KEY, box.checked ? "0" : "1"); } catch { /* not kept */ }
+      const wasOpen = listOpen;
+      compare().then(() => { if (wasOpen && cmp) setList(true); });
+    });
+    lab.append(box, "Ignore line numbers, headers and footers");
+    head.append(sum, lab);
+    const rows = doc.createElement("div");
+    rows.className = "pdf-split-cmp-rows";
+    const KIND = { removed: "Removed", added: "Added", changed: "Changed" };
+    cmp.changes.forEach((c, i) => {
+      const r = doc.createElement("button");
+      r.type = "button";
+      const where = doc.createElement("small");
+      const pa = c.a.page, pb = c.b.page;
+      where.textContent = `${KIND[c.kind]} · p. ${c.kind === "added" ? pb : pa}${c.kind === "changed" && pb && pb !== pa ? `→${pb}` : ""}`;
+      const body = doc.createElement("span");
+      describe(body, c, { context: true });
+      r.append(where, body);
+      r.addEventListener("click", () => go(i));
+      rows.appendChild(r);
+    });
+    panel.append(head, rows);
+  }
+  function setList(on) {
+    listOpen = !!on && !!cmp;
+    if (!cmpEl) return;
+    cmpEl.querySelector(".pdf-split-cmp-panel").hidden = !listOpen;
+    part("list").setAttribute("aria-pressed", String(listOpen));
+    if (listOpen) {
+      const r = cmpEl.querySelector('.pdf-split-cmp-rows [aria-current="true"]');
+      if (r) r.scrollIntoView({ block: "nearest" });
+    }
+  }
+  function dropMarks() {
+    for (const w of new Set([cmp && cmp.left, cmp && cmp.right, secondWin()])) {
+      const a = api(w);
+      if (a) { try { a.clear(); } catch { /* gone */ } }
+    }
+    try { const a = api(primary()); if (a) a.clear(); } catch { /* gone */ }
+    cmp = null;
+  }
+  function endCompare() {
+    cmpRun++;
+    dropMarks();
+    listOpen = false;
+    if (cmpEl) cmpEl.remove();
+    cmpEl = null;
+    if (cmpBtn) cmpBtn.setAttribute("aria-pressed", "false");
+  }
+
   // ── the host's side ──
   /** A viewer of this host: its ⫴ button asks here, and it is told the state. */
   function attach(w) {
@@ -427,8 +703,9 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     if (!force && hasUnsaved() && !win.confirm(`“${label(shown && shown.name)}” has changes that are not saved. Close it anyway?`)) return false;
     const w = secondWin();
     if (w) { attached.delete(w); try { w.__pdfViewerUnregister && w.__pdfViewerUnregister(); } catch { /* gone */ } }
+    endCompare();
     for (const el of [frame, bar, pick]) if (el) el.remove();
-    frame = bar = pick = linkBtn = null;
+    frame = bar = pick = linkBtn = cmpBtn = null;
     ready = null;
     shown = null;
     open = false;
@@ -447,6 +724,9 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     close,
     load,
     hasUnsaved,
+    compare,
+    /** The comparison on screen: { changes, stats, at }, or null. */
+    compared: () => (cmp ? { changes: cmp.changes, stats: cmp.stats, at: cmp.at } : null),
     isOpen: () => open,
     /** The second viewer's window, once it has a PDF. */
     win: () => (shown ? secondWin() : null),

@@ -30,13 +30,16 @@ import { findTextBlocks, fontStyleFromName } from "./pdf-text-edit.js";
 import { hydrateIcons, setIcon, icon } from "./icons.js";
 import { toggleMenu, closeMenus, contextMenu, toast, dialogOpen, menuIsOpen, promptDialog, openDialog } from "./ui.js";
 import { documentKey } from "./ocr-store.js";
-import { createFind } from "./find.js";
+import { createFind, barsBottom } from "./find.js";
+import { createCompare } from "./compare-marks.js";
 import { printDocument } from "./print.js";
 import { createFeatures } from "./features.js";
 import { pickSignature, pickImage } from "./signature.js";
 
 // Built at the end of this module, once everything they reach is defined.
 let Find = null;
+let Compare = null;       // Side by side's Compare, this viewer's half (compare-marks.js)
+let pagesTextReady = false; // every page's text is in its layer (its own, or recognized)
 let Features = null;
 import { extractTitle, citationShortForm, extractPartVolume, appendPartVol } from "./footer-naming.js";
 import {
@@ -1995,6 +1998,8 @@ function resetForNewDocument() {
   sourceBytes = null;
   pdfDisk = null;
   if (Find) Find.reset();
+  if (Compare) Compare.clear();
+  pagesTextReady = false;
   // …and with it every proposed redaction, and the span text they were found
   // in. A box belongs to the page it was drawn on, and this is another page.
   RD.clearRedactions();
@@ -2398,6 +2403,7 @@ async function renderAllPages() {
   // collapses to nothing, which would read as "reached the end".
   autoScroll.beginRender();
 
+  pagesTextReady = false;
   forgetPageDrawing();
   Annots.detachAll();
   // A smooth jump still under way was headed among the old pages, and the
@@ -2445,6 +2451,7 @@ async function renderAllPages() {
     if (read && read.getBoundingClientRect().width <= sidewaysRoom().width + 1) sideways.edge = "start";
   }
   if (Find) Find.pagesRebuilt();
+  if (Compare) Compare.pagesRebuilt();
   // The whole document is on screen and measurable, text or not.
   autoScroll.endRender();
 
@@ -2503,6 +2510,7 @@ async function renderAllPages() {
   }
   if (signal.aborted) return;
   if (Find) Find.pagesRebuilt();
+  if (Compare) Compare.pagesRebuilt();
 
   if (!ocrQueue.length && ocrEnabled) {
     // No page is a scan: said, or the pressed button is the only sign that
@@ -2530,6 +2538,7 @@ async function renderAllPages() {
         if (signal.aborted) return;
         footerPass();
         if (Find) Find.pagesRebuilt();
+        if (Compare) Compare.pagesRebuilt();
       }
     } finally {
       hideOcrProgress(signal);
@@ -2545,6 +2554,7 @@ async function renderAllPages() {
     }
   }
   footerPass();
+  pagesTextReady = true;
 
   // The linker reads the document in page order, whichever order the pages
   // were read in.
@@ -7069,6 +7079,19 @@ Find = createFind({
   onEdge: (dir, q) => (typeof window.__pdfFolderFind === "function" ? !!window.__pdfFolderFind(dir, q) : false),
   edgeOn: () => typeof window.__pdfFolderFind === "function" && (typeof window.__pdfFolderFindOn !== "function" || window.__pdfFolderFindOn()),
 });
+
+// Side by side's Compare (split-view.js) asks each of its two viewers for its
+// text and paints the differences it finds on each: `ready` once every page's
+// text is in (a scan still being recognized is not), `read` the pages for
+// text-diff.js, `paint`/`show`/`clear` the marks.
+Compare = createCompare({ pagesEl, scrollToPage, barsBottom });
+window.__pdfViewerCompare = {
+  ready: () => !!pdfDoc && pagesTextReady,
+  read: () => Compare.read(),
+  paint: (side, changes) => Compare.paint(side, changes),
+  show: (i) => Compare.show(i),
+  clear: () => Compare.clear(),
+};
 
 // ── Security: which tools show ───────────────────────────────────────────────
 function syncSecurityTools() {
