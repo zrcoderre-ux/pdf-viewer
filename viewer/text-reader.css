@@ -1604,6 +1604,45 @@ li:hover > .reorder-btns, li:focus-within > .reorder-btns, .pm-order-panel .reor
 #cited-pop button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 #cited-pop button.secondary { background: transparent; border-color: transparent; color: var(--text-muted); }
 
+/* ATTORNEY FEES (text-reader.js): the billing entries and the objections
+   matched to them, laid out as the Objections popup is. */
+#fee-pop {
+  position: fixed; z-index: 36; display: flex; flex-direction: column; gap: 8px; width: 1180px; max-width: calc(100vw - 8px);
+  background: var(--chrome); color: var(--text); border: 1px solid var(--btn-border); border-radius: 6px; padding: 10px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); font-size: 12px; box-sizing: border-box;
+}
+#fee-pop[hidden], #fee-pop [hidden] { display: none; }
+#fee-pop .fe-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#fee-pop .fe-count { flex: 1; color: var(--text-muted); }
+#fee-pop .fe-top { flex: none; max-height: 30vh; overflow: auto; }
+#fee-pop .fe-docs { border-collapse: collapse; }
+#fee-pop .fe-docs th { text-align: left; font-weight: 600; padding: 2px 16px 4px 0; color: var(--text-muted); }
+#fee-pop .fe-docs td { padding: 2px 16px 2px 0; vertical-align: middle; }
+#fee-pop .fe-docname { max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fee-pop .fe-tick { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+#fee-pop .fe-warn { margin: 6px 0 0; color: #e53935; line-height: 1.4; }
+#fee-pop .fe-empty, #fee-pop .fe-why { color: var(--text-muted); }
+#fee-pop .fe-body { overflow: auto; min-height: 60px; border-top: 1px solid var(--btn-border); border-bottom: 1px solid var(--btn-border); }
+#fee-pop .fe-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+#fee-pop .fe-grid th { position: sticky; top: 0; z-index: 1; background: var(--chrome); text-align: left; font-weight: 600; padding: 6px; border-bottom: 1px solid var(--btn-border); }
+#fee-pop .fe-grid td { padding: 5px 6px; border-bottom: 1px solid var(--btn-border); vertical-align: top; line-height: 1.4; word-break: break-word; }
+#fee-pop .fe-grid .fe-n { width: 50px; }
+#fee-pop .fe-grid .fe-date { width: 82px; }
+#fee-pop .fe-grid .fe-who { width: 130px; }
+#fee-pop .fe-grid .fe-num { width: 70px; text-align: right; font-variant-numeric: tabular-nums; }
+#fee-pop .fe-grid .fe-obj { width: 36%; }
+#fee-pop .fe-o { margin-bottom: 3px; line-height: 1.4; }
+#fee-pop .fe-open { padding: 8px 6px; }
+#fee-pop .fe-open .fe-o { margin-top: 5px; }
+#fee-pop button { background: var(--btn); color: var(--text); border: 1px solid var(--btn-border); border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 12px; flex: none; }
+#fee-pop button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+#fee-pop button.primary:disabled { opacity: 0.5; cursor: default; }
+#fee-pop button.secondary { background: transparent; border-color: transparent; color: var(--text-muted); }
+#fee-pop .fe-go { min-width: 30px; padding: 2px 6px; font-weight: 600; }
+#fee-pop .fe-foot { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+#fee-pop .fe-note { margin: 0; color: var(--text-muted); line-height: 1.4; min-height: 1.4em; }
+#fee-pop .fe-note.error { color: #e53935; }
+
 /* OBJECTIONS (text-reader.js): a document's evidentiary objections in a grid,
    a row each, ruled on with a box. Laid out as the Cited pages popup is.
    JUDICIAL NOTICE's popup (#jn-pop) is the same grid and wears the same classes. */
