@@ -380,3 +380,18 @@ A click on a hearing holds it too. With no hearing held, **E** and **O** take
 the next hearing still to work. Every button works as before. To switch the
 keys off, pick **Turn keyboard shortcuts off** in the settings menu at the
 right of the tab strip; the same item turns them on again.
+
+## How long a case took
+
+PDF+ quietly logs the time you spend with each case folder open. Once a
+hearing is marked **Done**, its row says how long, twice over: the total, and
+the time without text mode, as in **Took 2 h 15 min · 1 h 5 min without text
+mode**. Hover over it for each day.
+
+The clock runs while the case's window is the PDF+ window you used last, is
+not minimized, and you have touched the keyboard or mouse in the last five
+minutes in any program, so time typing the ruling in Word with the case open
+counts. Going back to Home stops it. Time is counted as text mode while the
+case window shows the text, and not while it is in PDF mode. The log stays on
+your computer. **Turn off case timing**, in Home's settings menu, stops the
+logging and takes the times off the rows.

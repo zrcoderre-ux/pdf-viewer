@@ -390,6 +390,9 @@ try {
     }, secret);
     check("a file it was not given", r, { read: "refused", write: "refused", relative: "refused" });
     check("…left as it was", fs.readFileSync(secret).toString("latin1").includes("Never handed to the app"), true);
+    // Home's time per case (viewer/case-time.js) asks whether someone is at the computer.
+    const act = await win.evaluate(() => window.pdfplusNative.activity());
+    check("the bridge says how long the computer has sat idle, and whether the window is minimized", [typeof act.idle, act.idle >= 0, act.locked, act.minimized], ["number", true, false, false]);
     const node = await win.evaluate(() => [typeof require, typeof process].join(","));
     check("no Node in the page", node, "undefined,undefined");
   }

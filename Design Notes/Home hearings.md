@@ -1250,3 +1250,55 @@ dates and their late and missing colours above are E-Court Suite's own answer
 
 Tests: `test-deadlines.mjs`; `test-hearing-sheet.mjs` 14c (the worked-out
 chips on an unreported row, the late pill, its filter).
+
+## Time per case (2026-12-13)
+
+The owner, of a time-per-matter log kept silently: "yes. And display how long
+it took after I mark finished." And then: "Track time spent using text mode
+separately. I want both a total number and time without counting text mode".
+
+`viewer/case-time.js` holds the rules; `pwa/app-web.js` ("Home: time per
+case") does the looking. Every PDF+ window looks each 15 seconds
+(`caseTimeTick`) and credits the time since its last look to the case folder
+its front tab reads (`activeCaseDir`), by the folder's name and the local
+day, where `shouldCount` says the case is being worked:
+
+- the window is the PDF+ window used last (`pdfplusCaseTimeFront` in
+  localStorage, claimed on a focus event and by any look that finds
+  `document.hasFocus()`, since the focus may be in a tab's frame). Home used
+  after a case window stops that case's clock;
+- it is not minimized, the screen is not locked, and a key or the mouse was
+  touched in ANY program in the last five minutes. The desktop app answers
+  that (`pdfplusNative.activity`, main.js `pdfplus:activity`:
+  `powerMonitor.getSystemIdleTime`). The page's own focus was not used as the
+  test: the papers are read in PDF+ and the ruling is typed in Word, which
+  would have left most of a case's time out. In a browser, or under a desktop
+  shell older than the bridge call (App files from a checkout), the window
+  must have the focus instead.
+
+A late look (a covered window's timers are held back, the computer slept)
+credits two minutes at most. Only the window used last writes, so two
+windows never write the log at once.
+
+Text mode apart: the reader says whether it is in PDF mode
+(`__textReaderSource().pdfMode`), and a look made while it shows the text
+adds to the day's `text` seconds as well as its total. The time without text
+mode is the total less that; side by side (the text with its PDF beside it)
+is text mode.
+
+The log is `pdfplusCaseTime` in localStorage, shared by every PDF+ window,
+never in a case folder and never sent anywhere; a case not touched in 400
+days is dropped. It is by FOLDER, so two hearings matched to one folder say
+the same time, and time after Done is added.
+
+Nothing shows until a hearing is marked done (in PDF+ or in Excel): its row's
+second line then ends "Took 2 h 15 min · 1 h 5 min without text mode"
+(`tookText`, `.ci-took`), each day on the hover; under a minute logged says
+nothing. The Downloads marker on a done row is untouched. Home's settings
+menu has "Turn off case timing" (`pdfplusCaseTimeOff`): off, nothing is
+logged or shown, and what was logged is kept.
+
+Tests: `test-case-time.mjs` (the rules), `test-case-folders.mjs` part 7 (a
+case window's looks, idle, minimized, off, PDF mode, Home in front),
+`test-hearing-sheet.mjs` (the done row, the settings item), `test-desktop.mjs`
+part 5 (the bridge).

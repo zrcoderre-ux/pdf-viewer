@@ -1302,6 +1302,31 @@ async function browserPart() {
     const roeRowB = shell.locator('#hearing-list .hearing-row:has(.ri-name:has-text("23STCV04444"))');
     check("…one marked done and still in Downloads: marked, to be filed", await roeRowB.evaluate((r) => [r.classList.contains("in-downloads"), !!r.querySelector(".ci-dl-chip")]), [true, true]);
     check("…one not in Downloads is not", await janeRowB.evaluate((r) => r.classList.contains("in-downloads")), false);
+    // The owner (2026-12-13), of the time logged for each case: "display how long it took after I mark finished".
+    await shell.evaluate(() => {
+      const d = new Date(), k = (n) => { const x = new Date(d.getTime() - n * 86400000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+      localStorage.setItem("pdfplusCaseTime", JSON.stringify({ v: 1, cases: {
+        "23STCV04444 Umbrella": { days: { [k(1)]: 2400, [k(0)]: 5700 }, text: { [k(0)]: 4200 }, last: Date.now() },
+        "25STCV12345 ACME": { days: { [k(0)]: 3600 }, last: Date.now() },
+      } }));
+      window.dispatchEvent(new Event("focus"));
+    });
+    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-took").length > 0, null, { timeout: 15000 });
+    check("a hearing marked done says how long its case folder took", await roeRowB.locator(".ci-took").textContent(), "Took 2 h 15 min · 1 h 5 min without text mode");
+    check("…the days on its hover", /^2 h 15 min with 23STCV04444 Umbrella open in PDF\+ over 2 days \(/.test(await roeRowB.locator(".ci-took").getAttribute("title")), true);
+    check("…one not done says nothing, whatever is logged", await acmeRowB.locator(".ci-took").count(), 0);
+    check("…and its Downloads marker is as it was", await roeRowB.locator(".ci-dl-chip").count(), 1);
+    if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with the time a done case took.png") });
+    await shell.click("#home-settings");
+    check("the settings menu turns case timing off", await shell.$eval("#case-time-toggle", (b) => [b.hidden, b.textContent]), [false, "Turn off case timing"]);
+    await shell.click("#case-time-toggle");
+    await shell.waitForFunction(() => !document.querySelectorAll("#hearing-list .ci-took").length, null, { timeout: 15000 });
+    check("…off, no row says a time, and what was logged is kept", [await shell.$$eval("#hearing-list .ci-took", (x) => x.length), await shell.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("pdfplusCaseTime")).cases).length)], [0, 2]);
+    await shell.click("#home-settings");
+    check("…the menu then offers to turn it on", await shell.$eval("#case-time-toggle", (b) => b.textContent), "Turn on case timing");
+    await shell.click("#case-time-toggle");
+    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-took").length > 0, null, { timeout: 15000 });
+    check("…and on again, the time is back", await roeRowB.locator(".ci-took").textContent(), "Took 2 h 15 min · 1 h 5 min without text mode");
     // Undo: the row taken back out, and not added again on the next look.
     await shell.locator("#calendar-changes .cal-item.k-added button", { hasText: "Undo" }).click();
     for (let k = 0; k < 100 && (await sheetRows()).some((h) => h.caseName === "26STCV07070 NEW v. ARRIVAL"); k++) await new Promise((r) => setTimeout(r, 100));

@@ -2363,6 +2363,22 @@ function setupNeeded(what, on) {
   });
   // Another PDF+ window switched it: this one's buttons go or come back too.
   window.addEventListener("storage", (e) => { if (e.key === HIDE_CLAUDE_KEY) claudeRedraw(); });
+  // Turn case timing off / on ("Home: time per case", below).
+  const timeItem = document.getElementById("case-time-toggle");
+  const timeItemText = () => {
+    if (!timeItem) return;
+    const off = caseTimeOff();
+    timeItem.textContent = off ? "Turn on case timing" : "Turn off case timing";
+    timeItem.title = off
+      ? "Log the time each case folder is open again, and show it on a hearing marked done"
+      : "Stop logging the time each case folder is open, and take the time off the hearings marked done. What is logged so far is kept";
+  };
+  const timeRedraw = () => { timeItemText(); hearingsShown = ""; if (homeOpen) renderCaseFolders(); };
+  timeItem?.addEventListener("click", () => {
+    try { if (caseTimeOff()) localStorage.removeItem(CASE_TIME_OFF_KEY); else localStorage.setItem(CASE_TIME_OFF_KEY, "1"); } catch { /* ok */ }
+    timeRedraw();
+  });
+  window.addEventListener("storage", (e) => { if (e.key === CASE_TIME_OFF_KEY) timeRedraw(); });
   // Turn keyboard shortcuts off / on (Home's keyboard shortcuts), worded for
   // what a press does; its hover lists the keys.
   const keysItem = document.getElementById("home-keys-toggle");
@@ -2388,6 +2404,7 @@ function setupNeeded(what, on) {
     e.stopPropagation();
     claudeItemText();
     keysItemText();
+    timeItemText();
     const open = menu.hidden;
     menu.hidden = !open;
     gear.setAttribute("aria-expanded", open ? "true" : "false");
@@ -2396,6 +2413,68 @@ function setupNeeded(what, on) {
   document.addEventListener("click", (e) => { if (menu && !menu.hidden && !menu.contains(e.target)) shut(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") shut(); });
 }
+
+// ---- Home: time per case ----------------------------------------------------
+//
+// The owner (2026-12-13), of a log of the time spent with each case open,
+// kept silently: "yes. And display how long it took after I mark finished."
+// Every PDF+ window looks each TICK_MS and credits the time since its last
+// look to the case folder its front tab reads, where the rules of
+// viewer/case-time.js (shouldCount) say the case is being worked: this is the
+// PDF+ window used last, it is not minimized, and someone is at the computer
+// (the desktop app asks Windows; a browser can only ask whether it has the
+// focus). The log is in localStorage, which every PDF+ window shares; only
+// the window used last writes, so no two write at once. Nothing is shown
+// until a hearing is marked done: its row then says "Took 2 h 15 min · 50 min
+// without text mode" (renderHearings), the days on its hover; a look made
+// while the reader shows the text, not PDF mode, is logged as text mode too. Home's settings menu turns it off.
+const CASE_TIME_KEY = "pdfplusCaseTime", CASE_TIME_OFF_KEY = "pdfplusCaseTimeOff", CASE_TIME_FRONT_KEY = "pdfplusCaseTimeFront";
+const CASE_TIME_TICK_MS = 15000;
+let timeLib = null;
+const timeWindowId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+let timeLast = 0, timeBusy = false;
+function caseTimeOff() {
+  try { return localStorage.getItem(CASE_TIME_OFF_KEY) === "1"; } catch { return false; }
+}
+/** The log as stored now ({ cases }); null where the rules are not loaded yet. */
+function caseTimeLog() {
+  if (!timeLib) return null;
+  let text = "";
+  try { text = localStorage.getItem(CASE_TIME_KEY) || ""; } catch { text = ""; }
+  return timeLib.parseLog(text);
+}
+/** Whether the front tab's reader shows the text (not 📑 PDF mode): its time is logged apart. */
+function activeCaseInText() {
+  const t = tabs.find((x) => x.id === activeId);
+  try { return !t.iframe.contentWindow.__textReaderSource().pdfMode; } catch { return true; }
+}
+const claimTimeFront = () => { try { localStorage.setItem(CASE_TIME_FRONT_KEY, timeWindowId); } catch { /* ok */ } };
+async function caseTimeTick(now = Date.now()) {
+  if (timeBusy) return;
+  timeBusy = true;
+  try {
+    if (!timeLib) timeLib = await import("./viewer/case-time.js");
+    const span = timeLib.tickSpan(timeLast, now);
+    timeLast = now;
+    // The focus may be in a tab's frame, where this window hears no focus event.
+    const focused = document.hasFocus();
+    if (focused) claimTimeFront();
+    const dir = activeCaseDir();
+    if (!dir || !span || caseTimeOff()) return;
+    let front = focused;
+    try { front = localStorage.getItem(CASE_TIME_FRONT_KEY) === timeWindowId; } catch { /* as focused */ }
+    let native = null;
+    const n = window.pdfplusNative;
+    if (front && n && typeof n.activity === "function") { try { native = await n.activity(); } catch { native = null; } }
+    if (!timeLib.shouldCount({ name: dir.name, front, native, focused, visible: document.visibilityState === "visible" })) return;
+    const log = timeLib.prune(timeLib.credit(caseTimeLog(), dir.name, span, now, activeCaseInText()), now);
+    try { localStorage.setItem(CASE_TIME_KEY, timeLib.serializeLog(log)); } catch { /* full: this look is lost */ }
+  } finally { timeBusy = false; }
+}
+window.addEventListener("focus", claimTimeFront);
+setInterval(() => { caseTimeTick(); }, CASE_TIME_TICK_MS);
+// A test drives the looks itself.
+Object.defineProperty(window, "__caseTimeTick", { value: (now) => caseTimeTick(now) });
 
 // ---- Home: hearings ---------------------------------------------------------
 //
@@ -3343,6 +3422,14 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   const { items, all, open, shownAll, downloaded } = hv;
   briefRows = (all || []).filter((h) => h.mark !== "off");
   const folderSt = (r) => (r.locked ? LOCKED_STATUS : caseLib.statusText(r.status, now));
+  // How long a hearing marked done took: its case folder's logged time
+  // ("Home: time per case"). Nothing for one not done, or with no folder.
+  if (!timeLib) timeLib = await import("./viewer/case-time.js");
+  const timeLog = caseTimeOff() ? null : caseTimeLog();
+  const tookOf = (it) => {
+    const p = it.place;
+    return timeLog && it.hg.mark === "done" && p && (p.kind === "folder" || p.kind === "opened") ? timeLib.tookText(timeLog, p.name) : null;
+  };
   // Not redrawn under a note being written; it is once the note is closed.
   if (noteEditing && listEl.contains(document.activeElement)) return;
   const sig = [sheet.state, sheet.name, sheet.error ? 1 : 0, sheet.readAt, hearingsAll, hearingsPast, hv.pastCount, dlState, downloaded, all.length, open.length,
@@ -3352,7 +3439,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     Math.floor(now / 600000), showClaudeButton() ? "claude" : "", homeKeysOn() ? "keys" : "", hearingFilter, pinOff() ? "nopin" : "",
     ...items.map((it) => { const { hg, place, r, controls, inDl } = it; return [it.older ? it.older.name : "", hg.sheet, hg.row, hg.date, hg.caseName, hg.motion, hg.mark, hg.waiting ? 1 : 0, hg.note, hg.noteWaiting ? 1 : 0, inDl ? 1 : 0, hearingLib.ecourtUrlOf(hg), hg.submitted, hg.submittedText,
       place ? place.kind + ":" + place.name + ":" + (r && r.inTree ? r.chain.join("/") : "") : "", r ? [folderSt(r).text, folderSt(r).tone, folderSt(r).sub || ""].join("/") : "",
-      controls ? folderControlsSig(r, line) : "", (() => { const f = hv.newFiling && hv.newFiling.get(it); return f ? [f.missing, f.since, f.now, f.what.join("/")].join(":") : ""; })()].join("|"); })].join("\n");
+      controls ? folderControlsSig(r, line) : "", tookOf(it) ? tookOf(it).minutes + "/" + tookOf(it).without : "", (() => { const f = hv.newFiling && hv.newFiling.get(it); return f ? [f.missing, f.since, f.now, f.what.join("/")].join(":") : ""; })()].join("|"); })].join("\n");
   if (sig === hearingsShown) return;
   hearingsShown = sig;
 
@@ -3713,6 +3800,15 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     const folderSaid = folder ? place.name + (r && r.inTree ? ` (in ${r.chain.length > 1 ? r.chain[r.chain.length - 2] : r.root.name})` : "") : "";
     if (st && st.sub) where.push(st.sub);
     b.querySelector(".ci-where").textContent = where.join(" · ");
+    // Marked done: how long its case folder was worked ("Home: time per case").
+    const took = tookOf(it);
+    if (took) {
+      const t = document.createElement("span");
+      t.className = "ci-took";
+      t.textContent = (where.length ? " · " : "") + took.text;
+      t.title = took.title;
+      b.querySelector(".ci-where").appendChild(t);
+    }
     const pill = document.createElement("span");
     pill.className = "ci-status";
     statusCol.appendChild(pill);

@@ -34,7 +34,7 @@
 
 "use strict";
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, session, shell } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, powerMonitor, protocol, session, shell } = require("electron");
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
@@ -848,6 +848,20 @@ function registerUpdateIpc() {
     if (!got.path) return "";
     rememberFolder(got.path);
     return got.path;
+  });
+
+  // Whether someone is at the computer (viewer/case-time.js): how long since
+  // a key or the mouse was touched in any program, whether the screen is
+  // locked, and whether the asking window is minimized. The papers are read
+  // in PDF+ and the ruling is typed in Word, so the page's own focus would
+  // leave most of a case's time out. Nothing of the case goes either way.
+  ipcMain.handle("pdfplus:activity", (event) => {
+    if (!fromApp(event)) return null;
+    let idle = 0, locked = false, minimized = false;
+    try { idle = powerMonitor.getSystemIdleTime(); } catch { idle = 0; }
+    try { locked = powerMonitor.getSystemIdleState(1) === "locked"; } catch { locked = false; }
+    try { const w = BrowserWindow.fromWebContents(event.sender); minimized = !!w && w.isMinimized(); } catch { minimized = false; }
+    return { idle, locked, minimized };
   });
 
   ipcMain.handle("pdfplus:version", (event) => (fromApp(event) ? app.getVersion() : ""));
