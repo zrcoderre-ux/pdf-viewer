@@ -395,3 +395,16 @@ counts. Going back to Home stops it. Time is counted as text mode while the
 case window shows the text, and not while it is in PDF mode. The log stays on
 your computer. **Turn off case timing**, in Home's settings menu, stops the
 logging and takes the times off the rows.
+
+## Ruling history
+
+Each hearing can carry its ruling: a few words such as **Granted in part**.
+Press **Ruling** among the case's buttons, press one of the dispositions to
+fill the box (or type your own, or add to it), and press Enter. Marking a
+hearing **Done** opens the same panel under the row where no ruling is
+recorded yet; Cancel shuts it, and nothing is kept unless you save.
+
+The ruling is kept by case number, on this computer, after the hearing's row
+has left the sheet. When the case is on the list again, a **2 rulings** chip
+by its name says so: hover for the list, or click to see each earlier
+hearing's date, motion and ruling under the row.

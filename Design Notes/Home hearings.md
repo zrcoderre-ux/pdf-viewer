@@ -1302,3 +1302,34 @@ Tests: `test-case-time.mjs` (the rules), `test-case-folders.mjs` part 7 (a
 case window's looks, idle, minimized, off, PDF mode, Home in front),
 `test-hearing-sheet.mjs` (the done row, the settings item), `test-desktop.mjs`
 part 5 (the bridge).
+
+## Ruling history per case (2026-12-13)
+
+The owner, of "Ruling history per case. Keep your past dispositions in a
+case and show them when it comes back": do it. No model writes or reads a
+ruling: the words are the owner's, typed or picked.
+
+`viewer/rulings.js` holds the rules; `pwa/app-web.js` ("Home: ruling
+history") draws them. A hearing has one ruling: a few words ("Granted in
+part"), filed under its case (`caseKey`: the case number, else the words of
+the name), its day and its motion as the sheet words it (`setRuling`,
+`rulingOf`). It is written in a panel under the row (`.hearing-ruling`, the
+note's shape): ten dispositions that only fill the box (`QUICK`), Enter or
+Save, Remove ruling. The panel opens from Ruling among the case's buttons
+(`.ci-ruling-btn`), and by itself, once, when a hearing with no ruling is
+marked Done (`setHearingMark`); it takes no focus then, so Home's keys still
+work, and Cancel or marking the next hearing done shuts it.
+
+A row whose case has rulings on OTHER hearings carries a chip by the name,
+"2 rulings" (`historyChip`, `.ci-rulings-chip`), the rulings on its hover and,
+on a click, listed under the row, the latest hearing first (`othersFor`). A
+hearing's own ruling is on its second line ("Ruling: …", `.ci-ruling`).
+
+The log is `pdfplusRulings` in localStorage, as the time log is: it outlives
+the hearing's row in the sheet, never leaves the computer and is in no case
+folder. A ruling is dropped ten years after it was written (`KEEP_DAYS`). A
+motion renamed in the sheet after its ruling was saved no longer finds it as
+its own; the ruling then shows among the case's others.
+
+Tests: `test-rulings.mjs` (the rules); `test-hearing-sheet.mjs` (asked for on
+Done, the chip, the panel, a ruling saved and removed).
