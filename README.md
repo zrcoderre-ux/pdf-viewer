@@ -247,6 +247,7 @@ viewer/pseudo-key.js                 pseudonym_key.xlsx reader + fake↔real swa
 viewer/never-fake-words.js           PDF-Linker's never-fake list, built by build-never-fake-words.mjs (test-never-fake-words.mjs)
 viewer/xlsx-read.js                  Minimal .xlsx reader (pure; test-xlsx-read.mjs)
 viewer/xlsx-write.js                 Writes cells back into an .xlsx, the rest copied through (pure; test-xlsx-write.mjs)
+viewer/page-notes.js                 Notes pinned to pages: the store kept in Page Notes.json in the case folder, the case's list, the list as text (pure; test-page-notes.mjs)
 viewer/objections.js                 Text reader's Objections grid: objections read off an export, the rulings kept, the list in house form (pure; test-objections.mjs)
 viewer/judicial-notice.js            Text reader's Judicial notice grid: a request's items read off an export, the rulings kept, the list in house form (pure; test-judicial-notice.mjs)
 viewer/roster.js                     The party roster: parties and roles read off a caption, kept by case number for the Text blocks picker (pure; test-roster.mjs)
