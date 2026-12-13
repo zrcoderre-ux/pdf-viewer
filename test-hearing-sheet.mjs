@@ -25,7 +25,7 @@ import {
   readHearings, parseStyles, caseNumbersIn, caseNumberOfUrl, markOfColor, serialToDate, textToDate, headerColumns,
   hyperlinkOfFormula, dateNote, namesMatch, parseBriefing, briefingFor, briefingChips, BRIEFING_FILE, parseBriefingFile, refreshText, markHearing, looseFileCounts, placeMatches, findPlace, placeText, placeStale, PLACE_STALE_MS, upcoming, dayText, daysAway, daysAwayText, buttonsPinned, shortDate, hearingForPlace, nameWords,
   fillEcourtLinks, ecourtUrlOf, briefingsFor, motionTag, caseWindowUrl, caseWindowKey,
-  pdfCountAt, logPdfCount, newPostings, newFilingFlag,
+  pdfCountAt, logPdfCount, newPostings, newFilingFlag, homeKeyAction, hearingToWork, HOME_KEYS,
 } from "./viewer/hearing-sheet.js";
 
 let fails = 0, passes = 0;
@@ -379,6 +379,20 @@ check("days said", [dayText(day(2026, 11, 18), NOW), dayText(day(2026, 11, 19), 
 check("how far off a day is, for its heading", [daysAwayText(day(2026, 11, 18), NOW), daysAwayText(day(2026, 11, 19), NOW), daysAwayText(day(2026, 11, 20), NOW), daysAwayText(day(2026, 11, 17), NOW), daysAwayText(day(2026, 11, 15), NOW), daysAway(day(2026, 12, 18), NOW)], ["", "", "in 2 days", "yesterday", "3 days ago", 30]);
 // The owner (2026-12-04): "show them on all cases except those that are marked done".
 check("buttons open on every hearing but one done", [buttonsPinned({ date: day(2026, 11, 19) }), buttonsPinned({ date: day(2026, 12, 30) }), buttonsPinned({ note: "Check POS" }), buttonsPinned({ date: day(2026, 11, 19), mark: "off" }), buttonsPinned({ date: day(2026, 11, 19), mark: "done" })], [true, true, true, true, false]);
+// The owner (2026-12-13): hotkeys to "jump to the next hearing, open its
+// E-Court page, or open its folder without the mouse".
+{
+  const act = (key, mods = {}, where = { list: true }) => homeKeyAction({ key, ...mods }, where);
+  check("Home's keys: N, J K and the arrows, E, O and Enter", ["n", "N", "j", "k", "ArrowDown", "ArrowUp", "e", "o", "Enter"].map((k) => act(k)), ["work", "work", "down", "up", "down", "up", "ecourt", "open", "open"]);
+  check("…no other key, and none with Ctrl, Alt or the Windows key (Ctrl+O opens a file, Ctrl+N a window)", [act("x"), act(" "), act("F5"), act("o", { ctrlKey: true }), act("n", { ctrlKey: true }), act("e", { altKey: true }), act("j", { metaKey: true })], ["", "", "", "", "", "", ""]);
+  check("…none while typing", ["n", "e", "o", "Enter", "ArrowDown"].map((k) => act(k, {}, { field: true, list: true })), ["", "", "", "", ""]);
+  check("…Enter on a button is that button's press, on a hearing opens it", [act("Enter", {}, { button: true }), act("Enter", {}, { button: true, hearing: true, list: true }), act("e", {}, { button: true })], ["", "open", "ecourt"]);
+  check("…the arrows scroll anything else they are pressed in", [act("ArrowDown", {}, { list: false }), act("j", {}, { list: false })], ["", "down"]);
+  const list = [{ date: day(2026, 11, 18), mark: "done" }, { date: day(2026, 11, 18) }, { date: day(2026, 11, 19), mark: "off" }, { date: day(2026, 11, 20) }, { date: day(2026, 11, 10) }];
+  check("the next hearing still to work: not done, not off, not past; round again after the last", [hearingToWork(list, -1, NOW), hearingToWork(list, 1, NOW), hearingToWork(list, 3, NOW), hearingToWork(list, 4, NOW)], [1, 3, 1, 1]);
+  check("…none where every one is done", [hearingToWork([{ mark: "done" }, { mark: "off" }], -1, NOW), hearingToWork([], -1, NOW)], [-1, -1]);
+  check("…and the keys are listed for the help", HOME_KEYS.length >= 4 && HOME_KEYS.every((k) => k.keys && k.does), true);
+}
 check("Date Submitted said short", [shortDate(day(2026, 11, 12), NOW), shortDate(day(2025, 11, 12), NOW)], ["11/12", "11/12/25"]);
 check("a folder's hearing: the next one for its case", hearingForPlace(hearings, { name: "Jane Doe Initech", numbers: ["26STCV09999"] }, NOW).row, 5);
 check("…else the latest past one", hearingForPlace(hearings, { name: "Doe Initech", numbers: ["99STCV99999"] }, NOW).row, 8);
@@ -796,6 +810,76 @@ async function browserPart() {
       const f = await (await (await dl.getDirectoryHandle("25STCV12345 ACME")).getFileHandle("PDF-Linker Priority.json")).getFile();
       return JSON.parse(await f.text()).rank;
     }), 1);
+
+    console.log("10b. keyboard shortcuts: the next hearing, its eCourt page, its folder");
+    {
+      const held = () => shell.$$eval("#hearing-list .hearing-row", (rs) => rs.map((r) => r.classList.contains("kb-cursor")).indexOf(true));
+      const numOf = (i) => shell.$$eval("#hearing-list .hearing-row", (rs, i) => rs[i].querySelector(".ci-num").textContent, i);
+      const key = async (k) => { await shell.keyboard.press(k); await shell.waitForTimeout(60); };
+      await shell.evaluate(() => { document.activeElement && document.activeElement.blur(); window.__opened.length = 0; window.__asked = 0; window.showDirectoryPicker = async () => { window.__asked++; throw new DOMException("no", "AbortError"); }; });
+      await key("Escape");
+      check("no hearing is held to begin with", await held(), -1);
+      await key("Enter");
+      check("…and Enter on nothing opens nothing", [await shell.evaluate(() => window.__asked), await shell.evaluate(() => window.__opened.length)], [0, 0]);
+      await key("n");
+      check("N holds the next hearing still to work: the first on the list", await held(), 0);
+      await key("n");
+      check("…N again the one after", await held(), 1);
+      await key("j"); await key("ArrowDown");
+      check("…J and ↓ step down a hearing each, onto the done one too", [await held(), await numOf(3)], [3, "23STCV04444"]);
+      await key("n");
+      check("…N passes over the one done", await held(), 4);
+      await key("n");
+      if (process.env.SHOT_DIR) { await shell.evaluate(() => { window.__noPin = false; window.dispatchEvent(new Event("focus")); }); await shell.waitForSelector("#hearing-list .hearing-row.pinned"); await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with a hearing held by the keyboard.png") }); await shell.evaluate(() => { window.__noPin = true; window.dispatchEvent(new Event("focus")); }); await shell.waitForFunction(() => !document.querySelector("#hearing-list .hearing-row.pinned")); }
+      check("…and starts again from the top after the last", await held(), 0);
+      await key("k"); await key("ArrowUp");
+      check("…K and ↑ stop at the top", await held(), 0);
+      await key("e");
+      check("E opens the held hearing's eCourt page, as its button does (a Chrome window of its own, marked with its case)", await shell.evaluate(() => window.__opened), [await shell.evaluate(() => { const r = document.querySelector("#hearing-list .hearing-row.kb-cursor"); return r.__hg.url + "#pdfplus-case=" + r.__hg.caseNumber; })]);
+      await key("j"); await key("j"); await key("j"); await key("j");
+      await key("e");
+      await shell.waitForFunction(() => /^No eCourt link for/.test(document.getElementById("shell-toast").textContent), null, { timeout: 5000 });
+      check("…and says so on a hearing with no link", [await shell.textContent("#shell-toast"), await shell.evaluate(() => window.__opened.length)], ["No eCourt link for 22STCV05555.", 1]);
+      await key("o");
+      await shell.waitForFunction(() => window.__asked === 1, null, { timeout: 5000 });
+      check("O opens the held hearing's folder: one not downloaded is asked for, as its button asks", await shell.evaluate(() => window.__asked), 1);
+      await key("Enter");
+      await shell.waitForFunction(() => window.__asked === 2, null, { timeout: 5000 });
+      check("…Enter too", await shell.evaluate(() => window.__asked), 2);
+      await key("Control+e");
+      check("…Ctrl+E is not Home's", await shell.evaluate(() => window.__opened.length), 1);
+      await shell.evaluate(() => { const i = document.createElement("input"); i.id = "kb-probe"; document.body.appendChild(i); i.focus(); });
+      await key("n"); await key("e");
+      check("a key typed into a field is typed, not acted on", [await shell.$eval("#kb-probe", (i) => i.value), await held(), await shell.evaluate(() => window.__opened.length)], ["ne", 4, 1]);
+      await shell.evaluate(() => document.getElementById("kb-probe").remove());
+      await key("Escape");
+      check("Esc lets go of the hearing", await held(), -1);
+      await key("e");
+      check("with none held, E takes the next hearing still to work", [await held(), await shell.evaluate(() => window.__opened.length)], [0, 2]);
+      await shell.locator("#hearing-list .hearing-row").nth(2).locator(".ci-num").click();
+      check("a click holds the hearing clicked, and its buttons open as before", [await held(), await shell.locator("#hearing-list .hearing-row").nth(2).locator(".hearing-tools").count()], [2, 1]);
+      await shell.evaluate(() => document.activeElement && document.activeElement.blur());
+      // "make it a setting I can turn off"
+      await shell.click("#home-settings");
+      check("the settings menu offers to turn the keys off, and lists them", await shell.$eval("#home-keys-toggle", (b) => [b.textContent, /N: the next hearing still to work/.test(b.title), /E: open its eCourt page/.test(b.title)]), ["Turn keyboard shortcuts off", true, true]);
+      await shell.click("#home-keys-toggle");
+      await shell.waitForFunction(() => !document.querySelector("#hearing-list .kb-cursor"), null, { timeout: 5000 });
+      await shell.waitForTimeout(500);
+      await shell.evaluate(() => document.activeElement && document.activeElement.blur());
+      await key("n"); await key("e"); await key("o");
+      check("off: no key holds or opens anything", [await held(), await shell.evaluate(() => window.__opened.length), await shell.evaluate(() => window.__asked), await shell.evaluate(() => localStorage.getItem("pdfplusHomeKeysOff"))], [-1, 2, 2, "1"]);
+      await shell.locator("#hearing-list .hearing-row").nth(0).locator(".ci-num").click();
+      check("…a click still opens a case's buttons, and holds nothing", [await shell.locator("#hearing-list .hearing-row").nth(0).locator(".hearing-tools").count(), await held(), /Keyboard:/.test(await shell.locator("#hearing-list .hearing-row").nth(0).locator(".ht-open").getAttribute("title"))], [1, -1, false]);
+      await shell.click("#home-settings");
+      check("…and the menu offers to turn them on", await shell.$eval("#home-keys-toggle", (b) => b.textContent), "Turn keyboard shortcuts on");
+      await shell.click("#home-keys-toggle");
+      await shell.waitForTimeout(500);
+      await shell.evaluate(() => document.activeElement && document.activeElement.blur());
+      await key("n");
+      check("on again: N holds the first hearing to work, and its buttons say their keys", [await held(), await shell.evaluate(() => localStorage.getItem("pdfplusHomeKeysOff"))], [0, null]);
+      await key("Escape");
+      await shell.evaluate(() => { window.__opened.length = 1; });
+    }
 
     console.log("11. Show off calendar");
     check("the button counts them", await shell.textContent("#hearings-all"), "Show off calendar (1)");

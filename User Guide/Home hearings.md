@@ -363,3 +363,20 @@ of the folder), add the folder holding it to the Folders list.
 Once, to set it up: pull and reload the Claude extension, then run the E-Court
 Suite's `native-host\install.ps1 -ExtensionId <e-court-id> -ExtraExtensionIds
 <claude-extension-id>` and restart Chrome.
+
+## Keyboard shortcuts
+
+On Home, with nothing being typed:
+
+| Key | What it does |
+|---|---|
+| **N** | Holds the next hearing still to work (today or later, not done, not off calendar). It is outlined. Pressed again, the one after. |
+| **J** or **↓**, **K** or **↑** | Holds the hearing below, or above. |
+| **E** | Opens the held hearing's eCourt page, in a Chrome window, as its eCourt button does. |
+| **O** or **Enter** | Opens the held hearing's case folder, as Open case folder does (or asks for the folder where there is none). |
+| **Esc** | Lets go of the hearing. |
+
+A click on a hearing holds it too. With no hearing held, **E** and **O** take
+the next hearing still to work. Every button works as before. To switch the
+keys off, pick **Turn keyboard shortcuts off** in the settings menu at the
+right of the tab strip; the same item turns them on again.
