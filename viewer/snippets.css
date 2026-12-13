@@ -81,3 +81,4 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--c-accent); 
 .hint.warn { color: var(--c-warn); }
 #p-native .hint { margin: 0 0 6px 24px; }
 code, kbd { font: 12px ui-monospace, Consolas, monospace; background: var(--c-card); border: 1px solid var(--c-border); border-radius: var(--r-xs); padding: 0 4px; }
+.parties { margin: 0 0 8px; color: var(--c-text-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

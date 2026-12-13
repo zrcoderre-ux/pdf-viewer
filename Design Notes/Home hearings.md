@@ -1208,6 +1208,49 @@ it a setting I can turn off."
 Tests: `test-hearing-sheet.mjs` part 6 (the keys, the next hearing to work)
 and part 10b (each key on Home, a field, the setting off and on).
 
+## Find case: any case by number or party name, on Ctrl+K (2026-12-13)
+
+The owner approved "Quick case switcher. A search box (Ctrl+K) that jumps to
+any case by number or party name."
+
+- **Find case** in the tab strip (`#case-switch`), or **Ctrl+K** from Home or
+  from a document (`caseSwitchKey`, wired into each tab's frame and split
+  beside `newWindowKey`), opens a box (`openCaseSwitch`, a modal `<dialog>`,
+  so Home's own keys stand down under it). Ctrl+K again or Esc closes it.
+- **What is searched** (`caseSwitchEntries`, from what the last draw of Home
+  read, `switchData`): every hearing on the sheet, whether Home lists it now
+  or not (off calendar, past, behind a filter pill), and every case folder
+  Home knows (opened here, in Downloads, on the Folders list) that no listed
+  hearing stands on. A hearing's own folder is searched by its name with it.
+  The box asks Home for a fresh draw as it opens, and waits for the first one
+  in a window that has not drawn Home yet.
+- **The search is pure**, `caseSearch` in `hearing-sheet.js`: every word typed
+  must fit the case, in any order, capitals and accents aside; a number's
+  dashes and spaces are ignored. Best fit first (the start of the case
+  number, inside it, the start of a word of the name, of the folder's name,
+  inside either, the start of a word of the motion), equal fits as Home lists
+  them: hearings to come soonest first, off calendar after, then the past
+  latest first, then folders by name. Twelve results. No fuzzy matching.
+- **Enter or a click goes to the hearing on Home** (`showHearingRow`): Home is
+  brought in front, the row is held as a click holds it (`holdHearing`),
+  scrolled to the middle and lit for a moment (`.switch-hit`). A row the list
+  hides is shown first: the filter pill is cleared, and Show off calendar or
+  Show previous is switched on for a hearing that needs it. From there Home's
+  keys act on it (E, O).
+- **Ctrl+Enter, or the result's Folder button, opens the case folder** through
+  the row's own `openIt` (`row.__open`), and the result's eCourt button is
+  `openEcourt`: nothing is opened a second way. A hearing further back than
+  Show previous reaches (`PAST_DAYS`) has no row; its folder is opened where
+  `findPlace` finds one, and a toast says which. A folder with no hearing has
+  only itself to open (Enter too).
+- **Ctrl+K is one of Home's keys** (`HOME_KEYS`): off with Turn keyboard
+  shortcuts off, when the strip button no longer names it. The button always
+  works. In the text reader K alone strikes a selection; Ctrl+K was free.
+
+Tests: `test-hearing-sheet.mjs` part 6 (`caseSearch`) and part 10c (the box
+on Home: the key, the strip button, Enter, Ctrl+Enter, a hidden hearing
+shown, the result's buttons, the setting off).
+
 ## Due dates worked out on Home, and papers filed late (2026-12-13)
 
 The owner approved "compute the opposition and reply deadlines from the hearing
@@ -1298,7 +1341,76 @@ nothing. The Downloads marker on a done row is untouched. Home's settings
 menu has "Turn off case timing" (`pdfplusCaseTimeOff`): off, nothing is
 logged or shown, and what was logged is kept.
 
+## Weeks ahead (`viewer/workload.js`, `renderWeeksAhead`)
+
+The owner (2026-12-13) asked for a weekly workload view: the upcoming weeks'
+hearings weighted by the logged time per motion type, to spot heavy days
+early. It is a panel under Calendar changes (`#weeks-ahead`): four weeks,
+Monday to Friday (from the coming Monday on a weekend), a cell a day with
+the time its hearings still to work are expected to take, a bar against the
+heaviest day shown, and the week's total. A click on a day scrolls the list
+to that day's heading (`.hearing-day[data-day]`). Its heading shuts it
+(`pdfplusWorkloadShut`); shut, the heading still names the heavy days.
+
+Rules over the sheet and the time log, no model:
+
+- **A sample** is a hearing marked done whose case folder has five minutes
+  or more in the time log: its motion type and the folder's minutes. Home
+  sees a done hearing's folder only while the hearing is listed, so samples
+  are kept in localStorage (`pdfplusWorkload`, keyed folder | hearing day),
+  written again while the folder's time grows and dropped 400 days after the
+  hearing (`learn`). Two done hearings in one folder share its time evenly.
+  With case timing off nothing is learnt; what was learnt still weighs.
+- **A motion's type** is `motionTag`'s short tag, a cell naming several
+  motions ("; " between them) one tag each, its minutes shared evenly
+  (`tagsOf`).
+- **A type weighs the median** of its samples, so one long matter does not
+  move it; a type with no sample weighs the median of every motion, and the
+  day's figure carries a "~" (`rates`, `estimate`). The total time is used,
+  text mode included. With no sample at all the cells count hearings.
+- **Done and off-calendar hearings weigh nothing**; a day already past is
+  shown dimmed for the week's shape.
+- **Heavy** (`weeksAhead`): the day weighs more than a usual day's logged
+  work, the median of the log's days with 30 minutes or more across every
+  case, once there are five (`usualDay`). Before that, 1.5 times the median
+  hearing day ahead; with no time at all, 1.5 times the median count and two
+  hearings more. Fewer than three days ahead are too few to call one heavy
+  by comparison. The cell's hover says each type's count, time and how many
+  samples it rests on, and why the day is heavy (`dayTitle`); the line under
+  the weeks says what the figures rest on (`basisText`).
+
+The estimate is of time logged in PDF+ with the folder open, as the time log
+counts it, and is in the same unit as the usual day it is held against.
+Tests: `test-workload.mjs`, and the browser part of `test-hearing-sheet.mjs`.
+
 Tests: `test-case-time.mjs` (the rules), `test-case-folders.mjs` part 7 (a
 case window's looks, idle, minimized, off, PDF mode, Home in front),
 `test-hearing-sheet.mjs` (the done row, the settings item), `test-desktop.mjs`
 part 5 (the bridge).
+
+## The other motions set in a case (2026-12-13)
+
+The owner: "Pending motions in a case. Show other motions set in the same case
+beyond the 7-day window, so you know the context before you start." This is
+not the Claude runs, which stay the last 7 days' only; it is what eCourt has
+on calendar.
+
+- E-Court Suite 3.49.53+ reads them off the case's Hearings tab whenever it
+  works a hearing's briefing out (its `caseMotionsFor`: future, Scheduled,
+  the hearings it works up, folded as the case page folds them, at most 12)
+  and writes them on the hearing's entry in the briefing file as
+  `otherMotions`: [{ caption, day, iso }], the entry's own day left out (the
+  same day's motions are the row's own, "⚠ N motions"). Absent where the tab
+  was not read, [] where it shows none. The format changes only in step with
+  E-Court Suite's `briefingSummary`.
+- `otherMotions(entries, today)` (hearing-sheet.js) takes a row's entries
+  (`briefingsOf`) and gives the motions from today on, once each, soonest
+  first; `otherMotionsChip` words them: one is named on the chip ("Also set:
+  Motion to Seal 1/12/27", cut where long), several are counted ("Also set: 2
+  motions") and listed on the hover with their dates.
+- Home draws the chip by the case name (`.ci-also-chip`, neutral: it is
+  context, not a warning), only on a row neither done nor off calendar. A
+  hearing E-Court Suite has not reported (the dates PDF+ works out itself)
+  has none: PDF+ cannot see eCourt.
+- Not included: hearings E-Court Suite does not work up (conferences, trials,
+  ex parte applications, the options page's exclusion terms).

@@ -23,9 +23,9 @@ import { makeZip } from "./viewer/zip.js";
 import { zipEntries, readEntry } from "./viewer/xlsx-read.js";
 import {
   readHearings, parseStyles, caseNumbersIn, caseNumberOfUrl, markOfColor, serialToDate, textToDate, headerColumns,
-  hyperlinkOfFormula, dateNote, namesMatch, parseBriefing, briefingFor, briefingChips, BRIEFING_FILE, parseBriefingFile, refreshText, markHearing, looseFileCounts, placeMatches, findPlace, placeText, placeStale, PLACE_STALE_MS, upcoming, dayText, daysAway, daysAwayText, buttonsPinned, shortDate, hearingForPlace, nameWords,
+  hyperlinkOfFormula, dateNote, namesMatch, parseBriefing, briefingFor, briefingChips, otherMotions, otherMotionsChip, BRIEFING_FILE, parseBriefingFile, refreshText, markHearing, looseFileCounts, placeMatches, findPlace, placeText, placeStale, PLACE_STALE_MS, upcoming, dayText, daysAway, daysAwayText, buttonsPinned, shortDate, hearingForPlace, nameWords,
   fillEcourtLinks, ecourtUrlOf, briefingsFor, motionTag, caseWindowUrl, caseWindowKey,
-  pdfCountAt, logPdfCount, newPostings, newFilingFlag, homeKeyAction, hearingToWork, HOME_KEYS,
+  pdfCountAt, logPdfCount, newPostings, newFilingFlag, homeKeyAction, hearingToWork, HOME_KEYS, caseSearch,
 } from "./viewer/hearing-sheet.js";
 
 let fails = 0, passes = 0;
@@ -289,6 +289,16 @@ check("a paper picked by hand says so", briefingChips({ kind: "motion", opp: slo
   check("…but both once an opposition is on file", mc(slot("filed")), ["Mot", "Opp", "Rep"]);
   check("…and an ordinary motion, or a 998 offer to compromise, keeps its Opp (no Rep with no opposition filed)", [mc(slot("missing"), "Motion to Compel"), mc(slot("missing"), "Motion to Tax Costs re Offer to Compromise")], [["Mot", "Opp"], ["Mot", "Opp"]]);
 }
+{
+  // The other motions set in the case (E-Court Suite's otherMotions), synthetic.
+  const om = [{ caption: "Motion for Summary Judgment", day: "3/4/27", iso: "2027-03-04" }, { caption: "Motion to Compel Further Responses to Form Interrogatories, Set One", day: "1/12/27", iso: "2027-01-12" }, { caption: "Demurrer", day: "12/1/26", iso: "2026-12-01" }];
+  const row = [{ day: "2026-12-16", otherMotions: om }, { day: "2026-12-16", otherMotions: om.concat([{ caption: "Motion to  Strike", iso: "2026-12-16" }, { caption: "OSC Re: Default Judgment", iso: "2026-12-30" }]) }];
+  const list = otherMotions(row, "2026-12-14");
+  check("other motions set in the case: soonest first, once each, none past or on the row's own day", list.map((m) => [m.day, m.caption]), [["12/30", "OSC Re: Default Judgment"], ["1/12/27", "Motion to Compel Further Responses to Form Interrogatories, Set One"], ["3/4/27", "Motion for Summary Judgment"]]);
+  check("…several are counted on the chip and listed on its hover", [otherMotionsChip(list).text, otherMotionsChip(list).title.split("\n").length], ["Also set: 3 motions", 4]);
+  check("…one is named, cut where long", [otherMotionsChip(list.slice(0, 1)).text, otherMotionsChip(list.slice(1, 2)).text], ["Also set: OSC Re: Default Judgment 12/30", "Also set: Motion to Compel Further Response… 1/12/27"]);
+  check("…none, or an entry from before E-Court Suite listed them: no chip", [otherMotionsChip(otherMotions([{ day: "2026-12-16", otherMotions: [] }], "2026-12-14")), otherMotionsChip(otherMotions([{ day: "2026-12-16" }], "2026-12-14"))], [null, null]);
+}
 check("an OSC is one chip", briefingChips(entries[2]).map((c) => [c.label, c.state, c.mark]), [["Defaults", "missing", "!"]]);
 check("an OSC with only Does left is amber, not red", briefingChips({ kind: "osc", osc: { text: "ⓘ Only Does not dismissed: Does 1 through 20", state: "note" } }).map((c) => [c.label, c.state, c.mark, c.title]), [["Defaults", "personal", "!", "ⓘ Only Does not dismissed: Does 1 through 20"]]);
 {
@@ -392,6 +402,30 @@ check("buttons open on every hearing but one done", [buttonsPinned({ date: day(2
   check("the next hearing still to work: not done, not off, not past; round again after the last", [hearingToWork(list, -1, NOW), hearingToWork(list, 1, NOW), hearingToWork(list, 3, NOW), hearingToWork(list, 4, NOW)], [1, 3, 1, 1]);
   check("…none where every one is done", [hearingToWork([{ mark: "done" }, { mark: "off" }], -1, NOW), hearingToWork([], -1, NOW)], [-1, -1]);
   check("…and the keys are listed for the help", HOME_KEYS.length >= 4 && HOME_KEYS.every((k) => k.keys && k.does), true);
+}
+// The owner (2026-12-13) approved "a search box (Ctrl+K) that jumps to any
+// case by number or party name".
+{
+  const E = [
+    { kind: "hearing", number: "25STCV12345", name: "25STCV12345 ACME v. Roe", motion: "Demurrer", date: day(2026, 11, 20) },
+    { kind: "hearing", number: "24STCV00777", name: "Doe v. Globex", motion: "MSJ", date: day(2026, 11, 19), folder: "24STCV00777 Hooli papers" },
+    { kind: "hearing", number: "24STCV00777", name: "Doe v. Globex", motion: "Motion to Compel", date: day(2026, 11, 9) },
+    { kind: "hearing", number: "BC654321", name: "Smith v. Peña", motion: "Fee Motion", date: day(2026, 11, 18), mark: "off" },
+    { kind: "folder", number: "23STCV04444", name: "23STCV04444 Roe v. Initech" },
+    { kind: "folder", number: "", name: "Case Zeta" },
+  ];
+  const find = (q, max) => caseSearch(E, q, NOW, max).map((e) => (e.kind === "folder" ? e.name : `${e.number} ${e.motion}`));
+  check("find a case: nothing typed lists them as Home would, the hearings to come first, off calendar after, then the past, then folders", find(""),
+    ["24STCV00777 MSJ", "25STCV12345 Demurrer", "BC654321 Fee Motion", "24STCV00777 Motion to Compel", "23STCV04444 Roe v. Initech", "Case Zeta"]);
+  check("…by case number, whole, in part, spaced or dashed, in any capitals", [find("25STCV12345"), find("25stcv"), find("25-stcv 12345"), find("54321")],
+    [["25STCV12345 Demurrer"], ["25STCV12345 Demurrer"], ["25STCV12345 Demurrer"], ["BC654321 Fee Motion"]]);
+  check("…a number finds every hearing of its case, the one to come first", find("777"), ["24STCV00777 MSJ", "24STCV00777 Motion to Compel"]);
+  check("…by a party's name, a hearing before a folder", find("roe"), ["25STCV12345 Demurrer", "23STCV04444 Roe v. Initech"]);
+  check("…accents aside", find("pena"), ["BC654321 Fee Motion"]);
+  check("…every word typed must fit, in any order; the motion's words too", [find("globex doe"), find("doe msj"), find("doe demurrer")], [["24STCV00777 MSJ", "24STCV00777 Motion to Compel"], ["24STCV00777 MSJ"], []]);
+  check("…by its case folder's name", find("hooli"), ["24STCV00777 MSJ"]);
+  check("…a word's start before the inside of one", find("ze"), ["Case Zeta"]);
+  check("…no more than asked for, and none for a word in no case", [find("", 2).length, find("zzz")], [2, []]);
 }
 check("Date Submitted said short", [shortDate(day(2026, 11, 12), NOW), shortDate(day(2025, 11, 12), NOW)], ["11/12", "11/12/25"]);
 check("a folder's hearing: the next one for its case", hearingForPlace(hearings, { name: "Jane Doe Initech", numbers: ["26STCV09999"] }, NOW).row, 5);
@@ -881,6 +915,96 @@ async function browserPart() {
       await shell.evaluate(() => { window.__opened.length = 1; });
     }
 
+    console.log("10c. Find case (Ctrl+K): any case by number or party name");
+    {
+      const held = () => shell.evaluate(() => { const r = document.querySelector("#hearing-list .hearing-row.kb-cursor"); return r ? r.querySelector(".ci-num").textContent : ""; });
+      const open = () => shell.evaluate(() => !!document.querySelector("dialog.case-switch-dialog[open]"));
+      const found = () => shell.$$eval(".case-switch-dialog .cs-row", (rs) => rs.map((r) => (r.querySelector(".cs-num").textContent + " " + r.querySelector(".cs-name").textContent).trim()));
+      const settle = () => shell.waitForFunction(() => /^Enter:|^No case/.test(document.querySelector(".case-switch-dialog .cs-foot").textContent), null, { timeout: 10000 });
+      const ask = async (q) => { await shell.keyboard.press("Control+k"); await shell.waitForSelector("dialog.case-switch-dialog[open]"); await settle(); await shell.keyboard.type(q); await shell.waitForTimeout(60); };
+      await shell.evaluate(() => { document.activeElement && document.activeElement.blur(); window.__opened.length = 0; window.__asked = 0; });
+      check("Find case stands in the strip, and says its key", await shell.$eval("#tabstrip #case-switch", (b) => [b.textContent.trim(), / \(Ctrl\+K\)$/.test(b.title), b.previousElementSibling.id]), ["Find case", true, "text-blocks"]);
+      await ask("");
+      check("Ctrl+K opens the box, the keyboard in it", await shell.evaluate(() => document.activeElement === document.querySelector(".case-switch-dialog input")), true);
+      check("…nothing typed: the hearings to come first, in Home's own order", (await found()).slice(0, 2).map((t) => t.split(" ")[0]), await shell.$$eval("#hearing-list .hearing-row .ci-num", (ns) => ns.slice(0, 2).map((n) => n.textContent)));
+      check("…a hearing off calendar, one past and a folder with no hearing are all there", await shell.evaluate(() => { const t = document.querySelector(".case-switch-dialog .cs-list").textContent; return [/Smith v\. Wayne/.test(t), /Past v\. Gone/.test(t), /Case Zeta/.test(t)]; }), [true, true, true]);
+      await shell.keyboard.type("n");
+      check("…a letter typed in it is typed: N holds nothing", [await shell.$eval(".case-switch-dialog input", (i) => i.value), await held()], ["n", ""]);
+      await shell.keyboard.press("Escape");
+      check("…Esc closes it", await open(), false);
+      await ask("stark");
+      check("a party's name finds the case", await found(), ["22STCV05555 Vance v. Stark"]);
+      await shell.keyboard.press("Enter");
+      await shell.waitForFunction(() => !!document.querySelector("#hearing-list .hearing-row.kb-cursor"), null, { timeout: 10000 });
+      check("…Enter goes to its hearing on Home and holds it; nothing is opened", [await open(), await held(), await shell.evaluate(() => window.__asked), await shell.evaluate(() => window.__opened.length)], [false, "22STCV05555", 0, 0]);
+      await shell.keyboard.press("o");
+      await shell.waitForFunction(() => window.__asked === 1, null, { timeout: 5000 });
+      check("…and Home's keys act on it from there: O asks for its folder", await shell.evaluate(() => window.__asked), 1);
+      await ask("05555 demurrer");
+      await shell.keyboard.press("Control+Enter");
+      await shell.waitForFunction(() => window.__asked === 2, null, { timeout: 5000 });
+      check("a case number, and Ctrl+Enter: its folder at once, as its row's button opens it", [await open(), await shell.evaluate(() => window.__asked)], [false, 2]);
+      await ask("wayne");
+      check("a hearing off calendar, not on the list, is found", [await found(), /Off calendar/.test(await shell.textContent(".case-switch-dialog .cs-sub")), await shell.$$eval("#hearing-list .hearing-row.mark-off", (x) => x.length)], [["BC654321 Smith v. Wayne"], true, 0]);
+      await shell.keyboard.press("Enter");
+      await shell.waitForFunction(() => { const r = document.querySelector("#hearing-list .hearing-row.kb-cursor"); return !!r && r.classList.contains("mark-off"); }, null, { timeout: 10000 });
+      check("…and Enter shows it on the list and holds it", [await held(), await shell.textContent("#hearings-all")], ["BC654321", "Hide off calendar"]);
+      await ask("gone");
+      await shell.keyboard.press("Enter");
+      await shell.waitForFunction(() => { const r = document.querySelector("#hearing-list .hearing-row.kb-cursor"); return !!r && r.querySelector(".ci-num").textContent === "21STCV01111"; }, null, { timeout: 10000 });
+      check("a hearing already past: shown under Show previous, and held", [await held(), await shell.textContent("#hearings-past")], ["21STCV01111", "Hide previous"]);
+      // The mouse: the strip's button, a result's own buttons, a click on a result.
+      await shell.click("#case-switch");
+      await shell.waitForSelector("dialog.case-switch-dialog[open]");
+      await settle();
+      await shell.keyboard.type("777");
+      await shell.waitForTimeout(60);
+      if (process.env.SHOT_DIR) { await shell.keyboard.press("Backspace"); await shell.keyboard.press("Backspace"); await shell.keyboard.press("Backspace"); await shell.keyboard.type("doe"); await shell.waitForTimeout(100); await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Find case.png") }); await shell.keyboard.press("Backspace"); await shell.keyboard.press("Backspace"); await shell.keyboard.press("Backspace"); await shell.keyboard.type("777"); await shell.waitForTimeout(60); }
+      await shell.locator(".case-switch-dialog .cs-row").first().locator(".cs-btns button", { hasText: "eCourt" }).click();
+      check("the strip's button opens it too; a result's eCourt button opens the case's eCourt page, in its case's window", [await open(), await shell.evaluate(() => window.__opened)], [false, ["https://civil.lacourt.org/ecourt/ecms/case?id=222#pdfplus-case=24STCV00777"]]);
+      await shell.click("#case-switch");
+      await shell.waitForSelector("dialog.case-switch-dialog[open]");
+      await settle();
+      await shell.keyboard.type("jane initech");
+      await shell.waitForTimeout(60);
+      check("…its folder's name is said where it is not the case's", /Folder: Initech compel/.test(await shell.textContent(".case-switch-dialog .cs-sub")), true);
+      await shell.locator(".case-switch-dialog .cs-row").first().locator(".cs-name").click();
+      await shell.waitForFunction(() => { const r = document.querySelector("#hearing-list .hearing-row.kb-cursor"); return !!r && r.querySelector(".ci-num").textContent === "26STCV09999"; }, null, { timeout: 10000 });
+      check("…a click on a result goes to its hearing", [await open(), await held()], [false, "26STCV09999"]);
+      await ask("zzz");
+      check("no case: it says so", [await found(), /^No case matches/.test(await shell.textContent(".case-switch-dialog .cs-foot"))], [[], true]);
+      await shell.keyboard.press("Control+k");
+      check("…and Ctrl+K again closes it", await open(), false);
+      // Ctrl+K is one of Home's keys: off with them, the button left.
+      await shell.click("#home-settings");
+      check("the settings item lists Ctrl+K with Home's keys", await shell.$eval("#home-keys-toggle", (b) => /Ctrl\+K: find any case/.test(b.title)), true);
+      await shell.click("#home-keys-toggle");
+      await shell.waitForFunction(() => !document.querySelector("#hearing-list .kb-cursor"), null, { timeout: 5000 });
+      await shell.waitForTimeout(500);
+      await shell.keyboard.press("Control+k");
+      await shell.waitForTimeout(150);
+      check("keyboard shortcuts off: Ctrl+K opens nothing, and the button no longer names it", [await open(), await shell.$eval("#case-switch", (b) => /Ctrl\+K/.test(b.title))], [false, false]);
+      await shell.click("#case-switch");
+      await shell.waitForSelector("dialog.case-switch-dialog[open]");
+      await settle();
+      await shell.keyboard.type("acme");
+      await shell.waitForTimeout(60);
+      await shell.keyboard.press("Enter");
+      await shell.waitForFunction(() => !document.querySelector("dialog.case-switch-dialog"), null, { timeout: 5000 });
+      await shell.waitForTimeout(300);
+      check("…the button still finds a case and goes to it, in view, with nothing held", [await held(), await shell.evaluate(() => { const r = [...document.querySelectorAll("#hearing-list .hearing-row")].find((x) => x.querySelector(".ci-num").textContent === "25STCV12345"); const b = r.getBoundingClientRect(); return b.top >= 0 && b.bottom <= window.innerHeight; })], ["", true]);
+      await shell.click("#home-settings");
+      await shell.click("#home-keys-toggle");
+      await shell.waitForTimeout(500);
+      // As the next parts expect the list: off calendar and previous hidden, nothing held.
+      await shell.click("#hearings-all");
+      await shell.click("#hearings-past");
+      await shell.waitForFunction(() => !document.querySelector("#hearing-list .hearing-past-head") && !document.querySelector("#hearing-list .hearing-row.mark-off"), null, { timeout: 10000 });
+      await shell.evaluate(() => { document.activeElement && document.activeElement.blur(); });
+      await shell.keyboard.press("Escape");
+      await shell.evaluate(() => { window.__opened.length = 1; });
+    }
+
     console.log("11. Show off calendar");
     check("the button counts them", await shell.textContent("#hearings-all"), "Show off calendar (1)");
     await shell.click("#hearings-all");
@@ -1074,6 +1198,16 @@ async function browserPart() {
     check("a default-judgment OSC set in the same case: a red chip after the briefing, its date under it", await acmeRowB.locator(".ci-chip").evaluateAll((cs) => cs.map((c) => [c.querySelector(".cc-label").textContent, c.className.includes("st-missing"), c.querySelector(".cc-due").textContent])).then((l) => l[3]), ["OSC DJ !", true, setWant]);
     check("…every chip whole in its column", await shell.$$eval("#hearing-list .ci-brief", (bs) => bs.every((b) => { const c = b.getBoundingClientRect(); return [...b.querySelectorAll(".ci-chip")].every((x) => x.getBoundingClientRect().right <= c.right + 0.5); })), true);
     if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with a default conflict chip.png") });
+    // Other motions set in the same case on other days (E-Court Suite's otherMotions): a quiet chip by the name.
+    await putBriefing([
+      { caseNumber: "25STCV12345", day: iso(inDays(2)), motionType: "Demurrer", key: "a", kind: "motion", motion: st("filed", "", -12), opp: st("filed", "", -6), reply: st("pending"), otherMotions: [{ caption: "Motion to Compel Further Discovery Responses", iso: iso(inDays(23)) }, { caption: "Motion for Summary Judgment", iso: iso(inDays(75)) }, { caption: "Motion to Strike", iso: iso(inDays(-3)) }], at: Date.now() },
+      { caseNumber: "24STCV00777", day: iso(inDays(2)), motionType: "MSJ", key: "b", kind: "motion", motion: st("filed"), opp: st("pending", "Not Posted Yet"), reply: null, otherMotions: [{ caption: "Motion to Seal", iso: iso(inDays(30)) }], at: Date.now() },
+    ]);
+    await shell.waitForSelector("#hearing-list .ci-also-chip", { timeout: 15000 });
+    check("other motions set in the case: counted by the name, the past one left out, each listed on the hover", [await acmeRowB.locator(".ci-also-chip").textContent(), (await acmeRowB.locator(".ci-also-chip").getAttribute("title")).split("\n").slice(1).map((l) => l.replace(/^• \S+\s+/, ""))], ["Also set: 2 motions", ["Motion to Compel Further Discovery Responses", "Motion for Summary Judgment"]]);
+    check("…a single one is named on the chip", /^Also set: Motion to Seal \d+\/\d+/.test(await doeRowB.locator(".ci-also-chip").textContent()), true);
+    check("…and a hearing with none reported has no chip", await janeRowB.locator(".ci-also-chip").count(), 0);
+    if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with other motions set in a case.png") });
     // Two motions the same day, on one row as Copy All writes it: a line of chips each, and a badge.
     await putBriefing([
       { caseNumber: "25STCV12345", day: iso(inDays(2)), motionType: "Demurrer - without Motion to Strike", key: "a", kind: "motion", motion: st("filed"), opp: st("filed"), reply: st("missing", "Not Filed"), at: Date.now() },
@@ -1317,6 +1451,41 @@ async function browserPart() {
     check("…one not done says nothing, whatever is logged", await acmeRowB.locator(".ci-took").count(), 0);
     check("…and its Downloads marker is as it was", await roeRowB.locator(".ci-dl-chip").count(), 1);
     if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with the time a done case took.png") });
+    // The owner (2026-12-13): the weeks ahead, weighed by the time logged per motion type (viewer/workload.js).
+    await shell.waitForFunction(() => !document.getElementById("weeks-ahead").hidden && /from 1 done/.test(document.querySelector("#weeks-ahead .wa-basis").textContent), null, { timeout: 15000 });
+    check("Weeks ahead: the done hearing teaches its motion type its folder's time", await shell.$eval("#weeks-ahead .wa-basis", (e) => e.textContent), "Median time per motion, from 1 done: Strike 2 h 15 min");
+    check("…kept by folder and hearing day, for when the hearing has left the list", await shell.evaluate(() => Object.entries(JSON.parse(localStorage.getItem("pdfplusWorkload")).samples).map(([k, v]) => [k.split("|")[0], v.tags, v.minutes, v.without])), [["23STCV04444 Umbrella", ["Strike"], 135, 65]]);
+    check("…four weeks of five days", await shell.$$eval("#weeks-ahead .wa-week", (ws) => ws.map((w) => w.querySelectorAll(".wa-day").length)), [5, 5, 5, 5]);
+    const openOnSheet = (await sheetRows()).filter((h) => h.date && !h.mark && h.date >= new Date().setHours(0, 0, 0, 0) && [1, 2, 3, 4, 5].includes(new Date(h.date).getDay()) && h.date < new Date().setHours(0, 0, 0, 0) + 21 * 86400000).length;
+    check("…every weekday hearing still to work counted on its day", await shell.$$eval("#weeks-ahead .wa-day", (ds) => ds.reduce((a, d) => a + (Number((d.title.match(/(\d+) to work up/) || d.title.match(/: (\d+) hearings?\.(?!.*past)/) || [0, 0])[1]) || 0), 0)), openOnSheet);
+    check("…each weighing the median of every motion until its own type is done", await shell.$$eval("#weeks-ahead .wa-day:not(.empty):not(.past):not(.alldone) .wa-day-load", (xs) => xs.every((x) => /^~?\d+ h( \d+ min)?$|^~?\d+ min$/.test(x.textContent))), true);
+    const dayCell = shell.locator("#weeks-ahead .wa-day:not(:disabled)").first();
+    const dayOf = await dayCell.getAttribute("data-day");
+    check("…a day's cell names a day heading on the list", await shell.$$eval("#hearing-list .hearing-day", (hs, k) => hs.some((h) => h.dataset.day === k), dayOf), true);
+    if (process.env.SHOT_DIR) {
+      // A fuller picture: more motion types done, a usual day's work logged, and a heavier week.
+      await shell.evaluate(() => {
+        const d = new Date(), k = (n) => { const x = new Date(d.getTime() - n * 86400000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+        const st = JSON.parse(localStorage.getItem("pdfplusWorkload"));
+        const add = (name, n, tags, minutes) => { st.samples[`${name}|${k(n)}`] = { tags, minutes, without: minutes, day: k(n) }; };
+        add("24STCV01010 Hooli", 9, ["Demurrer"], 55); add("24STCV02020 Stark", 12, ["Demurrer"], 75); add("23STCV03030 Wayne", 15, ["MSJ"], 200);
+        add("23STCV04040 Wonka", 20, ["MSJ"], 260); add("25STCV05050 Soylent", 22, ["Compel"], 40); add("25STCV06060 Tyrell", 25, ["Quash Service"], 50);
+        localStorage.setItem("pdfplusWorkload", JSON.stringify(st));
+        const log = JSON.parse(localStorage.getItem("pdfplusCaseTime"));
+        log.cases["Earlier work"] = { days: { [k(3)]: 9000, [k(4)]: 10800, [k(5)]: 7200, [k(6)]: 9600, [k(7)]: 8400 }, last: Date.now() };
+        localStorage.setItem("pdfplusCaseTime", JSON.stringify(log));
+        window.dispatchEvent(new Event("focus"));
+      });
+      await shell.waitForFunction(() => /from 7 done/.test(document.querySelector("#weeks-ahead .wa-basis").textContent), null, { timeout: 15000 });
+      await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with the weeks ahead.png") });
+      await shell.evaluate(() => { const log = JSON.parse(localStorage.getItem("pdfplusCaseTime")); delete log.cases["Earlier work"]; localStorage.setItem("pdfplusCaseTime", JSON.stringify(log)); });
+    }
+    await shell.locator("#weeks-ahead .wa-head").click();
+    await shell.waitForFunction(() => !document.querySelector("#weeks-ahead .wa-grid"), null, { timeout: 15000 });
+    check("…shut by its heading, the heavy days still said, and kept shut", [await shell.$eval("#weeks-ahead .wa-head", (b) => b.getAttribute("aria-expanded")), await shell.$$eval("#weeks-ahead .wa-sum", (x) => x.length), await shell.evaluate(() => localStorage.getItem("pdfplusWorkloadShut"))], ["false", 1, "1"]);
+    await shell.locator("#weeks-ahead .wa-head").click();
+    await shell.waitForSelector("#weeks-ahead .wa-grid", { timeout: 15000 });
+    check("…and open again", await shell.evaluate(() => localStorage.getItem("pdfplusWorkloadShut")), null);
     await shell.click("#home-settings");
     check("the settings menu turns case timing off", await shell.$eval("#case-time-toggle", (b) => [b.hidden, b.textContent]), [false, "Turn off case timing"]);
     await shell.click("#case-time-toggle");
