@@ -116,10 +116,11 @@ export function autoValue(name, hearing, now = Date.now()) {
 /**
  * What each blank starts as: today for {{Today}}, else what was typed for
  * this hearing before (the sheet may say "Dem" where the ruling says
- * "Demurrer"), else what the hearing says, else the value the block offers. `from` says which
- * ("typed", "hearing", "block", ""), so the picker can show what it filled.
+ * "Demurrer"), else what the hearing says, else what the case's caption says
+ * (`given`, the party roster's blanks), else the value the block offers. `from` says which
+ * ("typed", "hearing", "caption", "block", ""), so the picker can show what it filled.
  */
-export function startValues(text, { hearing = null, typed = {}, now = Date.now() } = {}) {
+export function startValues(text, { hearing = null, typed = {}, given = null, now = Date.now() } = {}) {
   return fieldsOf(text).map((f) => {
     const t = typed && typeof typed[f.key] === "string" ? typed[f.key] : "";
     const auto = autoValue(f.name, hearing, now);
@@ -127,6 +128,9 @@ export function startValues(text, { hearing = null, typed = {}, now = Date.now()
     if (day) return { ...f, value: auto, from: "day" };
     if (t) return { ...f, value: t, from: "typed" };
     if (auto) return { ...f, value: auto, from: "hearing" };
+    // The case's parties, off a caption (roster.js rosterValues): a blank named for a role.
+    const g = given && typeof given[f.key] === "string" ? given[f.key] : "";
+    if (g) return { ...f, value: g, from: "caption" };
     if (f.def) return { ...f, value: f.def, from: "block" };
     return { ...f, value: "", from: "" };
   });
@@ -271,7 +275,7 @@ export function search(blocks, query) {
 /**
  * The typed blanks kept for each hearing ({ [hearing key]: { at, values } }),
  * with `values` remembered for `key`: only what was TYPED (a value the
- * hearing or the day gave is not kept), the newest VALUES_MAX hearings.
+ * hearing, the caption or the day gave is not kept), the newest VALUES_MAX hearings.
  * No hearing chosen: nothing is kept, since a party's name left over from
  * another case must never be offered.
  */
@@ -283,7 +287,7 @@ export function rememberValues(store, key, fields, now = Date.now()) {
   if (!key) return out;
   const mine = out[key] ? out[key].values : {};
   for (const f of fields || []) {
-    if (!f || !f.key || f.from === "hearing" || f.from === "day") continue;
+    if (!f || !f.key || f.from === "hearing" || f.from === "day" || f.from === "caption") continue;
     const v = String(f.value || "").trim();
     if (v) mine[f.key] = v; else delete mine[f.key];
   }

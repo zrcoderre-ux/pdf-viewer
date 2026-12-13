@@ -27,6 +27,8 @@
       <div id="list" class="list" role="listbox" aria-label="Blocks" tabindex="-1"></div>
       <section class="detail">
         <div id="none" class="empty" hidden></div>
+        <div id="parties" class="parties" hidden title="The case's parties, read off a caption when its case folder was open in the text reader. A blank named for a role (Plaintiff, Defendants) is filled; every other blank offers these names as you type"></div>
+        <datalist id="party-names"></datalist>
         <div id="fields" class="fields"></div>
         <div id="preview" class="preview" aria-label="The block as it will be inserted"></div>
       </section>
@@ -51,7 +53,7 @@
         <label><span>Short name</span><input id="e-abbr" type="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="lsdem" title="Typed whole in the search box, it brings this block up first"></label>
       </div>
       <label class="grow"><span>Text</span><textarea id="e-text" spellcheck="true"></textarea></label>
-      <p class="hint">A blank is a name in double braces: <code>{{Moving party}}</code>, or <code>{{Pleading|Complaint}}</code> to offer a value. <code>{{Case name}}</code>, <code>{{Case number}}</code>, <code>{{Motion}}</code> and <code>{{Hearing date}}</code> fill from the hearing chosen; <code>{{Today}}</code> is today's date. <code>*Stars*</code> around words make them italic in Word, <code>**two stars**</code> bold and <code>__two underscores__</code> underlined.</p>
+      <p class="hint">A blank is a name in double braces: <code>{{Moving party}}</code>, or <code>{{Pleading|Complaint}}</code> to offer a value. <code>{{Case name}}</code>, <code>{{Case number}}</code>, <code>{{Motion}}</code> and <code>{{Hearing date}}</code> fill from the hearing chosen; <code>{{Plaintiff}}</code>, <code>{{Defendants}}</code> and the other roles fill from the case's caption once its folder has been opened; <code>{{Today}}</code> is today's date. <code>*Stars*</code> around words make them italic in Word, <code>**two stars**</code> bold and <code>__two underscores__</code> underlined.</p>
       <p id="e-fields" class="hint"></p>
     </div>
     <footer class="foot">

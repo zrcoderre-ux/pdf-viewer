@@ -124,5 +124,60 @@ is fixed text with `[ ]` where the owner writes.
   container (its first step fails before any change), so Ctrl+Alt+T itself
   is unproven; 11c's checks were updated for the new settings field and list.
 
+## The party roster (`viewer/roster.js`, text-reader.js "THE PARTY ROSTER")
+
+The owner (2026-12-13), of "Party name roster. Pull each case's parties and
+roles from the caption once, then feed the text-block fields automatically":
+"do the rest". No generative AI: a caption is read by its shape.
+
+- **Reading a caption** (`captionOf`, `partiesOf`, `rosterOfPage`). After the
+  court's line and the lines saying where it sits, the caption's left-hand
+  side is taken line by line: before its column of `)`, before its box's bar,
+  or, where nothing is drawn, before the column the right-hand cells start at
+  (`gapColumn`). That run is cut at the role words standing as labels
+  (Plaintiff, Defendant, Petitioner, Respondent, Cross-Complainant,
+  Cross-Defendant, Claimant, Appellant, Intervenor, Real Party in Interest: a
+  role word closed by a comma, a period or "vs."), and each side's names are
+  parted at `;`, at commas (", INC." and the like stay with their name) and
+  at "and". A description (", a California corporation", ", individually and
+  as trustee of …"), the Does and "et al." are left out. A page counts only
+  where two sides are named. The case number is read off the caption's lines
+  (`caseNumbersIn`).
+- **Names as a ruling writes them** (`nameCase`): a name in capitals is set
+  in ordinary case ("Quarrow Motors, Inc."), LLC and the like, dotted
+  initials and a short word with no vowel kept in capitals. A name already in
+  mixed case is left as written.
+- **Which caption, and once** (`noteRoster`). When a case folder is open
+  with ITS OWN key (`keyAnswersFlags`), the first two pages of each document
+  (not the combined file, not a quarantined export, at most 80) are read as
+  the screen shows them, the real names, and the caption naming the most
+  parties is taken, since a later filing says "et al.". A caption with
+  another case number does not join it. The folder is read again only when
+  its list of documents changes (`ROSTER_SEEN_KEY`, by the folder's id).
+  Without the key nothing is read: the export's stand-ins would be taken for
+  the parties.
+- **Where it is kept** (`keepRoster`, `ROSTER_KEY`): in localStorage under
+  the real case number, the newest 300 cases, beside the hearings and the
+  typed blanks, which hold real names already. A roster naming fewer parties
+  never replaces a fuller one. Nothing is written into the case folder or
+  Text Files, so nothing of it is uploaded with the exports. Every name in it
+  came back through the key, so it is a name the key binds: where a draft
+  goes to Claude, the Claude extension fakes it like any other.
+- **In the picker** (`rosterValues`, `rosterChoices`, `startValues`'s
+  `given`): for the hearing chosen, by its case number, a blank named for a
+  role ({{Plaintiff}}, {{Defendants}}, {{Cross-complainant}}) is filled with
+  that side's names joined ("A and B", "A, B, and C") and marked "from the
+  caption"; what was typed for the hearing still wins, and a caption's value
+  is not remembered as typed. Who is moving is not the caption's to say, so
+  {{Moving party}} and every other blank the sheet does not fill offer the
+  parties as a list under the box (each party, then each side of two or more
+  as one). A line over the blanks names the roster.
+- **Not read:** a caption with no court's line; an uppercase "AND" between
+  two parties on a side named in the singular; a three-letter abbreviation
+  with a vowel in capitals ("ABC" becomes "Abc"). The blank can be typed over.
+
+Tests: `test-roster.mjs` (pure), `test-roster-screen.mjs` (a case folder in
+the reader, then the picker).
+
 Tests: `test-snippets.mjs` (pure), `test-text-blocks.mjs` (the picker in
 Chromium), `test-desktop.mjs` 11c.

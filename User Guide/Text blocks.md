@@ -24,6 +24,16 @@ open. Esc closes it.
 What you type for a hearing (the parties' names) is remembered for that
 hearing only, so the next block for the same hearing is already filled.
 
+## The parties
+
+Once a case folder has been open in the text reader with its key, PDF+ knows
+the case's parties from the caption. For a hearing in that case, a blank
+called Plaintiff, Defendant, Petitioner, Respondent, Cross-complainant or
+Cross-defendant (or the plural) is filled with that side's names, and every
+other blank, such as Moving party, lists the parties as you type. The line
+above the blanks shows who was found. Anything filled can be typed over. The
+names are kept in PDF+ only, never in the case folder.
+
 ## Writing your blocks
 
 **New block** opens the editor. A blank is a name in double braces:

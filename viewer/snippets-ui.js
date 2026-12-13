@@ -17,7 +17,10 @@
 // blocks (LIBRARY_KEY; until the owner changes one, the placeholders), the
 // hearing last chosen, and for each hearing the blanks typed for it
 // (VALUES_KEY), so a party's name typed once fills the next block of the
-// same hearing and never another case's.
+// same hearing and never another case's. The text reader leaves each case's
+// parties there too (roster.js ROSTER_KEY, read off a caption when the case
+// folder is open): a blank named for a role is filled from them, and every
+// other blank offers them as it is typed in.
 //
 // TENTATIVE SKELETONS (snippets.js, "Tentative skeletons") are blocks of the
 // group Skeleton that are always in the library. The one for the hearing
@@ -25,6 +28,7 @@
 // window starts on them, so that key and Enter is the whole insert.
 
 import * as S from "./snippets.js";
+import * as RO from "./roster.js";
 
 const $ = (id) => document.getElementById(id);
 const native = (() => { try { return window.pdfplusNative || (window.opener && window.opener.pdfplusNative) || null; } catch { return null; } })();
@@ -51,6 +55,10 @@ function saveLibrary() {
 }
 function loadHearings() {
   try { const l = JSON.parse(read(S.HEARINGS_KEY) || "[]"); return Array.isArray(l) ? l.filter((e) => e && typeof e.key === "string") : []; } catch { return []; }
+}
+/** The parties of the hearing's case, as the text reader read them off a caption ([] for none, or no hearing). */
+function loadParties() {
+  return hearing && hearing.caseNumber ? RO.rosterFor(read(RO.ROSTER_KEY) || "{}", hearing.caseNumber) : [];
 }
 function loadTyped() {
   try { return JSON.parse(read(S.VALUES_KEY) || "{}") || {}; } catch { return {}; }
@@ -135,9 +143,25 @@ function markCurrent() {
 
 // ---- The block in front -----------------------------------------------------
 
+/** The line naming the case's parties and the names each blank offers; returns the parties. */
+function drawParties() {
+  const parties = loadParties();
+  const line = $("parties"), dl = $("party-names");
+  line.hidden = !parties.length;
+  line.textContent = parties.length ? RO.rosterLine(parties) : "";
+  dl.textContent = "";
+  for (const c of RO.rosterChoices(parties)) {
+    const o = document.createElement("option");
+    o.value = c.value; o.label = c.label;
+    dl.appendChild(o);
+  }
+  return parties;
+}
+
 function show(b) {
   current = b || null;
   markCurrent();
+  const parties = drawParties();
   const box = $("fields");
   box.textContent = "";
   $("insert").disabled = $("copy").disabled = $("edit").disabled = !current;
@@ -148,8 +172,8 @@ function show(b) {
     $("preview").textContent = "";
     return;
   }
-  fields = S.startValues(current.text, { hearing, typed: S.typedFor(loadTyped(), hearing ? hearing.key : "") });
-  const FROM = { hearing: "from the sheet", typed: "typed before", block: "the block's own", day: "today" };
+  fields = S.startValues(current.text, { hearing, typed: S.typedFor(loadTyped(), hearing ? hearing.key : ""), given: RO.rosterValues(parties) });
+  const FROM = { hearing: "from the sheet", typed: "typed before", caption: "from the caption", block: "the block's own", day: "today" };
   fields.forEach((f, i) => {
     const id = "f" + i;
     const lab = document.createElement("label");
@@ -157,6 +181,8 @@ function show(b) {
     const cell = document.createElement("div"); cell.className = "cell";
     const inp = document.createElement("input");
     inp.type = "text"; inp.id = id; inp.value = f.value; inp.autocomplete = "off"; inp.spellcheck = false;
+    // Who is moving is not the caption's to say: the parties are offered, not filled.
+    if (parties.length && f.from !== "hearing" && f.from !== "day") inp.setAttribute("list", "party-names");
     const from = document.createElement("span"); from.className = "from"; from.textContent = FROM[f.from] || "";
     inp.addEventListener("input", () => { f.value = inp.value; f.from = "typed"; from.textContent = ""; drawPreview(); });
     inp.addEventListener("keydown", (e) => {
@@ -407,6 +433,8 @@ $("p-restore").addEventListener("click", () => {
 window.addEventListener("storage", (e) => {
   if (e.key === S.LIBRARY_KEY && $("editor").hidden) { lib = loadLibrary(); drawList(true); }
   if (e.key === S.HEARINGS_KEY) { hearings = loadHearings(); drawHearings(); show(current); }
+  // A case folder just opened in the reader: its parties, unless a blank is being typed in.
+  if (e.key === RO.ROSTER_KEY && !$("pick").hidden && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("#fields")) && !fields.some((f) => f.from === "typed" && !S.typedFor(loadTyped(), hearing ? hearing.key : "")[f.key])) show(current);
 });
 
 // PDF+'s skeleton key opens (or turns) the window to #skeleton.
