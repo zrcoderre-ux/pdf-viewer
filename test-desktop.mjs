@@ -679,6 +679,47 @@ try {
     check("…no path handed to the page", JSON.stringify(today).includes(downloads), false);
   }
 
+  // ── 11c. Text blocks: the picker, its settings, a block copied ────────────
+  console.log("11c. Text blocks: Home's button opens the picker on top; its key and paste settings are kept; Insert copies the filled block and puts the picker away");
+  {
+    // Pasting is switched off first: with it on (Windows) Insert presses
+    // Ctrl+V in whatever is in front, which here would be this test's window.
+    const set = await win.evaluate(() => window.pdfplusNative.blocksSet({ paste: false, keyOn: false }));
+    check("the settings as set", [set.key, set.keyOn, set.keyWorks, set.paste], ["Ctrl+Alt+B", false, false, false]);
+    check("…kept in settings.json", (() => { const j = JSON.parse(fs.readFileSync(path.join(profile, "settings.json"), "utf8")); return [j.blocksKey, j.blocksPaste]; })(), [false, false]);
+    check("…and the key held again when switched on, or said not to work", await win.evaluate(async () => { const r = await window.pdfplusNative.blocksSet({ keyOn: true }); return r.keyOn && typeof r.keyWorks === "boolean"; }), true);
+    await win.evaluate(() => window.pdfplusNative.blocksSet({ keyOn: false }));
+
+    const [picker] = await Promise.all([app.waitForEvent("window"), win.evaluate(() => document.getElementById("text-blocks").click())]);
+    watch(picker);
+    await picker.waitForSelector("#list .item");
+    check("the picker is the app's own page", picker.url(), "pdfplus://app/viewer/snippets.html");
+    const state = await app.evaluate(({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows().find((x) => /snippets\.html$/.test(x.webContents.getURL()));
+      return w ? { top: w.isAlwaysOnTop(), max: w.isMaximized(), small: w.getBounds().width <= 860 } : null;
+    });
+    check("…a small window on top, not a maximized one", state, { top: true, max: false, small: true });
+    check("…with the placeholders", await picker.$$eval("#list .item .n", (els) => els.length && els.every((e) => /placeholder/.test(e.textContent))), true);
+    await picker.click("#settings");
+    await picker.waitForFunction(() => !document.getElementById("p-native").hidden && document.getElementById("p-key-name").textContent);
+    check("its Settings show the key and paste switches as kept", await picker.evaluate(() => [document.getElementById("p-key").checked, document.getElementById("p-paste").checked]), [false, false]);
+    await picker.click("#p-done");
+    await picker.fill("#q", "bpnot");
+    await picker.keyboard.press("Enter");
+    await picker.keyboard.type("Globex, Inc.");
+    await picker.keyboard.press("Enter");
+    const copied = await until(() => app.evaluate(async ({ clipboard }) => {
+      const text = await clipboard.readText();
+      if (!/Globex/.test(text)) return false;
+      let html = "";
+      for (const it of await clipboard.read()) if (it.types.includes("text/html")) { const b = await it.getType("text/html"); html = typeof b === "string" ? b : await b.text(); }
+      return { text: text.split("\n\n").pop(), html: /<p>Globex, Inc\. is ordered/.test(html) };
+    }));
+    check("Insert copies the filled block, as text and for Word", copied, { text: "Globex, Inc. is ordered to give notice of this ruling.", html: true });
+    truthy("…and the picker goes away by itself", await until(() => app.evaluate(({ BrowserWindow }) => !BrowserWindow.getAllWindows().some((x) => /snippets\.html$/.test(x.webContents.getURL()))), 8000));
+    truthy("…leaving Home's window", await win.evaluate(() => !!document.getElementById("home-tab")));
+  }
+
   // ── 12. updates ───────────────────────────────────────────────────────────
   console.log("12. Home's Check for updates: up to date, then a newer release shown, downloaded, and the restart to install it counted down and cancelled");
   {
