@@ -25,6 +25,8 @@ const T = `stray line before any step
   block: lsdem, bpmc
   Guide: Demurrer notes | https://claude.ai/project/abc
   guide: Loose notes
+  skill: cite-worksheet
+  Claude: record-verification | Audit this draft against the papers.
 ? Is a motion to strike set with it?
   - Use the combined skeleton
     block: skdms
@@ -41,6 +43,9 @@ check("top level: step, question, step, step", O.map((x) => x.kind), ["step", "a
 check("a step's note, its lines kept", O[0].note, "Both sides.\nMore of the note.");
 check("its blocks", O[0].blocks, ["lsdem", "bpmc"]);
 check("its guides, with and without an address", O[0].guides, [{ title: "Demurrer notes", target: "https://claude.ai/project/abc" }, { title: "Loose notes", target: "" }]);
+check("its Claude skills, with and without words of its own", O[0].skills, [{ name: "cite-worksheet", prompt: "" }, { name: "record-verification", prompt: "Audit this draft against the papers." }]);
+check("what is copied for each", O[0].skills.map(G.skillPrompt), ["Use the cite-worksheet skill.", "Audit this draft against the papers."]);
+check("the Claude page opened: his project, never another site", ["https://claude.ai/project/abc", " https://claude.ai/chat/x ", "https://claude.ai/", "https://example.com/project/abc", "http://claude.ai/project/abc", "", null].map(G.claudeAddress), ["https://claude.ai/project/abc", "https://claude.ai/chat/x", G.CLAUDE_DEFAULT, G.CLAUDE_DEFAULT, G.CLAUDE_DEFAULT, G.CLAUDE_DEFAULT, G.CLAUDE_DEFAULT]);
 check("a question's Yes steps", O[1].yes.map((x) => x.text), ["Use the combined skeleton", "Are punitive damages at issue?", "Rule on both"]);
 check("a question under a question", O[1].yes[1].yes.map((x) => x.text), ["Address them"]);
 check("its No steps", O[1].no.map((x) => x.text), ["Use the demurrer's own"]);
@@ -109,6 +114,9 @@ const gone = G.guideRemoved(W, "mg-dem");
 check("one he deleted stays gone", [G.withStarters(gone).guides.some((g) => g.id === "mg-dem"), gone.removed], [false, ["mg-dem"]]);
 check("his own deleted is just gone", G.guideRemoved(lib, "a").removed, undefined);
 const back = G.restoreStarters({ guides: edited.guides.concat({ id: "own", name: "Own", text: "- x" }), removed: ["mg-mts"] });
+const kept = G.forStorage({ guides: edited.guides.concat({ id: "own", name: "Own", text: "- x" }), removed: ["mg-mts"] });
+check("stored: only what is his (an edited starter, his own, what he deleted)", [kept.guides.map((g) => g.id), kept.removed], [["mg-dem", "own"], ["mg-mts"]]);
+check("…so the rest are a later PDF+'s wording when read back", G.withStarters(kept).guides.filter((g) => G.isUnchangedStarter(g)).length, G.STARTER_GUIDES.length - 2);
 check("restore: as shipped, his own kept", [G.isUnchangedStarter(back.guides.find((g) => g.id === "mg-dem")), back.guides.some((g) => g.id === "mg-mts"), back.guides.some((g) => g.id === "own"), back.removed], [true, true, true, undefined]);
 
 console.log("6. the guide a hearing's motion picks");
@@ -128,7 +136,7 @@ for (const g of G.STARTER_GUIDES) {
   const lines = g.text.split("\n").filter((l) => l.trim());
   // Every line is a step, a question, a branch, a block or a guide: none fell to a note by a slip of the indent.
   check(`${g.name}: every line is read as what it is`, all.filter((x) => x.note).map((x) => x.note), []);
-  check(`${g.name}: its lines are all items or named lines`, lines.length, all.length + all.reduce((n, x) => n + (x.blocks.length ? 1 : 0) + x.guides.length, 0) + lines.filter((l) => /^\s*(yes|no):$/.test(l)).length);
+  check(`${g.name}: its lines are all items or named lines`, lines.length, all.length + all.reduce((n, x) => n + (x.blocks.length ? 1 : 0) + x.guides.length + x.skills.length, 0) + lines.filter((l) => /^\s*(yes|no):$/.test(l)).length);
   check(`${g.name}: every block is one PDF+ ships`, all.flatMap((x) => x.blocks).filter((r) => !G.blockFor(blocks, r)), []);
   check(`${g.name}: opens with its own skeleton`, all.flatMap((x) => x.blocks)[0], SKELETON_BLOCKS.find((b) => b.id === g.for).abbr);
   check(`${g.name}: no case, no section, no number of a statute or rule`, /§|\bv\.\s|\bCal\.|\bCode\b|\bCCP\b|\bCRC\b|\brule\s+\d|\d{3,}/i.test(g.text), false);

@@ -20,6 +20,11 @@ nothing.
 5. Where a step shows **Guide: (a title)**, clicking it opens that guide. A
    claude.ai address opens in a Chrome window of its own.
 
+6. Where a step shows **Claude: (a skill's name)**, clicking it copies what
+   to say ("Use the cite-worksheet skill.") and opens your Claude project in
+   a Chrome window. Paste it in the chat. Paste the project's address once
+   in **Settings**, under Your Claude project; until then a new chat opens.
+
 Ticks and answers are kept for each hearing. Another case on the same kind
 of motion starts clean. **Start over** clears the hearing in front.
 
@@ -32,6 +37,7 @@ of motion starts clean. **Start over** clears the hearing in front.
 | Y, N | Answer the question held (the same key again takes it back) |
 | B | Open the step's text block in the picker |
 | G | Open the step's guide |
+| C | Copy what to say for the step's Claude skill, and open your Claude project |
 | E | Edit the steps |
 | Esc | Close the window |
 
@@ -63,6 +69,8 @@ A guide is plain text:
 - `block:` names one of your text blocks by its short name or its name.
 - `guide:` names a subject matter guide and, after the bar, the address it
   opens.
+- `skill:` names one of your Claude skills. After a bar you can write what
+  to say to Claude instead of "Use the … skill."
 
 A tick is kept by the step's words: change a step's wording and its tick is
 cleared, change the lines around it and it stays.

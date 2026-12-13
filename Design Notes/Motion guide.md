@@ -57,8 +57,20 @@ answers lead to.
 - **A step's guide** opens only a web address (`isWebTarget`), by
   `window.open`, which the desktop shim sends to `openExternal`: a claude.ai
   page goes to a Chrome window of its own. One with no address is shown
-  dashed, "(no link yet)". Where the owner's subject matter guides live was
-  asked and not yet answered when this landed; a file on disk is not opened.
+  dashed, "(no link yet)". A file on disk is not opened.
+- **A step's Claude skill** (`skill: name`, or `skill: name | what to say`;
+  `skillRef`, `skillPrompt`). The owner (2026-12-13), of where his subject
+  matter guides live: "In Claude (skills or project files)", in his Claude
+  project "Draft Tentative Rulings". The chip copies what to say ("Use the
+  cite-worksheet skill." unless the line gives its own words) and opens his
+  Claude project, whose address he pastes once in Settings (`CLAUDE_KEY`;
+  `claudeAddress` takes a claude.ai page only, else a new chat). PDF+ types
+  nothing into Claude and sends nothing of a case: he pastes. The starters'
+  closing steps name three of his skills (cite-worksheet,
+  record-verification, chat-proofread) as a guess at where they fall.
+- **What is stored** (`forStorage`): a starter still as shipped is left out
+  of localStorage, so a later PDF+'s wording of it reaches him; an edited
+  one, his own guides and `removed` are kept.
 - **In PDF+** (`desktop/main.js`): `Control+Alt+G` (`applyGuideKey`,
   settings.json `guideKey`, on unless false), `openGuide` a narrow window at
   the right edge, NOT on top unless `guideOnTop` is true (it stays open

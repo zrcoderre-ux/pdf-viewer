@@ -22,6 +22,10 @@
 //                                        or its name), offered on the step
 //     guide: Demurrer notes | https://…  a subject matter guide: a title and,
 //                                        after the bar, where it opens
+//     skill: cite-worksheet              one of his Claude skills: its name
+//                                        (and, after a bar, what to say to
+//                                        Claude); the step copies that and
+//                                        opens his Claude project
 //   ? Is a motion to strike set with it?   a question, answered Yes or No
 //     - Use the combined skeleton        shown once the answer is Yes
 //     no:
@@ -56,6 +60,35 @@ const ASK_RE = /^\?\s*(.*)$/;
 const BRANCH_RE = /^(yes|no)\s*:\s*$/i;
 const BLOCK_RE = /^blocks?\s*:\s*(.+)$/i;
 const GUIDE_RE = /^(?:guide|link|see)\s*:\s*(.+)$/i;
+const SKILL_RE = /^(?:skills?|claude)\s*:\s*(.+)$/i;
+
+// The owner (2026-12-13), of where his subject matter guides live: "In
+// Claude (skills or project files)". So a step can name a skill, and the
+// window opens his Claude project (CLAUDE_KEY, set once in Settings) with
+// what to say there copied, for him to paste: PDF+ types nothing into Claude.
+export const CLAUDE_KEY = "pdfplusMotionGuideClaude";
+export const CLAUDE_DEFAULT = "https://claude.ai/new";
+
+/** `skill: name | what to say`: { name, prompt } (prompt "" where none is given). */
+export function skillRef(raw) {
+  const s = clean(raw);
+  const bar = s.indexOf("|");
+  return { name: clean(bar >= 0 ? s.slice(0, bar) : s).slice(0, 80), prompt: bar >= 0 ? clean(s.slice(bar + 1)).slice(0, 2000) : "" };
+}
+
+/** What is copied for a skill: the step's own words for Claude, else a line naming the skill. */
+export function skillPrompt(ref) {
+  return ref && ref.prompt ? ref.prompt : ref && ref.name ? `Use the ${ref.name} skill.` : "";
+}
+
+/** The Claude page a skill opens: the address kept in Settings where it is a claude.ai page, else a new chat. */
+export function claudeAddress(raw) {
+  try {
+    const u = new URL(clean(raw));
+    if (u.protocol === "https:" && /^claude\.ai$/i.test(u.hostname) && u.pathname.length > 1) return u.href;
+  } catch { /* the new chat */ }
+  return CLAUDE_DEFAULT;
+}
 
 /** A short, stable name for a line's words (FNV-1a), so a tick survives the lines round it being edited. */
 function hash(s) {
@@ -82,8 +115,8 @@ export function isWebTarget(target) {
 
 /**
  * An outline read into its items, top level first:
- *   { kind: "step", id, text, note, blocks: [ref], guides: [{ title, target }], items: [sub-steps] }
- *   { kind: "ask",  id, text, note, blocks, guides, yes: [items], no: [items] }
+ *   { kind: "step", id, text, note, blocks: [ref], guides: [{ title, target }], skills: [{ name, prompt }], items: [sub-steps] }
+ *   { kind: "ask",  id, text, note, blocks, guides, skills, yes: [items], no: [items] }
  * A line that is neither a step, a question nor one of the named lines is
  * the note of the item above it (before any item, it is dropped).
  */
@@ -122,17 +155,18 @@ export function parseOutline(text) {
       while (stack.length > 1 && stack[stack.length - 1].indent >= indent) stack.pop();
       const parent = stack[stack.length - 1];
       const item = ask
-        ? { kind: "ask", id: idOf("ask", words), text: words, note: "", blocks: [], guides: [], yes: [], no: [], indent }
-        : { kind: "step", id: idOf("step", words), text: words, note: "", blocks: [], guides: [], items: [], indent };
+        ? { kind: "ask", id: idOf("ask", words), text: words, note: "", blocks: [], guides: [], skills: [], yes: [], no: [], indent }
+        : { kind: "step", id: idOf("step", words), text: words, note: "", blocks: [], guides: [], skills: [], items: [], indent };
       if (parent.kind === "ask") parent[branch.get(parent) || "yes"].push(item); else parent.items.push(item);
       stack.push(item);
       last = item;
       continue;
     }
     if (!last) continue;
-    const b = BLOCK_RE.exec(body), g = b ? null : GUIDE_RE.exec(body);
+    const b = BLOCK_RE.exec(body), g = b ? null : GUIDE_RE.exec(body), k = b || g ? null : SKILL_RE.exec(body);
     if (b) { for (const r of b[1].split(",").map(clean).filter(Boolean)) if (!last.blocks.includes(r)) last.blocks.push(r); }
     else if (g) { const r = guideRef(g[1]); if (r.title) last.guides.push(r); }
+    else if (k) { const r = skillRef(k[1]); if (r.name) last.skills.push(r); }
     else last.note = last.note ? last.note + "\n" + body : body;
   }
   const strip = (items) => items.map((it) => {
@@ -373,6 +407,10 @@ const CLOSING = `- Write the disposition line, and CONCLUSION in the same words
 - Say who gives notice
   block: bpnot
 - Check every citation and every record cite
+  skill: cite-worksheet
+  skill: record-verification
+- Proofread the draft
+  skill: chat-proofread
 - Run the Leftover check on the finished draft (Ctrl+Alt+J)`;
 const LEAVE = `? Is any part of it sustained or granted?
   ? Is leave to amend at issue?
@@ -604,6 +642,17 @@ export function withStarters(lib) {
   return normalizeGuides({ guides: l.guides.concat(STARTER_GUIDES.filter((g) => !have.has(g.id) && !gone.has(g.id))), removed: l.removed });
 }
 
+/**
+ * The library as it is stored: a starter still word for word as shipped is
+ * left out, so a later PDF+'s wording of it reaches the owner; one he
+ * edited, his own guides and `removed` are kept.
+ */
+export function forStorage(lib) {
+  const l = normalizeGuides(lib);
+  const guides = l.guides.filter((g) => !isUnchangedStarter(g));
+  return l.removed ? { version: GUIDES_VERSION, guides, removed: l.removed } : { version: GUIDES_VERSION, guides };
+}
+
 /** The library without `id`, noted as deleted where it is a starter guide. */
 export function guideRemoved(lib, id) {
   const l = normalizeGuides(lib);
@@ -628,6 +677,7 @@ for: sk-other
   A line under a step with no mark is its note.
   block: lsdem
   guide: Title of a reference | https://address-to-open
+  skill: name-of-a-claude-skill
 ? A question answered Yes or No
   - A step shown only when the answer is Yes
   ? A question asked only when the first answer is Yes
@@ -639,7 +689,7 @@ Rules: one guide per "# Name" line. "- " starts a step, "? " a question. Two
 spaces of indent put a line under the one above. "no:" (at the indent of a
 question's steps) starts its No steps. "block:" names one of my text blocks
 by its short name. "guide:" names a reference and, after the bar, the address
-it opens. The "for:" line ties the guide to a kind of motion: sk-dem, sk-mts,
+it opens. "skill:" names one of my Claude skills to run at that step. The "for:" line ties the guide to a kind of motion: sk-dem, sk-mts,
 sk-dem-mts, sk-msj, sk-msa, sk-slapp, sk-arb, sk-fees, sk-setaside, or
 sk-other for anything else. Keep each step to one line: what to look at or
 decide, not the law itself.`;
