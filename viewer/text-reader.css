@@ -1548,6 +1548,14 @@ li:hover > .reorder-btns, li:focus-within > .reorder-btns, .pm-order-panel .reor
 #ss-panel .ss-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; user-select: none; }
 #ss-panel .ss-chip { font-size: 11px; border: 1px solid var(--btn-border); border-radius: 10px; padding: 0 7px; color: var(--accent); cursor: pointer; text-decoration: none; }
 :root:not([data-theme="light"]) #ss-panel .ss-chip { color: #8fb4f5; }
+#ss-panel col.ss-c-briefs { width: 190px; }
+#ss-panel .ss-uncited[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+#ss-panel .ss-uncited:disabled { opacity: 0.5; cursor: default; }
+#ss-panel .ss-brief { font-size: 12px; line-height: 1.7; }
+#ss-panel .ss-brief-name { font-weight: 600; }
+#ss-panel .ss-nobrief { display: inline-block; font-size: 12px; white-space: nowrap; border: 1px solid #c62828; color: #c62828; border-radius: 10px; padding: 0 8px; }
+:root:not([data-theme="light"]) #ss-panel .ss-nobrief { border-color: #ef8a80; color: #ef8a80; }
+#ss-panel .ss-wait { color: var(--text-muted); }
 #ss-panel .ss-empty { color: var(--text-muted); padding: 18px 10px; }
 #ss-panel .ss-foot { padding: 6px 10px; border-top: 1px solid var(--btn-border); color: var(--text-muted); font-size: 12px; }
 @media print { #ss-panel { display: none !important; } }
