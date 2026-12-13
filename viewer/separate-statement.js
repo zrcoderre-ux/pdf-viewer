@@ -271,17 +271,20 @@ const fold = (s) => String(s || "").toLowerCase();
 /**
  * The rows to show: those under `group` ("all", "disputed", "undisputed",
  * "other") that hold every word of `query`, in the order `sort` says —
- * { by: "order" | "n" | "status" | "fact" | "evidence" | "response" | "reply",
+ * { by: "order" | "n" | "status" | "fact" | "evidence" | "response" | "reply" | "briefs",
  * dir: 1 | -1 }. "order" is the statement's own; every other order falls
  * back to it, so equal rows stay as the statement has them. `textOf(row,
  * field)` gives the text a row is searched and sorted by (the screen's, where
- * it shows the real names); the row's own by default.
+ * it shows the real names); the row's own by default. `only(row)`, where
+ * given, is one more test a row must pass, and `briefsOf(row)` the number the
+ * "briefs" order sorts by (how many brief pages cite the fact: fact-cites.js).
  */
-export function viewRows(rows, { group = "all", query = "", sort = { by: "order", dir: 1 }, textOf = (r, f) => r[f] } = {}) {
+export function viewRows(rows, { group = "all", query = "", sort = { by: "order", dir: 1 }, textOf = (r, f) => r[f], only = null, briefsOf = () => 0 } = {}) {
   const words = fold(query).split(/\s+/).filter(Boolean);
   const FIELDS = ["fact", "evidence", "response", "reply"];
   let out = rows.filter((r) => {
     if (group !== "all" && (!r.status || statusGroup(r.status) !== group)) return false;
+    if (only && !only(r)) return false;
     if (!words.length) return true;
     const hay = fold((r.n != null ? r.n + " " : "") + FIELDS.map((f) => textOf(r, f)).join(" "));
     return words.every((w) => hay.includes(w));
@@ -291,6 +294,7 @@ export function viewRows(rows, { group = "all", query = "", sort = { by: "order"
     const val = (r) => {
       if (by === "n") return r.n == null ? Infinity : r.n;
       if (by === "status") return r.status ? STATUS.indexOf(r.status) : STATUS.length;
+      if (by === "briefs") return briefsOf(r);
       return fold(textOf(r, by));
     };
     const cmp = (a, b) => {
