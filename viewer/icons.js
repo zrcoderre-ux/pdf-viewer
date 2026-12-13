@@ -58,6 +58,7 @@ const P = {
   "initials": '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="m6 15 2-6 2 6M6.7 13h2.6"/><path d="M13.5 9v6h2.3a1.5 1.5 0 0 0 0-3h-2.3 2a1.5 1.5 0 0 0 0-3z"/>',
   "check": '<path d="M20 6 9 17l-5-5"/>',
   "check-square": '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m8 12 3 3 5-6"/>',
+  "list-checks": '<path d="m3 6 1.5 1.5L7 5"/><path d="m3 12 1.5 1.5L7 11"/><path d="m3 18 1.5 1.5L7 17"/><path d="M11 6h10"/><path d="M11 12h10"/><path d="M11 18h10"/>',
   "dot": '<circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/>',
   "calendar": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
   "calendar-plus": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M12 13v5M9.5 15.5h5"/>',

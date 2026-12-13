@@ -72,7 +72,8 @@ contextBridge.exposeInMainWorld("pdfplusNative", {
   // Text blocks (main.js, "Text blocks"): the picker opened, a filled block
   // copied and (from the picker) pasted into the program in front, the
   // picker closed, and its two settings.
-  openBlocks: () => ipcRenderer.invoke("pdfplus:blocks-open"),
+  // (`find`, from a step of the Motion guide: the block to open it on.)
+  openBlocks: (find) => ipcRenderer.invoke("pdfplus:blocks-open", typeof find === "string" ? find.slice(0, 120) : ""),
   blocksInsert: (p) => {
     const b = p && typeof p === "object" ? p : {};
     return ipcRenderer.invoke("pdfplus:blocks-insert", { text: String(b.text || ""), html: String(b.html || ""), paste: b.paste === true });
@@ -85,6 +86,18 @@ contextBridge.exposeInMainWorld("pdfplusNative", {
     if (typeof b.keyOn === "boolean") out.keyOn = b.keyOn;
     if (typeof b.paste === "boolean") out.paste = b.paste;
     return ipcRenderer.invoke("pdfplus:blocks-set", out);
+  },
+  // Motion guide (main.js, "Motion guide"): its window opened and closed, and
+  // its key's and on-top settings.
+  openGuide: () => ipcRenderer.invoke("pdfplus:guide-open"),
+  guideClose: () => ipcRenderer.invoke("pdfplus:guide-close"),
+  guideSettings: () => ipcRenderer.invoke("pdfplus:guide-settings"),
+  guideSet: (p) => {
+    const b = p && typeof p === "object" ? p : {};
+    const out = {};
+    if (typeof b.keyOn === "boolean") out.keyOn = b.keyOn;
+    if (typeof b.onTop === "boolean") out.onTop = b.onTop;
+    return ipcRenderer.invoke("pdfplus:guide-set", out);
   },
   // Leftover check (main.js, "Leftover check"): its window opened and closed,
   // the clipboard read for it (the draft the owner copied), a find's words
