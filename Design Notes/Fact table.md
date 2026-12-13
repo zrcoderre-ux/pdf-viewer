@@ -63,9 +63,53 @@ anything: every step below is a rule over the export's text.
   cite links that name a source are left out of it; a screenshot fakes the
   table with the rest of the chrome (`swapChrome`). Nothing is written to any
   file.
+- **The briefs** (`viewer/fact-cites.js`; `ssReadBriefs`, the Briefs column;
+  `test-fact-cites.mjs`, `test-fact-briefs-screen.mjs`). The owner,
+  2026-12-13, of "Fact-to-brief cross-reference. In the fact table, show
+  which brief pages argue each UMF, so you can see disputed facts nobody
+  discusses": "do the rest". With a case folder open, each of its exports
+  that is a brief is read for cites to numbered facts and the column lists,
+  a brief a line, the pages citing the row's number; a page opens the
+  brief's PDF there (`ssOpenBrief`; its export in the reader where it has no
+  PDF). A disputed row no brief cites says "No brief cites it"; Not in a
+  brief filters to the uncited rows inside the status filter chosen, and the
+  heading sorts by how many pages cite a row.
+  - *Which file is a brief* (`isBriefName`): not a separate statement (by
+    name, or one that parses as one), and not a paper its name LEADS with
+    that is no argument (declaration, exhibit, deposition, order, objections,
+    RJN: PDF-Linker's `_XR_NOT_CITING_RE` and a few more). "Notice of Motion
+    and Motion; Memorandum; Declaration of …" leads with the motion and is
+    read. A name saying neither is read, since a folder names its briefs as
+    it likes. PDF-Linker's own list of citing files is not used: its
+    `Cited Pages.json` holds record cites and stops at "UMF" on purpose
+    (`_XR_ABBR_STOP`), so this reads the exports itself and no format
+    changes.
+  - *What a cite is* (`findFactCites`): a label, then numbers. Labels: the
+    abbreviations in capitals (UMF, UF, SSUF, SUF, DSS, PSS, SS … and AMF,
+    AUF, PAMF … for the additional facts), or words in any case
+    ("Undisputed Material Fact", "Separate Statement, Fact No."); bare
+    "Fact" only before "No.". Numbers: one, a range ("3-5", "3 through 5",
+    all of it, never backwards or over 400 wide), a list ("3, 5 and 7"), a
+    list's number taken only where a delimiter follows it, so "(UMF 3; 14
+    Cal.App.4th 100)" is fact 3 alone. "12:3" is a page and line. A cite
+    broken over a line's end is read (`pageText` drops the gutter numbers
+    and joins the lines).
+  - *Which row* (`argued`, `sectionsAdditional`): a cite to the additional
+    facts counts for a row of the statement's second section alone (or of a
+    one-section statement whose header or file name says "additional"), any
+    other for the moving party's alone.
+  - Read when the table is opened, each brief again only where its file's
+    stamp has changed (`ssBriefs.memo`); a document with unsaved edits in
+    the store is read from there. A brief's name is shown as the reader
+    shows names and copied as the file has it.
 
 Residual, and stated. The table is read from the document as last opened or
 saved, so an edit typed since is not in it until then. Two sections that
 number their facts alike share their cites' labels, so a placed cite the text
-does not hold may be offered on both rows of that number. A statement with no
+does not hold may be offered on both rows of that number. The Briefs column
+finds a cite, not an argument: a brief that discusses a fact without its
+number, by "id." or by a label not listed is not found, and a party's own
+label for its additional facts that does not say so ("PMF 3") counts for the
+moving party's fact of that number. The grammar was written from the common
+California forms with no filing to measure it on. A statement with no
 ruled grid, or one PDF-Linker could not fold into cells, shows no button.

@@ -234,7 +234,7 @@ function splitFor(tab) {
       primary: () => tab.iframe.contentWindow,
       choices: () => tabs.filter((t) => t !== tab && !t.text).map(tabChoice).filter(Boolean),
       choicesLabel: "Open in other tabs",
-      wire: (w) => w.addEventListener("keydown", newWindowKey, true),
+      wire: (w) => { w.addEventListener("keydown", newWindowKey, true); w.addEventListener("keydown", caseSwitchKey, true); },
     });
     tab.split.setVisible(tab.id === activeId && !homeOpen);
   }
@@ -460,7 +460,7 @@ function newTab({ initialLabel, file, handle, text, dir, page = 0, focus = true,
   iframe.src = text ? READER_SRC : VIEWER_SRC;
   // Ctrl+N is the app's wherever the keyboard is, and it is mostly in a tab.
   iframe.addEventListener("load", () => {
-    try { iframe.contentWindow.addEventListener("keydown", newWindowKey, true); } catch { /* not ours */ }
+    try { iframe.contentWindow.addEventListener("keydown", newWindowKey, true); iframe.contentWindow.addEventListener("keydown", caseSwitchKey, true); } catch { /* not ours */ }
   });
   viewsEl.appendChild(iframe);
   const { btn, labelEl } = makeTabButton(id, initialLabel || "Loading…", !!text);
@@ -1524,6 +1524,7 @@ async function renderCaseFoldersNow() {
   // did not hold joins `rows`, so its status and place in line are read too.
   const sheet = await loadSheet();
   const hv = await hearingItems(rows, sheet, dl, dlState, now);
+  switchData = { hearings: sheet.hearings, items: hv.items, places: hv.places || [], sheetState: sheet.state };
   hv.briefing = dlState === "ok" && sheet.hearings.length ? await readBriefing(dl) : { entries: [], at: 0, none: true };
   // A hearing the sheet gives no link: one from another row of its case, or
   // the calendar E-Court Suite read (fillEcourtLinks), for its eCourt button.
@@ -2435,6 +2436,7 @@ function setupNeeded(what, on) {
   };
   const keysRedraw = () => {
     keysItemText();
+    caseSwitchTitle();
     if (!homeKeysOn()) holdHearing(null);
     hearingsShown = "";
     if (homeOpen || !tabs.length) renderCaseFolders();
@@ -3262,6 +3264,204 @@ document.addEventListener("keydown", (e) => {
     else shellToast(`No eCourt link for ${hg.caseNumber || hg.caseName}.`, 4000);
   } else row.__open();
 });
+// ---- Home: find a case (Ctrl+K) -------------------------------------------------
+//
+// The owner (2026-12-13) approved "a search box (Ctrl+K) that jumps to any
+// case by number or party name". The box (Find case in the tab strip, or
+// Ctrl+K from Home or any tab) searches every hearing on the sheet, listed
+// on Home now or not, and every case folder Home knows (hearing-sheet.js,
+// caseSearch). Enter or a click goes to the hearing's row on Home and holds
+// it there, showing it first where a filter, Show off calendar or Show
+// previous hid it; Ctrl+Enter or the result's folder button opens the case
+// folder through the row's own openIt, and its eCourt button is openEcourt:
+// nothing is opened a second way. A folder with no hearing has only its
+// folder to open. Ctrl+K is one of Home's keys and goes with them when they
+// are switched off; the strip button stays.
+let switchData = null;
+let switchDlg = null;
+const isFolderPlace = (p) => !!p && (p.kind === "folder" || p.kind === "opened") && !!(p.handle || (p.row && p.row.handle));
+function caseSwitchTitle() {
+  const b = document.getElementById("case-switch");
+  if (b) b.title = "Find a case: type a case number or a party's name to go to its hearing on Home, or open its folder" + (homeKeysOn() ? " (Ctrl+K)" : "");
+}
+caseSwitchTitle();
+function caseSwitchKey(e) {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key !== "k" && e.key !== "K") || !homeKeysOn()) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (switchDlg) switchDlg.__close(); else openCaseSwitch();
+}
+document.addEventListener("keydown", caseSwitchKey);
+document.getElementById("case-switch")?.addEventListener("click", () => openCaseSwitch());
+
+/** Everything the box searches: the sheet's hearings, then the folders none of the listed hearings stands on. */
+function caseSwitchEntries() {
+  if (!switchData || !hearingLib) return [];
+  const taken = new Set();
+  const entries = switchData.hearings.map((hg) => {
+    const it = switchData.items.find((x) => x.hg === hg);
+    const place = it && isFolderPlace(it.place) ? it.place : null;
+    if (place) taken.add(place);
+    return { kind: "hearing", hg, number: hg.caseNumber || "", name: hg.caseName || "", motion: hg.motion || "", folder: place ? place.name : "", date: hg.date || 0, mark: hg.mark || "" };
+  });
+  const seen = new Set();
+  for (const p of switchData.places) {
+    if (!isFolderPlace(p) || taken.has(p)) continue;
+    const key = (p.chain || [p.name]).join("/") + "|" + (p.root ? p.root.name : "");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    entries.push({ kind: "folder", place: p, number: hearingLib.caseNumbersIn(p.name).join(" "), name: p.name });
+  }
+  return entries;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function openPlaceFolder(p) {
+  const h = p.handle || (p.row && p.row.handle);
+  if (!(await permitted(h, "readwrite", true))) return;
+  try { await openCaseFolder(h, { inWindow: true }); }
+  catch { shellToast(`“${p.name}” could not be opened — it may have been moved or deleted.`, 5000); renderCaseFolders(); }
+}
+/** The hearing's row on Home, shown first where the list hides it; null where Home does not list it at all. */
+async function showHearingRow(hg) {
+  const key = noteKey(hg);
+  const find = () => hearingRows().find((r) => r.__selKey === key) || null;
+  showHome(true);
+  let row = find();
+  if (!row) {
+    const today = new Date().setHours(0, 0, 0, 0);
+    hearingFilter = "";
+    if (hg.mark === "off") hearingsAll = true;
+    if (hg.date && hg.date < today) hearingsPast = true;
+    hearingsShown = "";
+    renderCaseFolders();
+    for (let i = 0; i < 80 && !(row = find()); i++) await sleep(50);
+  }
+  if (!row) return null;
+  holdHearing(row, { scroll: false });
+  row.scrollIntoView({ block: "center" });
+  row.classList.remove("switch-hit");
+  void row.offsetWidth;
+  row.classList.add("switch-hit");
+  setTimeout(() => row.classList.remove("switch-hit"), 1600);
+  return row;
+}
+async function caseSwitchGo(entry, what) {
+  if (entry.kind === "folder") { await openPlaceFolder(entry.place); return; }
+  const hg = entry.hg;
+  if (what === "ecourt") { openEcourt(hg); return; }
+  const row = await showHearingRow(hg);
+  if (row) { if (what === "open") row.__open(); return; }
+  // Home lists no hearing that far back: its folder, where one still stands.
+  const place = hearingLib.findPlace(hg, (switchData ? switchData.places : []).filter(isFolderPlace));
+  const said = `${hg.caseNumber || hg.caseName}${hg.date ? " of " + hearingLib.shortDate(hg.date, Date.now()) : ""} is on the sheet (${hg.sheet}, row ${hg.row}) but too far back for Home's list`;
+  if (place) { shellToast(`${said}; opening its folder, ${place.name}.`, 6000); await openPlaceFolder(place); }
+  else shellToast(`${said}, and no folder of its case was found.`, 7000);
+}
+async function openCaseSwitch() {
+  if (switchDlg) { switchDlg.querySelector("input").focus(); return; }
+  if (!hearingLib) hearingLib = await import("./viewer/hearing-sheet.js");
+  if (switchDlg) return;
+  const dlg = document.createElement("dialog");
+  switchDlg = dlg;
+  dlg.className = "case-switch-dialog";
+  dlg.innerHTML = `<div class="cs-top">${icon("search", { size: 17 })}<input type="text" role="combobox" aria-expanded="true" aria-controls="cs-list" aria-label="Find a case" placeholder="Case number or party name" autocomplete="off" spellcheck="false"></div><div id="cs-list" class="cs-list" role="listbox" aria-label="Cases"></div><p class="cs-foot"></p>`;
+  const input = dlg.querySelector("input");
+  const listEl = dlg.querySelector(".cs-list");
+  const foot = dlg.querySelector(".cs-foot");
+  let found = [], at = 0, waiting = !switchData;
+  const close = () => { if (switchDlg !== dlg) return; switchDlg = null; dlg.close(); dlg.remove(); };
+  dlg.__close = close;
+  const go = (entry, what) => { close(); caseSwitchGo(entry, what).catch((e) => { console.warn(e); shellToast(String((e && e.message) || e), 6000); }); };
+  const mark = () => {
+    [...listEl.children].forEach((el, i) => { el.classList.toggle("at", i === at); el.setAttribute("aria-selected", i === at ? "true" : "false"); });
+    const el = listEl.children[at];
+    if (el) { el.scrollIntoView({ block: "nearest" }); input.setAttribute("aria-activedescendant", el.id); } else input.removeAttribute("aria-activedescendant");
+  };
+  const draw = () => {
+    const now = Date.now();
+    const all = caseSwitchEntries();
+    found = hearingLib.caseSearch(all, input.value, now, 12);
+    at = Math.min(at, Math.max(0, found.length - 1));
+    listEl.textContent = "";
+    found.forEach((en, i) => {
+      const el = document.createElement("div");
+      el.className = "cs-row" + (en.kind === "hearing" && en.mark ? " mark-" + en.mark : "");
+      el.id = "cs-row-" + i;
+      el.setAttribute("role", "option");
+      const main = document.createElement("span");
+      main.className = "cs-main";
+      const num = document.createElement("span");
+      num.className = "cs-num";
+      const name = document.createElement("span");
+      name.className = "cs-name";
+      const sub = document.createElement("span");
+      sub.className = "cs-sub";
+      const btns = document.createElement("span");
+      btns.className = "cs-btns";
+      const btn = (iconName, label, title, what) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.tabIndex = -1;
+        b.innerHTML = `${icon(iconName, { size: 15 })}<span>${label}</span>`;
+        b.title = title;
+        b.addEventListener("click", (e) => { e.stopPropagation(); go(en, what); });
+        btns.appendChild(b);
+      };
+      if (en.kind === "hearing") {
+        const hg = en.hg;
+        const lead = en.number ? new RegExp("^\\s*" + en.number + "(?![A-Za-z0-9])[\\s,:;-]*", "i") : null;
+        num.textContent = en.number;
+        name.textContent = lead && lead.test(en.name) ? en.name.replace(lead, "") : en.name;
+        const when = hg.date ? hearingLib.dayText(hg.date, now) : hg.dateText || "No date";
+        sub.textContent = [when, en.motion, en.mark === "done" ? "Done" : en.mark === "off" ? "Off calendar" : "", en.folder && en.folder !== en.name ? "Folder: " + en.folder : ""].filter(Boolean).join(" · ");
+        el.title = `Go to this hearing on Home (Enter)${en.folder ? "; open its case folder (Ctrl+Enter)" : "; look for its case folder (Ctrl+Enter)"}\nFrom the hearings sheet: ${hg.sheet}, row ${hg.row}.`;
+        if (hearingLib.ecourtUrlOf(hg)) btn("external", "eCourt", "Open this case's eCourt page in a Chrome window", "ecourt");
+        btn(en.folder ? "folder" : "search", en.folder ? "Folder" : "Find folder…", en.folder ? `Open ${en.folder}, the whole case folder, in a window of its own (Ctrl+Enter)` : "Pick this case's folder (Ctrl+Enter)", "open");
+      } else {
+        const p = en.place;
+        const lead = en.number ? new RegExp("^\\s*" + en.number.split(" ")[0] + "(?![A-Za-z0-9])[\\s,:;-]*", "i") : null;
+        num.textContent = lead && lead.test(en.name) ? en.number.split(" ")[0] : "";
+        name.textContent = num.textContent ? en.name.replace(lead, "") || en.name : en.name;
+        sub.textContent = "Case folder, no hearing on the sheet" + (p.inTree && p.chain && p.chain.length > 1 ? " · in " + p.chain.slice(0, -1).join(" › ") : p.inTree && p.root ? " · in " + p.root.name : "");
+        el.title = `Open ${en.name}, the whole case folder, in a window of its own (Enter)`;
+        btn("folder", "Folder", el.title, "open");
+      }
+      main.append(num, name);
+      el.append(main, sub, btns);
+      el.addEventListener("click", () => go(en, "show"));
+      el.addEventListener("mousemove", () => { if (at !== i) { at = i; mark(); } });
+      listEl.appendChild(el);
+    });
+    mark();
+    foot.textContent = waiting ? "Reading Home's lists…"
+      : !all.length ? "No hearings sheet is linked and no case folder is listed yet: nothing to search."
+        : !found.length ? "No case matches. Every word typed must be in its number, a party's name or its folder's name."
+          : "Enter: go to it on Home · Ctrl+Enter: open its folder · ↑ ↓ · Esc";
+  };
+  input.addEventListener("input", () => { at = 0; draw(); });
+  dlg.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (found.length) { at = (at + (e.key === "ArrowDown" ? 1 : found.length - 1)) % found.length; mark(); }
+    } else if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      if (found[at]) go(found[at], e.ctrlKey || e.metaKey ? "open" : "show");
+    }
+  });
+  dlg.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });
+  document.body.appendChild(dlg);
+  dlg.showModal();
+  input.focus();
+  draw();
+  // Home's lists as they stand now: read again behind the box, and at once
+  // where this window has not drawn Home yet (a document opened first).
+  const before = switchData;
+  renderCaseFolders();
+  for (let i = 0; i < 200 && switchDlg === dlg && switchData === before; i++) await sleep(50);
+  if (switchDlg === dlg) { waiting = false; draw(); }
+}
+
 /** A row button as the selected case's bar shows it: its icon, then its name in words. */
 function labelTools(el) {
   for (const b of el.matches(".ci-ico") ? [el] : el.querySelectorAll(".ci-ico")) {
@@ -3436,7 +3636,7 @@ async function hearingItems(rows, sheet, dl, dlState, now) {
     const p = it ? it.place : hearingLib.findPlace(h, places);
     return p && (p.kind === "folder" || p.kind === "opened");
   }).length;
-  return { items, all, open, shownAll, downloaded, pastCount: pastShown.length, matched: new Set(owner.keys()) };
+  return { items, all, open, shownAll, downloaded, pastCount: pastShown.length, matched: new Set(owner.keys()), places };
 }
 
 // The folder's status and the Claude run take the room their widest row
@@ -3938,6 +4138,19 @@ async function renderHearings(sheet, hv, dlState, now, line) {
         badge.textContent = `⚠ ${set.length} motions`;
         badge.title = `${set.length} motions set ${hg.date ? new Date(hg.date).toLocaleDateString() : "that day"}, each worked up apart in eCourt:\n` + set.map((e) => "• " + (e.motionType || "motion")).join("\n");
         b.querySelector(".ci-name-line").appendChild(badge);
+      }
+    }
+    // The other motions set in the case, on other days (E-Court Suite's
+    // `otherMotions`): said quietly by the name, for the context before the
+    // work starts, so not on a row done or off calendar.
+    if (!hg.mark) {
+      const also = hearingLib.otherMotionsChip(hearingLib.otherMotions(briefingsOf(hg, hv.briefing), hearingLib.isoOfDay(new Date(now))));
+      if (also) {
+        const chip = document.createElement("span");
+        chip.className = also.count > 1 ? "ci-also-chip count" : "ci-also-chip";
+        chip.textContent = also.text;
+        chip.title = also.title;
+        b.querySelector(".ci-name-line").appendChild(chip);
       }
     }
     // A new filing posted on eCourt and not downloaded (newFilingFlags).

@@ -385,6 +385,30 @@ body.case-dragging .tree-node:not(.leaf):not(.tree-more) { outline: 1px dashed v
 .home-form-dialog .hf-actions button:hover, .home-form-dialog .hf-actions button:focus-visible { background: var(--c-card-hover); }
 .home-form-dialog .hf-actions .hf-ok { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent, #fff); }
 .home-form-dialog .hf-actions .hf-ok:hover, .home-form-dialog .hf-actions .hf-ok:focus-visible { background: var(--c-accent); filter: brightness(1.08); }
+/* Find case (Ctrl+K): a search box over Home or a document, its results under it. */
+.case-switch-dialog { width: min(680px, 94vw); max-height: 80vh; margin-top: 12vh; padding: 0; border: 1px solid var(--c-border-strong); border-radius: var(--r-md, 10px); background: var(--c-card); color: var(--c-text); box-shadow: var(--shadow-pop); overflow: hidden; }
+.case-switch-dialog[open] { display: flex; flex-direction: column; }
+.case-switch-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+.case-switch-dialog .cs-top { display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--c-border); color: var(--c-text-2); }
+.case-switch-dialog input { flex: 1; min-width: 0; height: 46px; border: 0; outline: 0; background: transparent; color: var(--c-text); font: inherit; font-size: 16px; }
+.case-switch-dialog .cs-list { overflow-y: auto; padding: 4px; }
+.case-switch-dialog .cs-list:empty { display: none; }
+.cs-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+.cs-row.at { background: var(--c-accent-soft); }
+.cs-main { display: flex; gap: 8px; min-width: 0; font-size: 14px; }
+.cs-num { flex: none; font-variant-numeric: tabular-nums; color: var(--c-text-2); }
+.cs-num:empty { display: none; }
+.cs-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.cs-sub { grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--c-text-2); }
+.cs-row.mark-off .cs-name, .cs-row.mark-done .cs-name { font-weight: 400; color: var(--c-text-2); }
+.cs-btns { grid-column: 2; grid-row: 1 / span 2; display: inline-flex; gap: 6px; }
+.cs-btns button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 1px solid var(--c-border-strong); border-radius: 6px; background: var(--c-card); color: inherit; font-size: 12px; cursor: pointer; }
+.cs-btns button:hover { border-color: var(--c-accent); color: var(--c-accent); }
+.case-switch-dialog .cs-foot { margin: 0; padding: 8px 14px; border-top: 1px solid var(--c-border); font-size: 12px; color: var(--c-text-2); }
+/* The hearing Find case went to, shown for a moment. */
+.home-app .hearing-row.switch-hit { animation: switch-hit 1.6s ease-out; }
+@keyframes switch-hit { from { background: var(--c-accent-soft); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .home-app .hearing-row.switch-hit { animation: none; } }
 .share-log-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .sl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--c-border); }
 .sl-title { font-weight: 600; }
@@ -1135,6 +1159,13 @@ body { font-variant-numeric: tabular-nums; }
   height: 19px; padding: 0 6px; border-radius: var(--r-xs); background: transparent;
   border: 1px solid var(--c-bad); color: var(--c-bad); font-size: 10.5px; font-weight: 650; letter-spacing: 0.05em;
 }
+/* The other motions set in the case: context, not a warning, so neutral. */
+.ci-also-chip {
+  flex: 0 1 auto; min-width: 0; align-self: center; display: inline-block; height: 19px; line-height: 17px; margin-left: 8px; padding: 0 6px;
+  border-radius: var(--r-xs); background: transparent; border: 1px solid var(--c-border-strong); color: var(--c-text-2);
+  font-size: 11px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default;
+}
+.ci-also-chip.count { flex: none; }
 .ci-motions-chip, :root:not([data-theme="light"]) .ci-motions-chip {
   height: 19px; padding: 0 6px; border-radius: var(--r-xs); background: transparent;
   border: 1px solid var(--c-warn-fill); color: var(--c-warn); font-size: 11px; font-weight: 600;

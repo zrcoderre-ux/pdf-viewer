@@ -381,6 +381,26 @@ the next hearing still to work. Every button works as before. To switch the
 keys off, pick **Turn keyboard shortcuts off** in the settings menu at the
 right of the tab strip; the same item turns them on again.
 
+## Find case
+
+**Find case** in the tab strip, or **Ctrl+K** from Home or from any document,
+opens a search box. Type a case number (all or part of it) or a party's name;
+several words narrow it, in any order. It searches every hearing on your
+sheet, including ones off calendar, already past or hidden by a filter, and
+every case folder Home knows.
+
+| In the box | What it does |
+|---|---|
+| **↑ ↓** | Moves through the results. |
+| **Enter**, or a click on a result | Goes to that hearing on Home and holds it, showing it first if the list hid it. **E** and **O** then work on it. |
+| **Ctrl+Enter**, or the result's **Folder** button | Opens its case folder, as Open case folder does. |
+| The result's **eCourt** button | Opens its eCourt page in the case's Chrome window. |
+| **Esc**, or Ctrl+K again | Closes the box. |
+
+A case folder with no hearing on the sheet is listed too, and Enter opens it.
+Ctrl+K goes off with the other keys (**Turn keyboard shortcuts off**); the
+Find case button always works.
+
 ## How long a case took
 
 PDF+ quietly logs the time you spend with each case folder open. Once a
