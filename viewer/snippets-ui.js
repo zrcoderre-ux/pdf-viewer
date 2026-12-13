@@ -18,6 +18,11 @@
 // hearing last chosen, and for each hearing the blanks typed for it
 // (VALUES_KEY), so a party's name typed once fills the next block of the
 // same hearing and never another case's.
+//
+// TENTATIVE SKELETONS (snippets.js, "Tentative skeletons") are blocks of the
+// group Skeleton that are always in the library. The one for the hearing
+// chosen is listed first, and opened at #skeleton (PDF+'s skeleton key) the
+// window starts on them, so that key and Enter is the whole insert.
 
 import * as S from "./snippets.js";
 
@@ -38,7 +43,7 @@ let editing = null;     // the block in the editor (null: a new one)
 
 function loadLibrary() {
   const raw = read(S.LIBRARY_KEY);
-  return raw == null ? S.normalizeLibrary({ blocks: S.PLACEHOLDER_BLOCKS }) : S.normalizeLibrary(raw);
+  return S.withSkeletons(raw == null ? { blocks: S.PLACEHOLDER_BLOCKS } : raw);
 }
 function saveLibrary() {
   lib = S.normalizeLibrary(lib);
@@ -75,13 +80,17 @@ function drawHearings() {
 $("hearing").addEventListener("change", () => {
   hearing = hearings.find((e) => e.key === $("hearing").value) || null;
   write(HEARING_KEY, hearing ? hearing.key : "");
-  show(current);
+  // On the skeletons as the key left them: the new hearing's own comes up.
+  drawList(!onSkeletons());
 });
 
 // ---- The list ---------------------------------------------------------------
 
+const onSkeletons = () => $("q").value.trim().toLowerCase() === S.SKELETON_QUERY;
+
 function drawList(keep) {
-  shown = S.search(lib.blocks, $("q").value);
+  // The hearing's own skeleton ahead of the others, wherever skeletons show.
+  shown = S.skeletonFirst(S.search(lib.blocks, $("q").value), hearing ? S.skeletonFor(hearing.motion) : "");
   const list = $("list");
   list.textContent = "";
   const grouped = !$("q").value.trim();
@@ -316,6 +325,8 @@ $("e-delete").addEventListener("click", () => {
   deleteArmed = 0;
   $("e-delete").textContent = "Delete block";
   lib.blocks = lib.blocks.filter((x) => x !== editing);
+  // A built-in skeleton deleted is noted, or the next window would bring it back.
+  lib = S.skeletonRemoved(lib, editing.id);
   saveLibrary();
   current = null;
   view("pick");
@@ -335,6 +346,7 @@ async function drawPrefs() {
   if (!s) { $("p-native").hidden = true; return; }
   $("p-key").checked = !!s.keyOn;
   $("p-key-name").textContent = s.key;
+  $("p-skeleton-key").textContent = s.skeletonKey ? ` (and the tentative skeletons with ${s.skeletonKey})` : "";
   const note = $("p-key-note");
   note.className = "hint" + (s.keyOn && !s.keyWorks ? " warn" : "");
   note.textContent = s.keyOn && !s.keyWorks
@@ -366,13 +378,29 @@ $("p-file").addEventListener("change", async () => {
   try { text = await f.text(); } catch { text = ""; }
   if (!S.isLibraryText(text)) { $("p-status").textContent = `${f.name} is not a file of text blocks.`; return; }
   // The placeholders are not the owner's: an import onto them alone replaces them.
-  const mine = read(S.LIBRARY_KEY) == null ? { blocks: [] } : lib;
+  const mine = read(S.LIBRARY_KEY) == null ? { blocks: lib.blocks.filter((b) => b.group === S.SKELETON_GROUP), removed: lib.removed } : lib;
   const r = S.mergeLibraries(mine, text);
   if (!r.added && !r.replaced) { $("p-status").textContent = `${f.name} holds no block with a name and text.`; return; }
   lib = r.lib;
   saveLibrary();
   drawList(false);
   $("p-status").textContent = `${r.added} added, ${r.replaced} replaced.`;
+});
+// Asked on the button itself, like Delete: it undoes the owner's edits.
+let restoreArmed = 0;
+$("p-restore").addEventListener("click", () => {
+  if (Date.now() - restoreArmed > 4000) {
+    restoreArmed = Date.now();
+    $("p-restore").textContent = "Press again to restore";
+    setTimeout(() => { $("p-restore").textContent = "Restore the skeletons"; }, 4000);
+    return;
+  }
+  restoreArmed = 0;
+  $("p-restore").textContent = "Restore the skeletons";
+  lib = S.restoreSkeletons(lib);
+  saveLibrary();
+  drawList(false);
+  $("p-skeleton-status").textContent = `The ${S.SKELETON_BLOCKS.length} skeletons are as PDF+ ships them.`;
 });
 
 // Another window changed the blocks or the hearings: this one follows.
@@ -381,6 +409,16 @@ window.addEventListener("storage", (e) => {
   if (e.key === S.HEARINGS_KEY) { hearings = loadHearings(); drawHearings(); show(current); }
 });
 
+// PDF+'s skeleton key opens (or turns) the window to #skeleton.
+function atSkeletons() {
+  if (location.hash !== "#skeleton") return false;
+  try { history.replaceState(null, "", location.pathname + location.search); } catch { /* the hash stays */ }
+  $("q").value = S.SKELETON_QUERY;
+  return true;
+}
+window.addEventListener("hashchange", () => { if (atSkeletons()) { view("pick"); drawList(false); } });
+
 drawHearings();
+atSkeletons();
 drawList(false);
 view("pick");

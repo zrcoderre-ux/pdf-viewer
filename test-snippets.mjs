@@ -4,7 +4,7 @@
 //
 // Run: node test-snippets.mjs   (from the repo root). Every name is invented.
 
-import { fieldsOf, fill, longDate, hearingEntry, hearingEntries, hearingLabel, autoValue, startValues, normalizeLibrary, normalizeBlock, isLibraryText, exportText, mergeLibraries, search, rememberValues, typedFor, PLACEHOLDER_BLOCKS, VALUES_MAX, LIBRARY_FILE } from "./viewer/snippets.js";
+import { fieldsOf, fill, longDate, hearingEntry, hearingEntries, hearingLabel, autoValue, startValues, normalizeLibrary, normalizeBlock, isLibraryText, exportText, mergeLibraries, search, rememberValues, typedFor, PLACEHOLDER_BLOCKS, VALUES_MAX, LIBRARY_FILE, SKELETON_BLOCKS, SKELETON_GROUP, withSkeletons, skeletonRemoved, restoreSkeletons, skeletonFor, skeletonFirst, isBuiltInSkeleton } from "./viewer/snippets.js";
 
 let fails = 0, passes = 0;
 function check(label, got, want) {
@@ -103,6 +103,50 @@ check("all kept as written", ph.length, PLACEHOLDER_BLOCKS.length);
 check("each says it is a placeholder", ph.every((b) => /placeholder/i.test(b.name) && /^\[Placeholder\./.test(b.text)), true);
 check("each has a short name of its own", new Set(ph.map((b) => b.abbr)).size, ph.length);
 check("none cites anything", ph.some((b) => /§|\bCal\.|\bCode\b|\d{4}\)/.test(b.text)), false);
+
+console.log("9. bold and underlining, for a skeleton's headings");
+const marks = fill("**NATURE OF PROCEEDINGS:** Hearing on *Demurrer*.\n\nI. __Protected Activity__\n\nSign: ________ and * * *", {});
+check("Word gets them", marks.html, "<p><b>NATURE OF PROCEEDINGS:</b> Hearing on <i>Demurrer</i>.</p><p>I. <u>Protected Activity</u></p><p>Sign: ________ and * * *</p>");
+check("the text has no marks, and a signature line stays", marks.text, "NATURE OF PROCEEDINGS: Hearing on Demurrer.\n\nI. Protected Activity\n\nSign: ________ and * * *");
+
+console.log("10. tentative skeletons");
+const sks = normalizeLibrary({ blocks: SKELETON_BLOCKS }).blocks;
+check("all kept as written, in their group", [sks.length, sks.every((b) => b.group === SKELETON_GROUP && isBuiltInSkeleton(b.id))], [SKELETON_BLOCKS.length, true]);
+check("each has a short name of its own, and none a placeholder's", new Set(sks.map((b) => b.abbr).concat(ph.map((b) => b.abbr))).size, sks.length + ph.length);
+const ORDER = ["NATURE OF PROCEEDINGS", "BACKGROUND", "REQUEST FOR JUDICIAL NOTICE", "LEGAL STANDARD", "CONCLUSION"];
+check("the sections in the owner's order", sks.every((b) => { const t = fill(b.text, {}).text; let at = -1; return ORDER.every((h) => { const i = t.indexOf(h, at + 1); const ok = i > at; at = i; return ok; }); }), true);
+check("the disposition line right under NATURE OF PROCEEDINGS, and again as the CONCLUSION, word for word", sks.every((b) => { const ps = fill(b.text, {}).text.split("\n\n"); return /^The .+ is \[ \]/.test(ps[1]) && ps[ps.length - 1] === ps[1] && ps[ps.length - 2] === "CONCLUSION"; }), true);
+check("ANALYSIS, or the two sections of a combined matter", sks.map((b) => /\n\nANALYSIS\n\n/.test(b.text) ? "A" : /\n\nDEMURRER\n\n[^]*\n\nMOTION TO STRIKE\n\n/.test(b.text) ? "D+S" : "?").join(" "), "A A D+S A A A A A A A");
+check("objections only where there is evidence", sks.filter((b) => !/EVIDENTIARY OBJECTIONS/.test(b.text)).map((b) => b.id), ["sk-dem", "sk-mts", "sk-dem-mts"]);
+check("only NATURE OF PROCEEDINGS is bold", sks.every((b) => (fill(b.text, {}).html.match(/<b>[^<]*<\/b>/g) || []).join() === "<b>NATURE OF PROCEEDINGS:</b>"), true);
+check("they state no law: no case, no section number, no year", sks.some((b) => /§\s*\d|\bCal\.|\d{4}\)|\bv\.\s/.test(b.text)), false);
+check("Enter alone inserts one: every blank but a hearing's has a value offered", sks.every((b) => startValues(b.text, {}).every((f) => f.value || f.key === "motion")), true);
+check("the roles as the house writes the filings", fill(sks[0].text, Object.fromEntries(startValues(sks[0].text, {}).map((f) => [f.key, f.value]))).text.includes("Defendant filed a Demurrer. Plaintiff filed an Opposition."), true);
+const other = sks.find((b) => b.id === "sk-other");
+check("another motion is named from the hearing", fill(other.text, Object.fromEntries(startValues(other.text, { hearing: { motion: "Motion to Compel Further Responses" } }).map((f) => [f.key, f.value]))).text.split("\n\n").slice(0, 2), ["NATURE OF PROCEEDINGS: Hearing on Motion to Compel Further Responses.", "The Motion to Compel Further Responses is [ ]."]);
+
+console.log("11. the skeletons in the library");
+const mine = { blocks: [{ id: "x1", name: "Mine", group: "Boilerplate", text: "Mine." }] };
+const withSk = withSkeletons(mine);
+check("always there, beside the owner's blocks", [withSk.blocks.length, withSk.blocks[0].name], [1 + SKELETON_BLOCKS.length, "Mine"]);
+check("adding twice adds none", withSkeletons(withSk).blocks.length, withSk.blocks.length);
+const edited = withSkeletons({ blocks: [{ id: "sk-dem", name: "Demurrer", group: SKELETON_GROUP, abbr: "skdem", text: "My own sections." }] });
+check("one the owner edited is left as he wrote it", [edited.blocks.find((b) => b.id === "sk-dem").text, edited.blocks.length], ["My own sections.", SKELETON_BLOCKS.length]);
+const gone = skeletonRemoved(withSk, "sk-fees");
+check("one deleted stays gone", [gone.removed, withSkeletons(JSON.stringify(gone)).blocks.some((b) => b.id === "sk-fees")], [["sk-fees"], false]);
+check("…through an import", withSkeletons(mergeLibraries(gone, { blocks: [{ name: "New", text: "New." }] }).lib).blocks.some((b) => b.id === "sk-fees"), false);
+check("a block of the owner's deleted is not noted", skeletonRemoved(withSk, "x1").removed, undefined);
+const shipped = restoreSkeletons(withSkeletons(JSON.stringify(skeletonRemoved(edited, "sk-fees"))));
+check("Restore: as shipped, the deleted one back, the owner's blocks kept", [shipped.blocks.find((b) => b.id === "sk-dem").text === SKELETON_BLOCKS[0].text, shipped.blocks.some((b) => b.id === "sk-fees"), shipped.removed, restoreSkeletons(withSk).blocks[0].name], [true, true, undefined, "Mine"]);
+check("the file Export writes carries them", JSON.parse(exportText(withSk)).blocks.length, withSk.blocks.length);
+
+console.log("12. the skeleton for a hearing's motion");
+check("by the sheet's wording", ["Demurrer", "Dem", "DEMURRER - WITH MOTION TO STRIKE", "Dem/MTS", "Motion to Strike", "Motion to Strike or Tax Costs", "MSJ", "Motion for Summary Judgment or, in the Alternative, Summary Adjudication", "Motion for Summary Adjudication", "Special Motion to Strike (anti-SLAPP)", "Motion to Compel Arbitration", "Motion to Compel Further Responses", "Motion for Attorney Fees", "Motion for Attorney's Fees", "Motion to Vacate Default", "Motion to Set Aside/Vacate Default Judgment", "Demand for Jury", ""].map(skeletonFor),
+  ["sk-dem", "sk-dem", "sk-dem-mts", "sk-dem-mts", "sk-mts", "sk-other", "sk-msj", "sk-msj", "sk-msa", "sk-slapp", "sk-arb", "sk-other", "sk-fees", "sk-fees", "sk-setaside", "sk-setaside", "sk-other", ""]);
+const all = search(withSk.blocks, "");
+check("it is listed first of the skeletons, the rest where they stood", [skeletonFirst(all, "sk-msj").map((b) => b.id).slice(0, 3), skeletonFirst(all, "sk-msj").length], [["x1", "sk-msj", all[1].id], all.length]);
+check("no hearing, or a skeleton deleted: the list as it was", [skeletonFirst(all, "").map((b) => b.id), skeletonFirst(all, "sk-nope").map((b) => b.id)], [all.map((b) => b.id), all.map((b) => b.id)]);
+check("the key's search finds the skeletons and nothing else", search(withSk.blocks, "skeleton").length, SKELETON_BLOCKS.length);
 
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);
