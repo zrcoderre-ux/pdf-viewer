@@ -2671,6 +2671,10 @@ covers what a long export costs to scan. `test-rules.html`, opened over http,
 reads the drawn boxes' geometry back out of a page, and `test-columns.html`
 where a two-column line's pieces stand side by side.
 
+## Fact table
+
+Where a document on screen is a separate statement, **▦ Fact table** lays its facts out as a table: the fact, its evidence, the response's status, the response and the reply, each in a column of its own. **Disputed** shows only the facts the response disputes, outright or in part; the search box shows the rows holding every word typed, in any column; a click on a heading sorts by it, a second click reverses it and a third puts the statement's own order back. A fact's number goes to that fact in the text. A cite PDF-Linker placed in a PDF is a link that opens that PDF at the cited page; one it could not place is underlined in dots, and is matched under 🔖 Cited pages. The status is read from the response's opening words only ("Undisputed", "Disputed", "Objection"); a response that opens with none of them reads Unclear. A copy out of the table is written in the pseudonyms. The table needs the statement's grid to be ruled in the PDF, which is how PDF-Linker reads its rows.
+
 ## Cited pages
 
 PDF-Linker bookmarks each PDF at the pages the folder's separate statements and briefs cite: a **Cited** branch in the PDF's bookmarks, one entry per citing document, and under it one per cited page ("p. 45 (UMF 4, 7)"). A cite it cannot place is never guessed. With the case folder open, **🔖 Cited pages** lists the sources it could not place, each with the cites as written. Pick the PDF a source is, the PDF pages it runs from and to, and how its pages are numbered, then **Match**: the bookmarks are written into that PDF at once, and the match is kept for every later run. **Remove** takes a match back.

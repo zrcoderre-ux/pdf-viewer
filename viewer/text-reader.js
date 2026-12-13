@@ -70,6 +70,7 @@ import { keyLibrary, storeKey, fillKeySelect, keyIds } from "./key-library.js";
 import * as RD from "./redact.js";
 import { buildRedactedPdf, readBadLayerPages, markBadLayerInBytes, setCitedBranchInBytes, pageCount as pdfPageCount } from "./pdf-edit.js";
 import * as CP from "./cited-pages.js";
+import * as SS from "./separate-statement.js";
 import * as XW from "./xlsx-write.js";
 import * as pdfjsLib from "../pdfjs/build/pdf.mjs";
 import { fontDocument, fontCanvas, renderPageOnto, pageOutputScale, watchPixelRatio } from "./pdf-fonts.js";
@@ -22444,6 +22445,297 @@ if (citedBtn) {
   document.addEventListener("mousedown", (e) => { if (!citedPop.hidden && !citedPop.contains(e.target) && e.target !== citedBtn) closeCitedPop(); });
 }
 
+// ── FACT TABLE: a separate statement's facts as a table ─────────────────────
+//
+// The owner (2026-12-13), of a "separate statement table view. Parse the UMF
+// columns into a sortable grid with fact, evidence, and response, and filter
+// to 'Disputed' only": "do it". PDF-Linker writes each row of a separate
+// statement's grid as one line of cells behind pipes; separate-statement.js
+// reads those lines into rows (the fact, its evidence, the response, the
+// reply, and whether the response disputes the fact, by its opening words).
+// ▦ Fact table is shown where a document on screen holds one, and lays the
+// rows out over the pages: a filter by status, a search of every column, a
+// sort by any column's heading, and the fact's number going to its page.
+//
+// A cite in a row that PDF-Linker placed in a PDF (`Cited Pages.json`, CITED
+// PAGES above, with the matches made here) is a link that opens that PDF at
+// the cited page, the page its `Cited` bookmark stands on; one it could not
+// place is underlined in dots and points to 🔖 Cited pages.
+//
+// Real names: the table shows what the pages show (the key's real names,
+// unless Show fakes is on), each one a span that remembers its pseudonym. A
+// copy out of the table is written in the pseudonyms, as a copy out of a page
+// is, and a screenshot fakes the table with the rest of the chrome
+// (swapChrome). Nothing here is written anywhere.
+const ssBtn = $("ss-btn"), ssPanel = $("ss-panel");
+let ssMemo = null; // { doc, pages, members, list }
+const ssView = { name: "", group: "all", query: "", sort: { by: "order", dir: 1 } };
+/** The separate statements on screen: [{ name, from, st }], one per document that holds one. */
+function ssStatements() {
+  if (!doc) return [];
+  if (ssMemo && ssMemo.doc === doc && ssMemo.pages === doc.pages.length && ssMemo.members === reel.length) return ssMemo.list;
+  const members = reel.length ? reel : [{ name: fileName, from: 0, count: doc.pages.length }];
+  const list = [];
+  for (const m of members) {
+    let st = null;
+    try { st = SS.parseStatement(doc.pages.slice(m.from, m.from + m.count)); } catch { st = null; }
+    if (st) list.push({ name: m.name, from: m.from, count: m.count, st });
+  }
+  ssMemo = { doc, pages: doc.pages.length, members: reel.length, list };
+  return list;
+}
+function refreshSsBtn() {
+  if (!ssBtn) return;
+  const any = ssStatements().length > 0;
+  ssBtn.hidden = !any;
+  if (!ssPanel.hidden) { if (any) renderSs(); else closeSs(); }
+}
+function closeSs() { if (ssPanel) { ssPanel.hidden = true; ssPanel.replaceChildren(); } }
+/** The PDF a statement's export was made from, by name: what `Cited Pages.json` knows it as. */
+function ssPdfName(cur) {
+  for (let i = cur.from; i < cur.from + cur.count; i++) if (pdfSources[i]) return pdfSources[i].name;
+  return pdfForName(cur.name) || "";
+}
+/** A cell's text as the pages show it: [{ s, fake }], `fake` the pseudonym the file has there. */
+function ssAtoms(text) {
+  if (!text) return [];
+  if (!rev || settings.showFakes) return [{ s: text, fake: null }];
+  return PK.translateRuns(rev, text).map((r) => (r.t === "swap" ? { s: r.to, fake: r.from } : { s: r.s, fake: null })).filter((a) => a.s);
+}
+const ssCiteName = (c) => (c.key === "ex" ? "" : c.source + ", ") + CP.locatorText(c);
+const ssCiteTip = (c) => `${ssCiteName(c)}: opens ${c.to.file} at PDF page ${c.to.page + 1}`;
+function ssOpenCite(c) {
+  const src = folderPdfs.find((p) => p.name === c.to.file);
+  if (!src) { toast(`${c.to.file} is not in the case folder open.`, { error: true }); return; }
+  openPdfSrcInTab(src, c.to.page + 1);
+}
+/** A link to a placed cite's page. `text` null: the link takes the cite's own words (ssFill). */
+function ssCiteLink(c, cls, text) {
+  const a = citedEl("a", cls, text);
+  a.href = "#";
+  a.title = ssCiteTip(c);
+  a.addEventListener("click", (e) => { e.preventDefault(); ssOpenCite(c); });
+  return a;
+}
+/**
+ * Fill a cell with its text: each real name a span that remembers its
+ * pseudonym, each cite of `spans` (SS.citeSpans, over the text as shown) a
+ * link to its page or, unplaced, a dotted underline.
+ */
+function ssFill(el, atoms, spans) {
+  let at = 0, si = 0, open = null;
+  const put = (s, fake) => {
+    if (!s) return;
+    const into = open ? open.el : el;
+    if (fake == null) { into.append(s); return; }
+    const sp = citedEl("span", "ss-pn", s);
+    sp.dataset.ssfake = fake;
+    sp.title = "In the file: " + fake;
+    into.append(sp);
+  };
+  const step = () => {
+    if (open && at >= open.end) {
+      // The other places one cite names ("¶¶ 4, 7"), each a link of its own.
+      for (const c of open.more) { const more = citedEl("span", "", " "); more.dataset.nocopy = "1"; more.append(ssCiteLink(c, "ss-chip", CP.locatorText(c))); el.append(more); }
+      open = null; si++;
+    }
+    if (!open && si < spans.length && at >= spans[si].start) {
+      const placed = spans[si].cites.filter((c) => c.to);
+      const seen = new Set(placed.length ? [placed[0].to.file + "|" + placed[0].to.page] : []);
+      const more = placed.slice(1).filter((c) => { const k = c.to.file + "|" + c.to.page; if (seen.has(k)) return false; seen.add(k); return true; });
+      let node;
+      if (placed.length) node = ssCiteLink(placed[0], "ss-cite", null);
+      else { node = citedEl("span", "ss-cite open"); node.title = "Not placed in a PDF yet: match its source under 🔖 Cited pages."; }
+      el.append(node);
+      open = { end: spans[si].end, el: node, more };
+    }
+  };
+  for (const a of atoms) {
+    let pos = 0;
+    while (pos < a.s.length) {
+      step();
+      const next = open ? open.end : si < spans.length ? spans[si].start : Infinity;
+      const take = a.fake != null ? a.s.length - pos : Math.min(a.s.length - pos, next - at);
+      put(a.s.slice(pos, pos + take), a.fake);
+      pos += take; at += take;
+    }
+  }
+  step();
+  if (open) { at = open.end; step(); }
+}
+const SS_COLS = [["n", "#"], ["fact", "Fact"], ["evidence", "Evidence"], ["status", "Status"], ["response", "Response"], ["reply", "Reply"]];
+const SS_GROUPS = [["all", "All"], ["disputed", "Disputed"], ["undisputed", "Undisputed"], ["other", "Other"]];
+function renderSs() {
+  const list = ssStatements();
+  if (!list.length) return closeSs();
+  const cur = list.find((x) => x.name === ssView.name) || list.find((x) => x === ssCurrentOf(list)) || list[0];
+  ssView.name = cur.name;
+  const st = cur.st;
+  if (!st.hasResponse) ssView.group = "all";
+  const pdfName = ssPdfName(cur);
+  const cites = cited && pdfName ? citedNow() : [];
+  // What each cell shows, made once: the search and the sort read it too.
+  const cells = new Map();
+  const cell = (r, f) => {
+    const k = r.id + "|" + f;
+    let c = cells.get(k);
+    if (!c) { const atoms = ssAtoms(r[f]); c = { atoms, text: atoms.map((a) => a.s).join("") }; cells.set(k, c); }
+    return c;
+  };
+  const rows = SS.viewRows(st.rows, { group: ssView.group, query: ssView.query, sort: ssView.sort, textOf: (r, f) => cell(r, f).text });
+  const counts = SS.statusCounts(st.rows);
+  const keepFocus = document.activeElement && document.activeElement.classList.contains("ss-search");
+
+  const head = citedEl("div", "ss-head");
+  head.append(citedEl("span", "ss-title", "Fact table"));
+  if (list.length > 1) {
+    const pick = citedEl("select", "ss-doc");
+    pick.title = "The separate statements on screen";
+    for (const x of list) pick.append(new Option(shownDocName(TD.docLabel(x.name)), x.name));
+    pick.value = cur.name;
+    pick.addEventListener("change", () => { ssView.name = pick.value; ssView.group = "all"; ssView.query = ""; ssView.sort = { by: "order", dir: 1 }; renderSs(); });
+    head.append(pick);
+  } else head.append(citedEl("span", "ss-docname", shownDocName(TD.docLabel(cur.name))));
+  if (st.hasResponse) {
+    const filters = citedEl("span", "ss-filters");
+    for (const [g, word] of SS_GROUPS) {
+      const b = citedEl("button", "", `${word} ${counts[g]}`);
+      b.dataset.group = g;
+      b.setAttribute("aria-pressed", String(ssView.group === g));
+      b.disabled = g !== "all" && !counts[g];
+      b.title = g === "all" ? "Every fact" : g === "disputed" ? "The facts the response disputes, outright or in part" : g === "undisputed" ? "The facts the response does not dispute, with or without a qualification" : "The facts whose response is an objection alone, is missing, or opens with neither word";
+      b.addEventListener("click", () => { ssView.group = g; renderSs(); });
+      filters.append(b);
+    }
+    head.append(filters);
+  }
+  const search = citedEl("input", "ss-search");
+  search.type = "search";
+  search.placeholder = "Search the facts…";
+  search.title = "Show the rows holding every word typed, in any column";
+  search.value = ssView.query;
+  search.addEventListener("input", () => { ssView.query = search.value; renderSs(); });
+  head.append(search);
+  head.append(citedEl("span", "ss-count", rows.length === st.rows.length ? `${rows.length} fact${rows.length === 1 ? "" : "s"}` : `${rows.length} of ${st.rows.length} facts`));
+  const close = citedEl("button", "ss-close", "Close");
+  close.addEventListener("click", closeSs);
+  head.append(close);
+
+  const cols = SS_COLS.filter(([f]) => (f !== "status" && f !== "response" || st.hasResponse) && (f !== "reply" || st.hasReply));
+  const table = citedEl("table");
+  const group = citedEl("colgroup");
+  for (const [f] of cols) group.append(citedEl("col", "ss-c-" + f));
+  const thead = citedEl("thead"), hr = citedEl("tr");
+  for (const [f, word] of cols) {
+    const th = citedEl("th"), b = citedEl("button", "", word);
+    const on = ssView.sort.by === f;
+    th.setAttribute("aria-sort", on ? (ssView.sort.dir === 1 ? "ascending" : "descending") : "none");
+    if (on) b.append(citedEl("span", "ss-arrow", ssView.sort.dir === 1 ? "▲" : "▼"));
+    b.dataset.sort = f;
+    b.title = on && ssView.sort.dir === -1 ? "Back to the statement's own order" : f === "status" ? "Sort by status: the disputed facts first" : `Sort by ${f === "n" ? "number" : word.toLowerCase()}`;
+    // A column goes up, then down, then back to the statement's own order.
+    b.addEventListener("click", () => { ssView.sort = !on ? { by: f, dir: 1 } : ssView.sort.dir === 1 ? { by: f, dir: -1 } : { by: "order", dir: 1 }; renderSs(); });
+    th.append(b);
+    hr.append(th);
+  }
+  thead.append(hr);
+  const tbody = citedEl("tbody");
+  for (const r of rows) {
+    const tr = citedEl("tr");
+    tr.dataset.id = String(r.id);
+    const mine = SS.rowCites(cites, pdfName, r.n);
+    const found = new Set();
+    let evidenceTd = null;
+    for (const [f] of cols) {
+      const td = citedEl("td", "ss-" + f);
+      if (f === "n") {
+        const go = citedEl("button", "", r.n == null ? "·" : String(r.n));
+        go.title = "Go to this fact in the text";
+        go.addEventListener("click", () => { const p = doc && doc.pages[cur.from + r.page]; closeSs(); if (p) goToPageFromList(p); });
+        td.append(go);
+        if (r.section > 0) { const part = citedEl("span", "ss-part", "part " + (r.section + 1)); part.title = "The statement's count starts again here (its additional facts)"; td.append(part); }
+      } else if (f === "status") {
+        if (r.status) td.append(citedEl("span", "ss-pill " + r.status, SS.STATUS_WORDS[r.status]));
+      } else {
+        const c = cell(r, f);
+        const spans = mine.length ? SS.citeSpans(c.text, mine) : [];
+        for (const s of spans) for (const x of s.cites) found.add(x);
+        ssFill(td, c.atoms, spans);
+        if (f === "evidence") evidenceTd = td;
+      }
+      tr.append(td);
+    }
+    // A placed cite whose words the row's text does not hold as written
+    // (a line's hyphen, a name shown as its fake): still a way to its page.
+    const loose = mine.filter((c) => c.to && !found.has(c));
+    if (loose.length && evidenceTd) {
+      const chips = citedEl("div", "ss-chips");
+      chips.dataset.nocopy = "1";
+      const seen = new Set();
+      for (const c of loose) {
+        const k = c.to.file + "|" + c.to.page + "|" + ssCiteName(c);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        chips.append(ssCiteLink(c, "ss-chip", ssCiteName(c)));
+      }
+      evidenceTd.append(chips);
+    }
+    tbody.append(tr);
+  }
+  table.append(group, thead, tbody);
+  const body = citedEl("div", "ss-body");
+  body.append(table);
+  if (!rows.length) body.append(citedEl("p", "ss-empty", ssView.query ? "No fact holds those words." : "No fact stands under this filter."));
+  const placed = cites.filter((c) => c.from === pdfName && c.to).length;
+  const foot = citedEl("div", "ss-foot", "Status is read from the response's opening words. "
+    + (placed ? "An underlined cite opens its PDF at the cited page." : cited ? "No cite of this statement is placed in a PDF yet: see 🔖 Cited pages." : "Cites link to their pages once PDF-Linker's full run has listed them."));
+  const scroll = ssPanel.querySelector(".ss-body");
+  const top = scroll ? scroll.scrollTop : 0;
+  ssPanel.replaceChildren(head, body, foot);
+  ssPanel.hidden = false;
+  body.scrollTop = top;
+  if (keepFocus) { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }
+}
+/** Of the statements on screen, the one being read; null where the page read is no statement's. */
+function ssCurrentOf(list) {
+  const i = readingPage();
+  return list.find((x) => i >= x.from && i < x.from + x.count) || null;
+}
+/** A copied stretch of the table as text: its rows a line each, the cells apart by tabs. */
+function ssFragText(frag) {
+  const trs = [...frag.querySelectorAll("tr")];
+  const flat = (n) => n.textContent.replace(/\s+/g, " ").trim();
+  if (trs.length) return trs.map((tr) => [...tr.children].map(flat).join("\t")).join("\n");
+  // One row's cells, selected from inside it.
+  const tds = [...frag.children].filter((n) => n.tagName === "TD" || n.tagName === "TH");
+  return tds.length ? tds.map(flat).join("\t") : frag.textContent;
+}
+if (ssBtn) {
+  ssBtn.addEventListener("click", () => {
+    if (!ssPanel.hidden) { closeSs(); return; }
+    // Opened on the statement being read, where one is.
+    const here = ssCurrentOf(ssStatements());
+    if (here && here.name !== ssView.name) { ssView.name = here.name; ssView.group = "all"; ssView.query = ""; ssView.sort = { by: "order", dir: 1 }; }
+    renderSs();
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !ssPanel.hidden) { e.preventDefault(); closeSs(); } });
+  // A copy out of the table goes in the pseudonyms, as a copy out of a page does.
+  ssPanel.addEventListener("copy", (e) => {
+    const sel = document.getSelection();
+    if (!sel || !sel.rangeCount || sel.isCollapsed || !e.clipboardData) return;
+    if (e.target && e.target.nodeType === 1 && e.target.closest("input")) return; // the search box's own text
+    const frag = sel.getRangeAt(0).cloneContents();
+    for (const n of frag.querySelectorAll("[data-nocopy]")) n.remove();
+    const shown = ssFragText(frag);
+    for (const n of frag.querySelectorAll("[data-ssfake]")) n.textContent = n.dataset.ssfake;
+    const faked = ssFragText(frag);
+    e.preventDefault();
+    e.stopPropagation();
+    e.clipboardData.setData("text/plain", faked);
+    if (faked !== shown) toast("Copied in the pseudonyms, as the file has it.");
+  });
+}
+
 // The side-by-side pane only: not a page swapped ⇄ to its PDF in the text's
 // place, nor PDF mode (the viewer's own pages), where the page's text is not
 // on screen beside it (owner, 2026-11-25).
@@ -23345,6 +23637,7 @@ function refreshPdf() {
   swapBtn.disabled = !doc;
   pdfTabBtn.disabled = !doc || !any;
   syncPdfModeBtn();
+  refreshSsBtn(); // a separate statement on screen has its fact table (FACT TABLE)
   // Nothing to redact without a PDF matched to the export.
   redactBtn.disabled = !doc || !any;
   if (redactBtn.disabled && redactOn) setRedactMode(false);
@@ -27361,8 +27654,10 @@ async function openPdfInTab() {
   // a banner, a page of a member with none).
   let at = pdfSources[i] ? i : pdfSources.findIndex(Boolean);
   if (at < 0) { toast("No PDF is matched to this export — pick one under ⇄ PDF pages… → Pick PDFs….", { error: true }); return; }
-  const src = pdfSources[at];
-  const page = (at === i && PS.pdfPageOf(doc.pages[at])) || 1;
+  openPdfSrcInTab(pdfSources[at], (at === i && PS.pdfPageOf(doc.pages[at])) || 1);
+}
+/** …and any PDF of the folder's, at a page of it (the fact table's cites). */
+async function openPdfSrcInTab(src, page) {
   const handle = src.handle || null;
   let shell = null;
   try { if (window.top !== window && typeof window.top.__appOpenPdf === "function") shell = window.top; } catch { /* another origin above */ }

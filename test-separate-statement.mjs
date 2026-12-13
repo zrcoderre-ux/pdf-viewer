@@ -1,0 +1,162 @@
+// Tests for a separate statement read out of its export as a table
+// (viewer/separate-statement.js; text-reader.js "FACT TABLE"). The owner
+// (2026-12-13): "Parse the UMF columns into a sortable grid with fact,
+// evidence, and response, and filter to 'Disputed' only."
+//
+//   1. the lines PDF-Linker writes for a ruled row are read as cells, the
+//      rule row and a repeated header set aside;
+//   2. a header's words name its columns;
+//   3. a fact's evidence is cut from it;
+//   4. a response's opening words say whether the fact is disputed;
+//   5. a whole statement: numbers, a row run over a page, the additional
+//      facts as a second section, a number column of its own;
+//   6. the filter, the search and the sort;
+//   7. a row's cites, and where they stand in its text.
+//
+// Run: node test-separate-statement.mjs   (from the repo root). Every name is
+// invented.
+
+import * as SS from "./viewer/separate-statement.js";
+
+let fails = 0, passes = 0;
+function check(label, got, want) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (ok) passes++; else fails++;
+  console.log(`  ${ok ? "PASS" : "FAIL"}  ${label}`);
+  if (!ok) { console.log(`        got : ${JSON.stringify(got)}`); console.log(`        want: ${JSON.stringify(want)}`); }
+}
+
+const HEAD = " 3  | MOVING PARTY'S UNDISPUTED MATERIAL FACTS AND SUPPORTING EVIDENCE | OPPOSING PARTY'S RESPONSE AND SUPPORTING EVIDENCE |";
+const RULE = "| --- | --- |";
+
+console.log("1. a row's cells");
+{
+  check("a numbered line's cells", SS.rowCells(" 5  | 1. A fact. | 1. Undisputed. |"), ["1. A fact.", "1. Undisputed."]);
+  check("a line with no gutter number", SS.rowCells("| a | b | c |"), ["a", "b", "c"]);
+  check("an empty cell is kept", SS.rowCells("12  |  | Disputed. |"), ["", "Disputed."]);
+  check("prose is no row", [SS.rowCells(" 4  Plaintiff submits the following."), SS.rowCells("| not closed"), SS.rowCells("")], [null, null, null]);
+  check("the rule row", [SS.isRuleRow(SS.rowCells(RULE)), SS.isRuleRow(SS.rowCells("| a | --- |"))], [true, false]);
+  check("a response run over a row is no header for saying Evidence:", SS.isHeaderRow(["", "and Harrowgate refused it. Evidence: Pellgrave Depo. 90:2."]), false);
+  check("a header names columns and numbers nothing", [SS.isHeaderRow(SS.rowCells(HEAD)), SS.isHeaderRow(["1. Plaintiff disputed the fact.", "1. Undisputed."]), SS.isHeaderRow(["No.", "Undisputed Fact", "Evidence"])], [true, false, true]);
+}
+
+console.log("2. what each column holds");
+{
+  check("the rule's two columns", SS.columnRoles(SS.rowCells(HEAD)), ["fact", "response"]);
+  check("with the reply", SS.columnRoles(["Moving Party's Undisputed Material Facts and Supporting Evidence", "Opposing Party's Response and Supporting Evidence", "Moving Party's Reply and Supporting Evidence"]), ["fact", "response", "reply"]);
+  check("a number column and the evidence apart", SS.columnRoles(["No.", "Undisputed Material Fact", "Supporting Evidence", "Response"]), ["number", "fact", "evidence", "response"]);
+  check("the opposing party's own additional facts are facts", SS.columnRoles(["Opposing Party's Additional Material Facts and Supporting Evidence", "Moving Party's Response"]), ["fact", "response"]);
+  check("a reply to a response is the reply", SS.columnRoles(["Undisputed Facts", "Response", "Reply to Response"]), ["fact", "response", "reply"]);
+  check("no header: read by count", [SS.columnRoles(null, 2), SS.columnRoles(null, 4)], [["fact", "response"], ["fact", "response", "reply", "other"]]);
+}
+
+console.log("3. a fact's evidence");
+{
+  check("at Evidence:", SS.splitEvidence("Quillmark entered the Property on January 3, 2026. Evidence: Rasho Decl., ¶ 4."), { fact: "Quillmark entered the Property on January 3, 2026.", evidence: "Rasho Decl., ¶ 4." });
+  check("at Supporting Evidence:", SS.splitEvidence("The lease ended. Supporting Evidence: Ex. 3, p. 12."), { fact: "The lease ended.", evidence: "Ex. 3, p. 12." });
+  check("at the first cite opening a sentence", SS.splitEvidence("The notice was mailed on May 2. Melbury Decl., ¶ 2; Ex. A."), { fact: "The notice was mailed on May 2.", evidence: "Melbury Decl., ¶ 2; Ex. A." });
+  check("a parenthetical cite", SS.splitEvidence("The notice was mailed on May 2. (Declaration of Dana Melbury, ¶ 2.)"), { fact: "The notice was mailed on May 2.", evidence: "(Declaration of Dana Melbury, ¶ 2.)" });
+  check("behind See", SS.splitEvidence("Okafor signed the lease. See Okafor Depo. 45:3-10."), { fact: "Okafor signed the lease.", evidence: "See Okafor Depo. 45:3-10." });
+  check("an exhibit named inside the fact's own sentence is the fact", SS.splitEvidence("Okafor signed Exhibit A on May 2."), { fact: "Okafor signed Exhibit A on May 2.", evidence: "" });
+  check("nothing marks it", SS.splitEvidence("The lease ended."), { fact: "The lease ended.", evidence: "" });
+}
+
+console.log("4. how a response answers");
+{
+  const st = (...texts) => texts.map((t) => SS.responseStatus(t));
+  check("undisputed", st("Undisputed.", "15. This fact is not disputed.", "Admitted.", "Uncontested"), ["undisputed", "undisputed", "undisputed", "undisputed"]);
+  check("disputed", st("Disputed. Quillmark gave notice. Evidence: Melbury Decl., ¶ 2.", "16. DISPUTED.", "Denied.", "Dispute. The lease says otherwise."), ["disputed", "disputed", "disputed", "disputed"]);
+  check("in part", st("Disputed in part. The date is right.", "Partially disputed.", "Undisputed that the notice was sent. Disputed that it was received.", "Undisputed in part."), ["partial", "partial", "partial", "partial"]);
+  check("undisputed with a qualification", st("Undisputed, but immaterial.", "Undisputed for purposes of this motion only; however, the fact is irrelevant.", "Objection: relevance. Undisputed."), ["qualified", "qualified", "qualified"]);
+  check("an objection alone, and one with a dispute", st("Objection. Lacks foundation (Evid. Code, § 403).", "Objection: hearsay. Disputed. Melbury Decl., ¶ 2."), ["objection", "disputed"]);
+  check("no response, and one that opens with neither word", st("", "  ", "Quillmark lacks information to respond."), ["none", "none", "unclear"]);
+  check("the filter each is counted under", ["disputed", "partial", "undisputed", "qualified", "objection", "unclear", "none"].map(SS.statusGroup), ["disputed", "disputed", "undisputed", "undisputed", "other", "other", "other"]);
+}
+
+const page = (...lines) => ({ lines });
+const PAGES = [
+  page(" 1  SEPARATE STATEMENT OF UNDISPUTED MATERIAL FACTS", " 2  Defendant submits the following.", HEAD, RULE,
+    " 5  | 1. Rasho took possession of the Property on December 28, 2025. Evidence: Kamen Decl., ¶ 3. | 1. Undisputed. |",
+    " 9  | 2. Quillmark entered the Property on January 3, 2026 without notice. Rasho Decl., ¶ 4; Ex. 2, p. 5. | 2. Disputed. Quillmark gave written notice on December 30, 2025. Evidence: Melbury Decl., ¶ 2, |"),
+  page(" 1  | Ex. A. |  |".replace("| Ex. A. |  |", "|  | Ex. A. |"), RULE,
+    " 3  | 3. The lease ran for a term of five years. The term was: 1. sixty months; 2. renewable once. Evidence: Ex. 1, p. 2. | 3. Undisputed that the term was sixty months. Disputed that it was renewable. |",
+    HEAD.replace(" 3  ", " 9  "),
+    "11  | 4. No rent was paid after March 2026. | |".replace("| |", "|  |")),
+  page(" 1  ADDITIONAL MATERIAL FACTS", " 2  | OPPOSING PARTY'S ADDITIONAL MATERIAL FACTS AND SUPPORTING EVIDENCE | MOVING PARTY'S RESPONSE |", RULE,
+    " 4  | 1. Melbury mailed the notice herself. Melbury Decl., ¶ 2. | 1. Objection. Hearsay. |",
+    " 6  | 2. The notice was returned unopened. Melbury Decl., ¶ 5. | 2. Quillmark has no knowledge of this. |"),
+];
+
+console.log("5. a whole statement");
+{
+  const st = SS.parseStatement(PAGES);
+  check("the facts, by number and page", st.rows.map((r) => [r.section, r.n, r.page]), [[0, 1, 0], [0, 2, 0], [0, 3, 1], [0, 4, 1], [1, 1, 2], [1, 2, 2]]);
+  check("a fact without its number or its evidence", [st.rows[0].fact, st.rows[0].evidence], ["Rasho took possession of the Property on December 28, 2025.", "Kamen Decl., ¶ 3."]);
+  check("a response without its number", st.rows[0].response, "Undisputed.");
+  check("a row run over the page is joined to its row", st.rows[1].response, "Disputed. Quillmark gave written notice on December 30, 2025. Evidence: Melbury Decl., ¶ 2, Ex. A.");
+  check("…and its fact is left as it was", [st.rows[1].fact, st.rows[1].evidence], ["Quillmark entered the Property on January 3, 2026 without notice.", "Rasho Decl., ¶ 4; Ex. 2, p. 5."]);
+  check("a list inside a fact starts no row", st.rows[2].fact, "The lease ran for a term of five years. The term was: 1. sixty months; 2. renewable once.");
+  check("each response's status", st.rows.map((r) => r.status), ["undisputed", "disputed", "partial", "none", "objection", "unclear"]);
+  check("the header repeated on a page starts no section; the additional facts do", st.sections.map((s) => s.roles), [["fact", "response"], ["fact", "response"]]);
+  check("there are responses and no reply", [st.hasResponse, st.hasReply], [true, false]);
+  check("the counts", SS.statusCounts(st.rows), { all: 6, disputed: 2, undisputed: 1, other: 3 });
+
+  const own = SS.parseStatement([page("| No. | Undisputed Material Fact | Supporting Evidence |", RULE, "| 1 | The lease ended. | Ex. 3, p. 12 |", "| 2. | No rent was paid. | Kamen Decl., ¶ 6 |", "|  | It is still owed. | Kamen Decl., ¶ 7 |")]);
+  check("a number column and an evidence column of their own", own.rows.map((r) => [r.n, r.fact, r.evidence, r.status]), [[1, "The lease ended.", "Ex. 3, p. 12", null], [2, "No rent was paid. It is still owed.", "Kamen Decl., ¶ 6 Kamen Decl., ¶ 7", null]]);
+  check("no response column", [own.hasResponse, own.hasReply], [false, false]);
+
+  const bare = SS.parseStatement([page("| 1. A fact. Evidence: Ex. 1. | 1. Disputed. | 1. The dispute is not genuine. |", RULE, "| 2. Another. | 2. Undisputed. |  |")]);
+  check("no header: fact, response, reply", [bare.rows.map((r) => [r.n, r.response, r.reply]), bare.hasReply], [[[1, "Disputed.", "The dispute is not genuine."], [2, "Undisputed.", ""]], true]);
+
+  const same = SS.parseStatement([page("| 1. A fact. | 1. Undisputed. |", "| 2. Another. | 2. Undisputed. |", "| 1. An additional fact. | 1. Disputed. |", "| 2. One more. | 2. Disputed. |")]);
+  check("the count starting again is a second section", same.rows.map((r) => [r.section, r.n]), [[0, 1], [0, 2], [1, 1], [1, 2]]);
+
+  const year = SS.parseStatement([page("| 1. Rent was last paid in March | 1. Undisputed. |", "| 2026. Evidence: Kamen Decl., ¶ 9. |  |", "| 2. No rent was paid after. | 2. Disputed. |", "| 40. The lease ended. | 40. Undisputed. |")]);
+  check("a row run on that opens with a year is no fact; a far number its response repeats is", year.rows.map((r) => [r.n, r.fact, r.evidence]), [[1, "Rent was last paid in March 2026.", "Kamen Decl., ¶ 9."], [2, "No rent was paid after.", ""], [40, "The lease ended.", ""]]);
+  check("a spreadsheet exhibit is no statement", SS.parseStatement([page("| Date | Amount |", RULE, "| May 2 | 400.00 |", "| May 9 | 380.00 |")]), null);
+  check("one row of pipes is no statement", SS.parseStatement([page("| 1. A fact. | 1. Undisputed. |")]), null);
+  check("a brief is no statement", SS.parseStatement([page(" 1  MEMORANDUM OF POINTS AND AUTHORITIES", " 2  1. Introduction")]), null);
+}
+
+console.log("6. the filter, the search and the sort");
+{
+  const { rows } = SS.parseStatement(PAGES);
+  const ids = (opts) => SS.viewRows(rows, opts).map((r) => r.id);
+  check("everything, as the statement has it", ids({}), [0, 1, 2, 3, 4, 5]);
+  check("disputed only: outright and in part", ids({ group: "disputed" }), [1, 2]);
+  check("undisputed, and the rest", [ids({ group: "undisputed" }), ids({ group: "other" })], [[0], [3, 4, 5]]);
+  check("a search reads every column, every word", [ids({ query: "notice" }), ids({ query: "NOTICE melbury returned" }), ids({ query: "zebra" })], [[1, 4, 5], [5], []]);
+  check("a search within a filter", ids({ group: "disputed", query: "notice" }), [1]);
+  check("by status: the disputed first, and back", [ids({ sort: { by: "status", dir: 1 } }), ids({ sort: { by: "status", dir: -1 } })], [[1, 2, 4, 5, 3, 0], [0, 3, 5, 4, 2, 1]]);
+  check("by number: the sections' rows together", ids({ sort: { by: "n", dir: 1 } }), [0, 4, 1, 5, 2, 3]);
+  check("by evidence: a source's facts together, the empty last either way", [ids({ sort: { by: "evidence", dir: 1 } }), ids({ sort: { by: "evidence", dir: -1 } })], [[2, 0, 4, 5, 1, 3], [1, 5, 4, 0, 2, 3]]);
+  check("the statement's own order backwards", ids({ sort: { by: "order", dir: -1 } }), [5, 4, 3, 2, 1, 0]);
+  check("sorted by what the screen shows", ids({ sort: { by: "fact", dir: 1 }, textOf: (r, f) => (f === "fact" ? String(9 - r.id) : r[f]) }), [5, 4, 3, 2, 1, 0]);
+}
+
+console.log("7. a row's cites");
+{
+  const PDF = "Separate Statement of Undisputed Facts.pdf";
+  const c = (label, raw, to, more = {}) => ({ key: "decl|rasho", source: "Rasho Decl.", exhibit: null, kind: "para", n: 4, from: PDF, label, raw, to, ...more });
+  const cites = [
+    c("UMF 2", "Rasho Decl., ¶ 4", { file: "Rasho Declaration.pdf", page: 1 }),
+    c("UMF 2", "Ex. 2, p. 5", null, { key: "ex", source: "Ex.", exhibit: "2", kind: "page", n: 5 }),
+    c("UMF 2", "Melbury Decl., ¶ 2, Ex. A", null, { key: "decl|melbury", n: 2 }),
+    c("UMF 2", "Melbury Decl., ¶ 2, Ex. A", { file: "Melbury Declaration.pdf", page: 6 }, { key: "decl|melbury", exhibit: "A", kind: "exhibit", n: null }),
+    c("UMF 3", "Ex. 1, p. 2", null),
+    c("UMF 2", "Rasho Decl., ¶ 4", { file: "Other.pdf", page: 0 }, { from: "Opposition.pdf" }),
+  ];
+  const mine = SS.rowCites(cites, PDF, 2);
+  check("the row's cites, of this statement only", mine.map((x) => x.raw), ["Rasho Decl., ¶ 4", "Ex. 2, p. 5", "Melbury Decl., ¶ 2, Ex. A", "Melbury Decl., ¶ 2, Ex. A"]);
+  check("a row with no number has none", SS.rowCites(cites, PDF, null), []);
+  const ev = "Rasho Decl., ¶ 4; Ex. 2, p. 5.";
+  check("where they stand in the evidence", SS.citeSpans(ev, mine).map((s) => [ev.slice(s.start, s.end), s.cites.length]), [["Rasho Decl., ¶ 4", 1], ["Ex. 2, p. 5", 1]]);
+  const resp = "Disputed. Evidence: Melbury Decl., ¶ 2, Ex. A.";
+  const spans = SS.citeSpans(resp, mine);
+  check("one cite naming two places is one span, the placed one first", spans.map((s) => [resp.slice(s.start, s.end), s.cites.map((x) => !!x.to)]), [["Melbury Decl., ¶ 2, Ex. A", [true, false]]]);
+  check("the longer cite is not cut by a shorter one inside it", SS.citeSpans("Melbury Decl., ¶ 2, Ex. A", [c("UMF 2", "Ex. A", null), c("UMF 2", "Melbury Decl., ¶ 2, Ex. A", null)]).map((s) => [s.start, s.end]), [[0, 25]]);
+  check("a cite the text does not hold is nowhere", SS.citeSpans("The lease ended.", mine), []);
+}
+
+console.log(`\n${passes} passed, ${fails} failed`);
+process.exit(fails ? 1 : 0);
