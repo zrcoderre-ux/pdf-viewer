@@ -1890,10 +1890,15 @@ const briefingsOf = (hg, briefing) => (briefing && !briefing.none ? hearingLib.b
 function briefingCell(hg, briefing, now) {
   const cell = document.createElement("span");
   cell.className = "ci-brief";
-  if (!briefing || briefing.none || hg.mark === "off") return cell;
-  const list = briefingsOf(hg, briefing);
+  if (hg.mark === "off") return cell;
+  const reported = briefingsOf(hg, briefing);
+  // Nothing reported: the due dates worked out from the hearing day
+  // (deadlines.js), drawn plain and dotted, which need no file at all.
+  const computed = reported.length ? [] : hearingLib.computedBriefingsFor(hg);
+  const list = reported.length ? reported : computed;
+  if (computed.length) cell.classList.add("computed");
   if (!list.length) {
-    if (hg.caseNumber && hg.mark !== "done") {
+    if (briefing && !briefing.none && hg.caseNumber && hg.mark !== "done") {
       cell.classList.add("none");
       cell.textContent = "—";
       cell.title = "E-Court Suite has not reported this hearing's briefing yet. Its hourly refresh (weekdays, 8 AM to 6 PM, while an eCourt tab is open in Chrome) reads every upcoming hearing on the sheet that has its eCourt link; Refresh from eCourt, above, runs it now.";
@@ -1904,7 +1909,9 @@ function briefingCell(hg, briefing, now) {
   if (multi) cell.classList.add("multi");
   const lines = [];
   for (const entry of list) {
-    const asOf = `Last updated ${caseLib.whenText(entry.at, now)} by E-Court Suite, which reads it again every few hours on its own (Refresh from eCourt, above, does it now).`;
+    const asOf = entry.computed
+      ? `Worked out by PDF+ from the hearing date under ${entry.rule}. E-Court Suite has not reported this hearing yet; once it does, its own dates and what is on file show here (Refresh from eCourt, above, asks it now).`
+      : `Last updated ${caseLib.whenText(entry.at, now)} by E-Court Suite, which reads it again every few hours on its own (Refresh from eCourt, above, does it now).`;
     const group = multi ? document.createElement("span") : cell;
     if (multi) {
       group.className = "ci-brief-group";
@@ -1915,7 +1922,7 @@ function briefingCell(hg, briefing, now) {
       group.appendChild(tag);
       cell.appendChild(group);
     }
-    if (now - entry.at > BRIEFING_STALE_MS) group.classList.add("stale");
+    if (!entry.computed && now - entry.at > BRIEFING_STALE_MS) group.classList.add("stale");
     const chips = hearingLib.briefingChips(entry);
     // Each chip's due date on a line under it, where any chip has one; a chip
     // without keeps the line blank, so the chips stay one height.
@@ -1946,9 +1953,10 @@ function briefingCell(hg, briefing, now) {
       due.title = `Every paper above is due ${oneDue.replace(/^Due /, "")}`;
       group.appendChild(due);
     }
-    lines.push((multi && entry.motionType ? entry.motionType + ": " : "") + (entry.text || "") + "\n" + asOf);
+    lines.push((multi && entry.motionType ? entry.motionType + ": " : "") + (entry.text || (entry.computed ? chips.map((c) => `${c.label} ${c.due.toLowerCase()}`).join(", ") : "")) + "\n" + asOf);
   }
   cell.title = lines.join("\n\n");
+  if (computed.length) return cell;
   // When it was last brought up to date, first in the hover (the owner,
   // 2026-11-20: "It should also show the time of most recent update" … "It
   // doesn't need to be in the row, just visible on hover over the briefing"):
@@ -1961,6 +1969,13 @@ function briefingCell(hg, briefing, now) {
   if (at) cell.title = `Last updated ${caseLib.whenText(at, now)}\n${refreshLine}\n\n` + cell.title;
   return cell;
 }
+/** What the row's briefing column draws: E-Court Suite's entries, else the dates worked out from the hearing day. */
+const briefShown = (hg, briefing) => {
+  if (hg.mark === "off") return [];
+  const reported = briefingsOf(hg, briefing);
+  return reported.length ? reported : hearingLib.computedBriefingsFor(hg);
+};
+const briefingLate = (hg, briefing) => hearingLib.hasLatePaper(briefingsOf(hg, briefing));
 const briefingMissing = (hg, briefing) => briefingsOf(hg, briefing).some((e) => ["motion", "opp", "reply"].some((k) => e[k] && e[k].note === "Not Filed"));
 
 // ---- Home: download the new filing ------------------------------------------
@@ -3459,6 +3474,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   const counts = {
     notdl: notDl,
     unbriefed: open.filter((h) => briefingMissing(h, hv.briefing)).length,
+    late: open.filter((h) => briefingLate(h, hv.briefing)).length,
     newfiling: hv.newFiling ? hv.newFiling.size : 0,
     claude: going.length,
     downloaded,
@@ -3481,6 +3497,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     };
     if (notDl) pill(`${notDl} not downloaded`, "notdl", "hs-warn");
     if (counts.unbriefed) pill(`${counts.unbriefed} with briefing not filed`, "unbriefed", "hs-warn");
+    if (counts.late) pill(`${counts.late} with a paper filed late`, "late", "hs-warn", "A motion, opposition or reply filed after its due date, as eCourt's docket shows it. The red ! chip's hover says how many court days late.");
     if (counts.newfiling) pill(`${counts.newfiling} with a new filing to download`, "newfiling", "hs-warn", "An Opposition or Reply (or, where it is the only motion on calendar, any filing) posted on eCourt since, and the case folder holds no more PDFs than it did then. Each tag opens the case in eCourt when clicked, and stays until it is.");
     // The Claude runs going, the ones on no hearing of the list included.
     // Only runs moving now (isGoingNow): not a failed or paused one, nor one
@@ -3552,6 +3569,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     downloaded: (it) => !it.hg.mark && isDl(it),
     done: (it) => it.hg.mark === "done",
     unbriefed: (it) => !it.hg.mark && briefingMissing(it.hg, hv.briefing),
+    late: (it) => !it.hg.mark && briefingLate(it.hg, hv.briefing),
     newfiling: (it) => !!(hv.newFiling && hv.newFiling.get(it)),
     claude: (it) => !!(hv.runs && runsLib && runsOfHearing(it.hg, hv.runs.runs, it.place ? it.place.name : "").some((r) => runsLib.isGoingNow(r, now))),
   }[hearingFilter];
@@ -3577,10 +3595,10 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     const once = cs.length > 1 && cs[0].due && cs.every((c) => c.due === cs[0].due);
     return once ? cs.length * 58 + (cs.length - 1) * 5 + 74 : cs.length * 76 + (cs.length - 1) * 5;
   };
-  const chipMost = Math.max(0, ...rowItems.map(({ hg }) => (hv.briefing && !hv.briefing.none && hg.mark !== "off" ? Math.max(0, ...briefingsOf(hg, hv.briefing).map(chipsWide)) : 0)));
-  const dashes = hv.briefing && !hv.briefing.none && rowItems.some(({ hg }) => hg.caseNumber && hg.mark !== "done" && hg.mark !== "off" && !briefingsOf(hg, hv.briefing).length);
+  const chipMost = Math.max(0, ...rowItems.map(({ hg }) => Math.max(0, ...briefShown(hg, hv.briefing).map(chipsWide))));
+  const dashes = hv.briefing && !hv.briefing.none && rowItems.some(({ hg }) => hg.caseNumber && hg.mark !== "done" && hg.mark !== "off" && !briefShown(hg, hv.briefing).length);
   // A row with more than one motion set that day leads each line of chips with its tag.
-  const multiBrief = hv.briefing && !hv.briefing.none && rowItems.some(({ hg }) => hg.mark !== "off" && briefingsOf(hg, hv.briefing).length > 1);
+  const multiBrief = rowItems.some(({ hg }) => briefShown(hg, hv.briefing).length > 1);
   listEl.classList.toggle("has-multi-brief", !!multiBrief);
   listEl.classList.toggle("has-brief", chipMost > 0 || !!dashes);
   listEl.classList.toggle("has-claude", showClaudeButton());
