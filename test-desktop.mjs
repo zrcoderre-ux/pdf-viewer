@@ -720,6 +720,47 @@ try {
     truthy("…leaving Home's window", await win.evaluate(() => !!document.getElementById("home-tab")));
   }
 
+  // ── 11d. Leftover check: the window, its key setting, the clipboard read ──
+  console.log("11d. Leftover check: Home's button opens the window on top at the screen's edge; it reads the copied draft, lists what is left in it, copies a find's words, and the clipboard is read for no other window");
+  {
+    const set = await win.evaluate(() => window.pdfplusNative.checkSet({ keyOn: false }));
+    check("the key's setting as set", [set.key, set.keyOn, set.keyWorks], ["Ctrl+Alt+J", false, false]);
+    check("…kept in settings.json", JSON.parse(fs.readFileSync(path.join(profile, "settings.json"), "utf8")).checkKey, false);
+    check("…and the key held again when switched on, or said not to work", await win.evaluate(async () => { const r = await window.pdfplusNative.checkSet({ keyOn: true }); return r.keyOn && typeof r.keyWorks === "boolean"; }), true);
+    await win.evaluate(() => window.pdfplusNative.checkSet({ keyOn: false }));
+    check("Home's own window is not handed the clipboard", await win.evaluate(() => window.pdfplusNative.checkRead()), null);
+
+    await app.evaluate(({ clipboard, ClipboardItem }) => clipboard.write([new ClipboardItem({
+      "text/plain": "Opposition is due March 3, 2027 [DATE CHECK]. Doe paid $XX on TK. The fee request stands.",
+      "text/html": "<p>Opposition is due March 3, 2027 [DATE CHECK]. Doe paid $XX on TK. The <span style='background:yellow;mso-highlight:yellow'>fee request</span> stands.</p>",
+    })]));
+    const [checker] = await Promise.all([app.waitForEvent("window"), win.evaluate(() => document.getElementById("leftover-check").click())]);
+    watch(checker);
+    await checker.waitForSelector("#finds .find");
+    check("the window is the app's own page", checker.url(), "pdfplus://app/viewer/markers.html");
+    const state = await app.evaluate(({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows().find((x) => /markers\.html$/.test(x.webContents.getURL()));
+      return w ? { top: w.isAlwaysOnTop(), max: w.isMaximized(), narrow: w.getBounds().width <= 480 } : null;
+    });
+    check("…a narrow window on top", state, { top: true, max: false, narrow: true });
+    check("it lists what the copied draft still holds, the highlight from Word's HTML", await checker.$$eval("#finds .find", (rows) => rows.map((r) => [r.querySelector(".kind").textContent, r.querySelector("mark").textContent])),
+      [["Bracketed note", "[DATE CHECK]"], ["XX", "XX"], ["TK / TBD", "TK"], ["Highlighted", "fee request"]]);
+    await checker.click("#finds .find");
+    check("a click copies the find's words", await until(() => app.evaluate(async ({ clipboard }) => (await clipboard.readText()) === "[DATE CHECK]")), true);
+    await app.evaluate(({ clipboard, ClipboardItem }) => clipboard.write([new ClipboardItem({ "text/plain": "The demurrer is sustained. " + "The court finds the pleading sufficient. ".repeat(8) })]));
+    await win.evaluate(() => document.getElementById("leftover-check").click());
+    check("pressed again with a new copy, the same window checks it", await until(() => checker.evaluate(() => document.getElementById("verdict").textContent === "Nothing left over.")), true);
+    check("…one window, not two", await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((x) => /markers\.html$/.test(x.webContents.getURL())).length), 1);
+    await checker.click("#settings");
+    await checker.waitForFunction(() => !document.getElementById("p-native").hidden && document.getElementById("p-key-name").textContent);
+    check("its Settings show the key switch as kept", await checker.evaluate(() => [document.getElementById("p-key").checked, document.getElementById("p-key-name").textContent]), [false, "Ctrl+Alt+J"]);
+    await checker.keyboard.press("Escape");
+    check("Esc in Settings goes back to the list", await checker.evaluate(() => document.getElementById("prefs").hidden), true);
+    await checker.keyboard.press("Escape").catch(() => {}); // the window goes under the key
+    truthy("Esc closes it", await until(() => app.evaluate(({ BrowserWindow }) => !BrowserWindow.getAllWindows().some((x) => /markers\.html$/.test(x.webContents.getURL()))), 8000));
+    truthy("…leaving Home's window", await win.evaluate(() => !!document.getElementById("home-tab")));
+  }
+
   // ── 12. updates ───────────────────────────────────────────────────────────
   console.log("12. Home's Check for updates: up to date, then a newer release shown, downloaded, and the restart to install it counted down and cancelled");
   {
