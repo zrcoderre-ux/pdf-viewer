@@ -270,7 +270,10 @@ and Home writes them into your hearings sheet:
   hour, so a long sheet is covered over a few hours). A hearing continued or
   rescheduled turns red on its old day, which then reads **Moved to Jan 14**
   on Home, and is written under its new day at once, where its row reads
-  **Moved from Dec 2**. One taken off calendar turns red. The case needs its
+  **Moved from Dec 2**. The new row takes the old row's note with it,
+  keeps the Claude run the hearing had when it moved (past the usual week),
+  and carries a **Briefing may have reset** flag until you click it: the
+  opposition and reply dates now run from the new hearing date. One taken off calendar turns red. The case needs its
   eCourt link (on the row, or one Home found for it) to be checked.
 - **Gone with no word why**: nothing changes in the sheet. Home lists it as
   "Check …" with **Off calendar** and **Keep** buttons. Marking it off

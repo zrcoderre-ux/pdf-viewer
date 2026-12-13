@@ -2559,7 +2559,7 @@ async function setHearingNoteText(hg, note) {
 // agenda with no word why changes nothing: it is listed for the owner. Excel
 // holding the workbook leaves the plan for the next look, as a mark waits.
 let calLib = null;
-let calLog = null;   // [{ id, key, kind: added|off|held|kept, at, day, caseText, motion, reason, status, newDay, sheet, row, caseName, date, undone, cleared }]
+let calLog = null;   // [{ id, key, kind: added|off|held|kept|carried (a row tied to the day its hearing moved from: movedFrom, note, briefChecked), at, day, caseText, motion, reason, status, newDay, sheet, row, caseName, date, undone, cleared }]
 const calState = { waiting: 0, why: "", refused: [], at: 0 };
 let calBusy = false;
 const CAL_LOG_DAYS = 21;
@@ -2636,9 +2636,48 @@ function movedOf(hg) {
     const e = calLog[i];
     if (!e || e.key !== key || e.undone) continue;
     if (e.kind === "off" && e.reason === "moved" && hg.mark === "off") return { to: e.newDay || "", status: e.status || "" };
-    if (e.kind === "added" && e.movedFrom) return { from: e.movedFrom };
+    if ((e.kind === "added" || e.kind === "carried") && e.movedFrom) {
+      // When it moved: when its old row was marked off for it, else when the
+      // new row was written or tied to it.
+      const oldKey = e.movedFrom + key.slice(key.indexOf("|"));
+      const off = calLog.find((x) => x && x.key === oldKey && x.kind === "off" && !x.undone);
+      return { from: e.movedFrom, at: Math.min(e.at || 0, (off && off.at) || Infinity) || 0, entry: e };
+    }
   }
   return null;
+}
+/**
+ * A case's Claude runs as its hearing's row shows them (claude-runs.js,
+ * runsForHearing): the last week's, and on a hearing continued here from
+ * another day, the run it had when it moved (the owner, 2026-12-13).
+ */
+function runsOfHearing(hg, runs, folderName = "", now = Date.now()) {
+  const moved = movedOf(hg);
+  return runsLib.runsForHearing(hg, runs, folderName, now, moved && moved.from ? moved.at : 0);
+}
+/**
+ * The flag a continued hearing's row carries (the owner, 2026-12-13: "flag
+ * that the briefing schedule may have reset"): opposition and reply dates
+ * run from the hearing date, so a continuance may have moved them. A click
+ * says it was checked, and it goes for good.
+ */
+function resetChip(hg, moved, now) {
+  const chip = document.createElement("span");
+  chip.className = "ci-motions-chip ci-reset-chip";
+  chip.textContent = "Briefing may have reset";
+  const from = hearingLib.shortDate(calLib.dayAt(moved.from), now), to = hearingLib.shortDate(hg.date, now);
+  chip.setAttribute("role", "button");
+  chip.setAttribute("aria-label", `The briefing schedule of ${hg.caseName} may have reset: continued from ${from}. Click once checked.`);
+  chip.title = `Continued from ${from} to ${to}. Opposition and reply dates are counted back from the hearing date (Code Civ. Proc. § 1005(b)), so they may now run from ${to}: a paper late for ${from} may be timely now, unless the order continuing the hearing kept the old dates. The chips beside this are counted from ${to}.
+Click once you have checked; the flag goes.`;
+  chip.addEventListener("click", async (e) => {
+    e.stopPropagation(); e.preventDefault();
+    moved.entry.briefChecked = true;
+    await calLogSave();
+    hearingsShown = "";
+    renderCaseFolders();
+  });
+  return chip;
 }
 
 /** Bring the sheet up to the calendar: whether it changed the sheet. */
@@ -2655,7 +2694,12 @@ async function syncCalendar(sheet, briefing, now) {
   const held = plan.held.filter((x) => !x.seen);
   for (const x of held) log.push({ id: `${x.key}|held|${now}`, key: x.key, kind: "held", at: now, day: x.day, caseText: x.hg.caseName, caseNumber: x.hg.caseNumber || "", url: hearingLib.ecourtUrlOf(x.hg), motion: x.hg.motion, reason: x.reason, status: x.status, newDay: x.newDay, sheet: x.hg.sheet, row: x.hg.row, caseName: x.hg.caseName, date: x.hg.date });
   if (held.length) { await calLogSave(); calNotify("Check the hearings sheet", held.map((x) => calLib.changeText({ ...x, kind: "held" }).text)); }
-  const n = plan.adds.length + plan.offs.length;
+  // A new day's row already in the sheet, tied to the day its hearing moved
+  // from: nothing to write unless a note goes with it.
+  const ties = plan.carries.filter((c) => !c.note), noteCarries = plan.carries.filter((c) => c.note);
+  for (const c of ties) log.push({ id: `${c.key}|carried|${now}`, key: c.key, kind: "carried", at: now, day: c.day, caseText: c.hg.caseName, caseNumber: c.hg.caseNumber || "", movedFrom: c.movedFrom, cleared: true });
+  if (ties.length) { await calLogSave(); hearingsShown = ""; }
+  const n = plan.adds.length + plan.offs.length + noteCarries.length;
   if (!n) { calState.waiting = 0; calState.why = ""; calState.refused = []; return false; }
   if (!(await permitted(h, "readwrite", false))) { calState.waiting = n; calState.why = "leave"; return false; }
   calBusy = true;
@@ -2666,23 +2710,39 @@ async function syncCalendar(sheet, briefing, now) {
     const res = await calLib.addCalendarRows(bytes, plan.adds, now);
     bytes = res.bytes;
     calState.refused = res.refused.map((r) => ({ ...r, add: plan.adds.find((a) => a.key === r.key) }));
+    // A continued hearing's note goes with it (the owner, 2026-12-13): onto
+    // the row just written, or the new day's row the sheet already had.
+    const noted = new Set(), carried = [];
+    for (const p of res.placed) {
+      const a = plan.adds.find((x) => x.key === p.key);
+      if (!a || !a.note) continue;
+      try { bytes = await hearingLib.setHearingNote(bytes, { sheet: p.sheet, row: p.row, caseName: p.caseName, date: p.date }, a.note, { lead: p.date }); noted.add(p.key); } catch { /* the row keeps no note: the old row still has it */ }
+    }
+    for (const c of noteCarries) {
+      try { bytes = await hearingLib.setHearingNote(bytes, c.hg, c.note, { lead: c.hg.date }); carried.push(c); } catch { /* no Date column, or the row is gone */ }
+    }
     const offs = [];
     for (const o of plan.offs) {
       try { bytes = await hearingLib.markHearing(bytes, o.hg, "off"); offs.push(o); } catch { /* the row is gone: nothing to mark */ }
     }
-    if (!res.placed.length && !offs.length) { calState.waiting = 0; return false; }
+    if (!res.placed.length && !offs.length && !carried.length) { calState.waiting = 0; return false; }
     const err = await writeSheetBytes(h, bytes);
     if (err) { calState.waiting = n; calState.why = err; return false; }
     calState.waiting = 0; calState.why = "";
     const lines = [];
     for (const p of res.placed) {
       const a = plan.adds.find((x) => x.key === p.key);
-      const e = { id: `${p.key}|added|${now}`, key: p.key, kind: "added", at: now, day: a.day, caseText: a.caseText, caseNumber: a.caseNumber || "", url: a.url || "", motion: a.motion, movedFrom: a.movedFrom || "", sheet: p.sheet, row: p.row, caseName: p.caseName, date: p.date };
+      const e = { id: `${p.key}|added|${now}`, key: p.key, kind: "added", at: now, day: a.day, caseText: a.caseText, caseNumber: a.caseNumber || "", url: a.url || "", motion: a.motion, movedFrom: a.movedFrom || "", carried: !!a.movedFrom, note: noted.has(p.key) ? a.note : "", sheet: p.sheet, row: p.row, caseName: p.caseName, date: p.date };
       log.push(e);
       lines.push(calLib.changeText(e).text);
     }
     for (const o of offs) {
       const e = { id: `${o.key}|off|${now}`, key: o.key, kind: "off", at: now, day: o.day, caseText: o.hg.caseName, caseNumber: o.hg.caseNumber || "", url: hearingLib.ecourtUrlOf(o.hg), motion: o.hg.motion, reason: o.reason, status: o.status, newDay: o.newDay, sheet: o.hg.sheet, row: o.hg.row, caseName: o.hg.caseName, date: o.hg.date };
+      log.push(e);
+      lines.push(calLib.changeText(e).text);
+    }
+    for (const c of carried) {
+      const e = { id: `${c.key}|carried|${now}`, key: c.key, kind: "carried", at: now, day: c.day, caseText: c.hg.caseName, caseNumber: c.hg.caseNumber || "", url: hearingLib.ecourtUrlOf(c.hg), motion: c.hg.motion, movedFrom: c.movedFrom, note: c.note, sheet: c.hg.sheet, row: c.hg.row, caseName: c.hg.caseName, date: c.hg.date };
       log.push(e);
       lines.push(calLib.changeText(e).text);
     }
@@ -2747,9 +2807,11 @@ function runCell(hg, placeName, runs, now) {
   const cell = document.createElement("span");
   cell.className = "ci-run";
   if (!runs || !runsLib) return cell;
-  const mine = runsLib.runsForHearing(hg, runs.runs, placeName, now);
+  const mine = runsOfHearing(hg, runs.runs, placeName, now);
   if (!mine.length) return cell;
   const r = mine[0];
+  const moved = movedOf(hg);
+  const kept = !!(moved && moved.from && runsLib.isCarriedRun(r, now, moved.at));
   const { tone, line } = runsLib.runLine(r, runs.written, now);
   cell.classList.add("has", "tone-" + tone);
   // Steps done out of the run's steps, as a fraction (the owner, 2026-11-20:
@@ -2779,6 +2841,7 @@ function runCell(hg, placeName, runs, now) {
   cell.appendChild(row);
   cell.title = [`Claude run: ${r.name}${r.template ? " (" + r.template + ")" : ""}`, ...runsLib.stepLines(r),
     r.error ? `Failed: ${r.error}` : "", r.status === "done" && r.finishedAt ? `Finished ${runsLib.clockText(r.finishedAt, now)}.` : "", r.at && !(r.status === "done" && r.finishedAt) ? `Last moved ${runsLib.clockText(r.at, now)}.` : "",
+    kept ? `From before the hearing moved (it was set ${hearingLib.shortDate(calLib.dayAt(moved.from), now)}): kept on this row past the usual week.` : "",
     r.url ? "Click to open its chat." : "", mine.length > 1 ? `${mine.length - 1} earlier run${mine.length > 2 ? "s" : ""} for this case.` : ""].filter(Boolean).join("\n");
   cell.setAttribute("aria-label", `Claude run${r.template ? " of " + r.template : ""}: ${frac ? frac.done + " of " + frac.total + " steps done, " : ""}${line}`);
   if (r.url) {
@@ -3047,7 +3110,7 @@ function openEcourt(hg) {
 /** The chats of a case's recent Claude runs (newest first), for its eCourt link (caseWindowUrl). */
 function caseRunChats(hg) {
   if (!runsLib || !runsSeen || !hg || !hg.caseNumber) return [];
-  try { return runsLib.runsForHearing(hg, runsSeen.runs, "", Date.now()).map((r) => r.url).filter(Boolean); } catch { return []; }
+  try { return runsOfHearing(hg, runsSeen.runs, "", Date.now()).map((r) => r.url).filter(Boolean); } catch { return []; }
 }
 
 /**
@@ -3314,7 +3377,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     done: (it) => it.hg.mark === "done",
     unbriefed: (it) => !it.hg.mark && briefingMissing(it.hg, hv.briefing),
     newfiling: (it) => !!(hv.newFiling && hv.newFiling.get(it)),
-    claude: (it) => !!(hv.runs && runsLib && runsLib.runsForHearing(it.hg, hv.runs.runs, it.place ? it.place.name : "").some((r) => runsLib.isGoingNow(r, now))),
+    claude: (it) => !!(hv.runs && runsLib && runsOfHearing(it.hg, hv.runs.runs, it.place ? it.place.name : "").some((r) => runsLib.isGoingNow(r, now))),
   }[hearingFilter];
   const rowItems = filterBy ? items.filter(filterBy) : items;
   if (!rowItems.length) {
@@ -3345,7 +3408,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   listEl.classList.toggle("has-multi-brief", !!multiBrief);
   listEl.classList.toggle("has-brief", chipMost > 0 || !!dashes);
   listEl.classList.toggle("has-claude", showClaudeButton());
-  listEl.classList.toggle("has-runs", !!(hv.runs && runsLib && rowItems.some(({ hg, place }) => runsLib.runsForHearing(hg, hv.runs.runs, place ? place.name : "").length)));
+  listEl.classList.toggle("has-runs", !!(hv.runs && runsLib && rowItems.some(({ hg, place }) => runsOfHearing(hg, hv.runs.runs, place ? place.name : "").length)));
   listEl.style.setProperty("--brief-w", (chipMost || 24) + "px");
   let lastDay = null;
   // Every other case a shade apart (the owner, 2026-11-24: "a subtle color
@@ -3537,6 +3600,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     if (hg.caseNumber && !hearingLib.caseNumbersIn(hg.caseName).includes(hg.caseNumber)) where.push(hg.caseNumber);
     const moved = movedOf(hg);
     if (moved && moved.from) where.push("Moved from " + hearingLib.shortDate(calLib.dayAt(moved.from), now));
+    if (moved && moved.from && !hg.mark && !moved.entry.briefChecked) b.querySelector(".ci-name-line").appendChild(resetChip(hg, moved, now));
     if (hg.submitted || hg.submittedText) where.push("Submitted " + (hg.submitted ? hearingLib.shortDate(hg.submitted, now) : hg.submittedText));
     // The case folder's name is on the hover only: the row is that folder.
     const folderSaid = folder ? place.name + (r && r.inTree ? ` (in ${r.chain.length > 1 ? r.chain[r.chain.length - 2] : r.root.name})` : "") : "";
