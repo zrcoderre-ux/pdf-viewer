@@ -148,10 +148,14 @@ export function tookText(log, name) {
   const mins = (m) => durationText(m * 60) || "0 min";
   const days = t.days.filter((x) => durationText(x[1]));
   const dayWithout = (x) => mins(Math.max(0, Math.round(x[1] / 60) - Math.round(x[2] / 60)));
-  const by = days.length > 1 ? ` over ${days.length} days (${days.map((x) => `${dayText(x[0])}: ${durationText(x[1])}, ${dayWithout(x)} without text mode`).join("; ")})` : days.length ? ` on ${dayText(days[0][0])}` : "";
+  const dayIn = (x) => (dayWithout(x) === durationText(x[1]) ? "" : `, ${dayWithout(x)} without text mode`);
+  const by = days.length > 1 ? ` over ${days.length} days (${days.map((x) => `${dayText(x[0])}: ${durationText(x[1])}${dayIn(x)}`).join("; ")})` : days.length ? ` on ${dayText(days[0][0])}` : "";
   return {
-    text: `Took ${d} · ${mins(without)} without text mode`,
+    // None of it in text mode: the second figure would be the first again
+    // (the owner, 2026-12-14: "If the time without text mode is the same as
+    // the totaal time, don't include the separate without text mode time").
+    text: without === minutes ? `Took ${d}` : `Took ${d} · ${mins(without)} without text mode`,
     minutes, without,
-    title: `${d} with ${name} open in PDF+${by}: ${mins(minutes - without)} in text mode, ${mins(without)} without it.\nCounted while its window was the PDF+ window used last and not minimized, and a key or the mouse had been touched in the last ${IDLE_MS / 60000} minutes, in any program. Time after it was marked done is added.`,
+    title: `${d} with ${name} open in PDF+${by}${without === minutes ? ", none of it in text mode" : `: ${mins(minutes - without)} in text mode, ${mins(without)} without it`}.\nCounted while its window was the PDF+ window used last and not minimized, and a key or the mouse had been touched in the last ${IDLE_MS / 60000} minutes, in any program. Time after it was marked done is added.`,
   };
 }

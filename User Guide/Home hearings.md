@@ -413,7 +413,8 @@ Find case button always works.
 PDF+ quietly logs the time you spend with each case folder open. Once a
 hearing is marked **Done**, its row says how long, twice over: the total, and
 the time without text mode, as in **Took 2 h 15 min · 1 h 5 min without text
-mode**. Hover over it for each day.
+mode**. Where none of it was in text mode the two are the same, and the row
+says the total alone. Hover over it for each day.
 
 The clock runs while the case's window is the PDF+ window you used last, is
 not minimized, and you have touched the keyboard or mouse in the last five
