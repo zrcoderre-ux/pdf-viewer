@@ -774,7 +774,7 @@ try {
     check("the window is the app's own page", guide.url(), "pdfplus://app/viewer/motion-guide.html");
     const guideState = () => app.evaluate(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows().find((x) => /motion-guide\.html$/.test(x.webContents.getURL()));
-      return w ? { top: w.isAlwaysOnTop(), max: w.isMaximized(), narrow: w.getBounds().width <= 460 } : null;
+      return w ? { top: w.isAlwaysOnTop(), max: w.isMaximized(), narrow: w.getBounds().width <= 820 } : null;
     });
     check("…a narrow window, not on top", await guideState(), { top: false, max: false, narrow: true });
     await guide.evaluate(() => window.pdfplusNative.guideSet({ onTop: true }));

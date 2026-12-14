@@ -7,7 +7,9 @@
 // takes the answer back); B opens the row's text block in the Text blocks
 // picker, on this hearing, ready to insert; G opens the row's subject matter
 // guide; C copies what to say for the row's Claude skill and opens the
-// owner's Claude project; E edits the steps; Esc closes the window.
+// owner's Claude project; S goes to the side panel's search (Enter there
+// marks the first scenario found as at issue, Esc comes back); E edits the
+// steps; Esc closes the window.
 //
 // WHAT IS KEPT, all in localStorage so every PDF+ window reads the same: the
 // guides (GUIDES_KEY; the starters until the owner changes one), and for each
@@ -149,13 +151,81 @@ async function openSkill(r) {
   status(ok ? `Copied "${say.length > 60 ? say.slice(0, 57) + "…" : say}". Paste it in the Claude chat.` : `It could not be copied. In the Claude chat, type: ${say}`, ok ? "" : "warn");
 }
 
+/** The chips of a step, a question or a scenario: its text blocks, its guides, its Claude skills. */
+function chipsOf(it, before) {
+  const chips = el("div", "chips");
+  const press = (c, then) => c.addEventListener("click", (e) => { e.stopPropagation(); if (before) before(); then(); });
+  for (const ref of it.blocks) {
+    const b = G.blockFor(blocks, ref);
+    const c = el("button", "chip" + (b ? "" : " missing"), b ? `Insert: ${b.name}` : `No block "${ref}" yet`);
+    c.type = "button";
+    c.title = b ? `Open this text block in the picker, on this hearing, ready to insert (B)` : `No text block has the short name or name "${ref}". Opens the picker to write or find it; or change this line in Edit steps`;
+    press(c, () => openBlock(ref));
+    chips.appendChild(c);
+  }
+  for (const g of it.guides) {
+    const web = G.isWebTarget(g.target);
+    const c = el("button", "chip" + (web ? "" : " nolink"), web ? `Guide: ${g.title}` : `${g.title} (no link yet)`);
+    c.type = "button";
+    c.title = web ? `Open ${g.target} (G)` : "Say where this guide opens in Edit steps: guide: Title | https://…";
+    press(c, () => openGuideLink(g));
+    chips.appendChild(c);
+  }
+  for (const k of it.skills) {
+    const c = el("button", "chip skill", `Claude: ${k.name}`);
+    c.type = "button";
+    c.title = `Copies "${G.skillPrompt(k)}" and opens your Claude project (Settings says which), for you to paste it there (C)`;
+    press(c, () => openSkill(k));
+    chips.appendChild(c);
+  }
+  return chips;
+}
+
+/** One step or question as a row. `on`: { hold, tick, answer } for what a click does. */
+function rowEl(r, depth, on) {
+  const it = r.item;
+  const row = el("div", `row ${it.kind}${r.done ? " done" : ""}`);
+  row.setAttribute("role", "listitem");
+  row.dataset.id = it.id;
+  row.style.paddingLeft = 9 + depth * 22 + "px";
+  const mark = el("span", "mark", it.kind === "ask" ? "?" : "✓");
+  mark.setAttribute("aria-hidden", "true");
+  const main = el("div", "main");
+  main.appendChild(el("div", "words", it.text));
+  if (it.note) main.appendChild(el("div", "note", it.note));
+  main.appendChild(chipsOf(it, on.hold));
+  row.append(mark, main);
+  if (it.kind === "ask") {
+    const yn = el("div", "yn");
+    for (const v of ["yes", "no"]) {
+      const b = el("button", r.answer === v ? "on" : "", v === "yes" ? "Yes" : "No");
+      b.type = "button";
+      b.setAttribute("aria-pressed", r.answer === v ? "true" : "false");
+      b.addEventListener("click", (e) => { e.stopPropagation(); on.answer(v); });
+      yn.appendChild(b);
+    }
+    row.appendChild(yn);
+    if (on.hold) row.addEventListener("click", on.hold);
+  } else {
+    row.setAttribute("aria-checked", r.done ? "true" : "false");
+    row.addEventListener("click", on.tick);
+  }
+  return row;
+}
+
+/** Every motion's scenarios, for a guide that is not itself the every-motion guide. */
+function anyItems() {
+  const any = G.anyGuide(lib.guides);
+  return any && guide && any.id !== guide.id ? G.parseOutline(any.text) : [];
+}
+
 /** The rows drawn again; the row held is `want` (-1: the first still to do). */
 function draw(want = at) {
   shown = guide ? G.rows(items, state) : [];
-  const p = G.progress(items, state);
+  const p = G.progress(items, state, anyItems());
   if (want < 0) want = p.open ? shown.findIndex((x) => x.item.id === p.open.item.id) : 0;
   at = Math.max(0, Math.min(shown.length - 1, want));
-  $("count").textContent = guide ? (G.progressLabel(p) || "This guide has no steps.") : "";
+  $("count").textContent = guide ? (G.progressLabel(p) || "No steps yet.") : "";
   $("bar").style.width = p.total ? Math.round((100 * p.done) / p.total) + "%" : "0";
   $("bar").className = p.total && p.done >= p.total ? "all" : "";
   $("starter").hidden = !guide || !G.isUnchangedStarter(guide);
@@ -163,65 +233,94 @@ function draw(want = at) {
   document.title = guide ? `Motion guide: ${guide.name}` : "Motion guide";
   const box = $("rows");
   box.textContent = "";
-  if (!guide) { box.appendChild(el("div", "nothing", "No guide yet. Press New guide to write one, or Settings to import a file of them.")); return; }
+  if (!guide) { box.appendChild(el("div", "nothing", "No guide yet. Press New guide to write one, or Settings to import a file of them.")); drawSide(); return; }
   shown.forEach((r, i) => {
-    const it = r.item;
-    const row = el("div", `row ${it.kind}${r.done ? " done" : ""}${i === at ? " on" : ""}`);
-    row.setAttribute("role", "listitem");
-    row.dataset.id = it.id;
-    row.style.paddingLeft = 9 + r.depth * 22 + "px";
-    const mark = el("span", "mark", it.kind === "ask" ? "?" : "✓");
-    mark.setAttribute("aria-hidden", "true");
+    const row = rowEl(r, r.depth, { hold: () => hold(i), tick: () => act(i, "tick"), answer: (v) => act(i, v) });
+    if (i === at) row.classList.add("on");
+    box.appendChild(row);
+  });
+  if (!shown.length) box.appendChild(el("div", "nothing", guide.for === G.ANY_FOR
+    ? "This guide holds the scenarios shown beside every motion's guide. Edit steps changes them."
+    : "This guide has no steps. Edit steps writes them."));
+  const on = box.querySelector(".row.on");
+  if (on) on.scrollIntoView({ block: "nearest" });
+  drawSide();
+}
+
+// ---- The side panel: other scenarios -------------------------------------------
+//
+// What comes up only in some cases (the outline's "+" lines): this motion's
+// own, then every motion's. Each is listed with its text blocks at hand. The
+// round button marks one as at issue for this hearing: its steps then show
+// under it, to be ticked, and count toward the hearing's progress.
+
+const SIDE_KEY = "pdfplusMotionGuideSide";
+let scen = [];   // the scenarios listed, as searched
+
+function sideAct(change) {
+  status("");
+  state = change(state);
+  keep();
+  draw(at);
+}
+
+function drawSide() {
+  const side = $("side");
+  const want = read(SIDE_KEY) !== "off";
+  side.hidden = !want || !guide;
+  $("side-toggle").setAttribute("aria-pressed", want ? "true" : "false");
+  $("side-toggle").disabled = !guide;
+  const all = guide ? G.scenarioList(items, anyItems(), state) : [];
+  const onCount = all.filter((x) => x.on).length;
+  $("side-toggle").textContent = onCount ? `Scenarios (${onCount} at issue)` : "Scenarios";
+  if (side.hidden) return;
+  scen = G.findScenarios(all, $("sq").value);
+  const box = $("scen");
+  const top = box.scrollTop;
+  box.textContent = "";
+  let group = null;
+  for (const x of scen) {
+    const g = x.any ? "Any motion" : guide.for === G.ANY_FOR ? "Every motion" : "This motion";
+    if (g !== group) { group = g; box.appendChild(el("div", "group", g)); }
+    const it = x.item;
+    const wrap = el("div", "scen" + (x.on ? " on" : ""));
+    wrap.dataset.id = it.id;
+    const head = el("div", "scen-head");
+    const flag = el("button", "flag", x.on ? "!" : "+");
+    flag.type = "button";
+    flag.setAttribute("aria-pressed", x.on ? "true" : "false");
+    flag.title = x.on ? "At issue for this hearing. Press to take it off (its ticks are kept)" : "Mark as at issue for this hearing: its steps show here, to tick";
+    const toggle = (e) => { if (e) e.stopPropagation(); sideAct((st) => G.setOn(st, it.id)); };
+    flag.addEventListener("click", toggle);
     const main = el("div", "main");
     main.appendChild(el("div", "words", it.text));
     if (it.note) main.appendChild(el("div", "note", it.note));
-    const chips = el("div", "chips");
-    for (const ref of it.blocks) {
-      const b = G.blockFor(blocks, ref);
-      const c = el("button", "chip" + (b ? "" : " missing"), b ? `Insert: ${b.name}` : `No block "${ref}" yet`);
-      c.type = "button";
-      c.title = b ? `Open this text block in the picker, on this hearing, ready to insert (B)` : `No text block has the short name or name "${ref}". Opens the picker to write or find it; or change this line in Edit steps`;
-      c.addEventListener("click", (e) => { e.stopPropagation(); hold(i); openBlock(ref); });
-      chips.appendChild(c);
+    // Its blocks, and those of its steps while they are not showing: at hand without marking it.
+    const own = { blocks: it.blocks.slice(), guides: it.guides, skills: it.skills };
+    if (!x.on) for (const sub of G.allItems(it.items)) for (const b of sub.blocks) if (!own.blocks.includes(b)) own.blocks.push(b);
+    main.appendChild(chipsOf(own, null));
+    head.append(flag, main);
+    if (x.on && x.rows.length) head.appendChild(el("span", "tally", `${x.rows.filter((r) => r.done).length}/${x.rows.length}`));
+    head.addEventListener("click", toggle);
+    wrap.appendChild(head);
+    if (x.on) for (const r of x.rows) {
+      wrap.appendChild(rowEl(r, r.depth + 1, {
+        hold: null,
+        tick: () => sideAct((st) => G.tick(st, r.item.id)),
+        answer: (v) => sideAct((st) => G.answer(st, r.item.id, v)),
+      }));
     }
-    for (const g of it.guides) {
-      const web = G.isWebTarget(g.target);
-      const c = el("button", "chip" + (web ? "" : " nolink"), web ? `Guide: ${g.title}` : `${g.title} (no link yet)`);
-      c.type = "button";
-      c.title = web ? `Open ${g.target} (G)` : "Say where this guide opens in Edit steps: guide: Title | https://…";
-      c.addEventListener("click", (e) => { e.stopPropagation(); hold(i); openGuideLink(g); });
-      chips.appendChild(c);
-    }
-    for (const k of it.skills) {
-      const c = el("button", "chip skill", `Claude: ${k.name}`);
-      c.type = "button";
-      c.title = `Copies "${G.skillPrompt(k)}" and opens your Claude project (Settings says which), for you to paste it there (C)`;
-      c.addEventListener("click", (e) => { e.stopPropagation(); hold(i); openSkill(k); });
-      chips.appendChild(c);
-    }
-    main.appendChild(chips);
-    row.append(mark, main);
-    if (it.kind === "ask") {
-      const yn = el("div", "yn");
-      for (const v of ["yes", "no"]) {
-        const b = el("button", r.answer === v ? "on" : "", v === "yes" ? "Yes" : "No");
-        b.type = "button";
-        b.setAttribute("aria-pressed", r.answer === v ? "true" : "false");
-        b.addEventListener("click", (e) => { e.stopPropagation(); act(i, v); });
-        yn.appendChild(b);
-      }
-      row.appendChild(yn);
-      row.addEventListener("click", () => hold(i));
-    } else {
-      row.setAttribute("aria-checked", r.done ? "true" : "false");
-      row.addEventListener("click", () => act(i, "tick"));
-    }
-    box.appendChild(row);
-  });
-  if (!shown.length) box.appendChild(el("div", "nothing", "This guide has no steps. Edit steps writes them."));
-  const on = box.querySelector(".row.on");
-  if (on) on.scrollIntoView({ block: "nearest" });
+    box.appendChild(wrap);
+  }
+  if (!scen.length) box.appendChild(el("div", "nothing", all.length ? "No scenario matches." : "No scenarios yet. In Edit steps, a line starting with + is one."));
+  box.scrollTop = top;
 }
+$("sq").addEventListener("input", drawSide);
+$("sq").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); if (scen[0]) sideAct((st) => G.setOn(st, scen[0].item.id)); }
+  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); $("sq").value = ""; drawSide(); $("rows").focus(); }
+});
+$("side-toggle").addEventListener("click", () => { write(SIDE_KEY, read(SIDE_KEY) === "off" ? "on" : "off"); drawSide(); });
 
 function hold(i) {
   at = Math.max(0, Math.min(shown.length - 1, i));
@@ -270,10 +369,11 @@ function armed(btn, label, again, then) {
     then();
   });
 }
-armed($("reset"), "Start over", "Press again to clear", () => { state = { done: [], ans: {} }; keep(); draw(-1); status("Every tick and answer cleared."); });
+armed($("reset"), "Start over", "Press again to clear", () => { state = { done: [], ans: {} }; $("sq").value = ""; keep(); draw(-1); status("Every tick and answer cleared."); });
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
+    if (e.target && e.target.id === "sq") return; // the search's own
     e.preventDefault();
     if (!$("steps").hidden) return closeWindow();
     return view("steps");
@@ -294,6 +394,7 @@ document.addEventListener("keydown", (e) => {
   else if (k === "b") { e.preventDefault(); if (r && r.item.blocks.length) openBlock(r.item.blocks[0]); }
   else if (k === "g") { e.preventDefault(); if (r && r.item.guides.length) openGuideLink(r.item.guides.find((x) => G.isWebTarget(x.target)) || r.item.guides[0]); }
   else if (k === "c") { e.preventDefault(); if (r && r.item.skills.length) openSkill(r.item.skills[0]); }
+  else if (k === "s") { e.preventDefault(); if (read(SIDE_KEY) === "off") { write(SIDE_KEY, "on"); drawSide(); } $("sq").focus(); $("sq").select(); }
   else if (k === "e") { e.preventDefault(); if (guide) openEditor(guide); }
 });
 
@@ -321,7 +422,7 @@ function openEditor(g) {
   $("editor-head").textContent = g ? "Edit steps" : "New guide";
   $("e-name").value = g ? g.name : "";
   drawFor(g ? g.for : "");
-  $("e-text").value = g ? g.text : "- The first step\n? A question, answered Yes or No\n  - A step the answer Yes leads to\n  no:\n  - A step the answer No leads to\n";
+  $("e-text").value = g ? g.text : "- The first step\n? A question, answered Yes or No\n  - A step the answer Yes leads to\n  no:\n  - A step the answer No leads to\n+ Something that comes up only in some cases\n  - A step for when it does\n";
   $("e-delete").hidden = !g;
   $("e-status").textContent = "";
   drawEditorCount();
@@ -330,9 +431,9 @@ function openEditor(g) {
 }
 function drawEditorCount() {
   const all = G.allItems(G.parseOutline($("e-text").value));
-  const steps = all.filter((x) => x.kind === "step").length, asks = all.length - steps;
+  const steps = all.filter((x) => x.kind === "step").length, extras = all.filter((x) => x.kind === "extra").length, asks = all.length - steps - extras;
   const missing = [...new Set(all.flatMap((x) => x.blocks).filter((r) => !G.blockFor(blocks, r)))];
-  $("e-count").textContent = `${steps} step${steps === 1 ? "" : "s"}, ${asks} question${asks === 1 ? "" : "s"}.` + (missing.length ? ` No text block is called ${missing.map((m) => `"${m}"`).join(", ")}.` : "");
+  $("e-count").textContent = `${steps} step${steps === 1 ? "" : "s"}, ${asks} question${asks === 1 ? "" : "s"}, ${extras} scenario${extras === 1 ? "" : "s"}.` + (missing.length ? ` No text block is called ${missing.map((m) => `"${m}"`).join(", ")}.` : "");
 }
 $("e-text").addEventListener("input", drawEditorCount);
 // Tab indents in the outline, as it does in any editor of one.

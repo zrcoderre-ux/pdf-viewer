@@ -18,6 +18,28 @@ answers lead to.
   can read it whole, paste it, and have a Claude chat write one from a
   subject matter guide (`FORMAT_HELP`, Settings' "Copy the form", which
   holds nothing of a case).
+- **Essentials in the steps, the rest in a side panel** (the owner,
+  2026-12-14: "it should have the essentials in the step by step, but
+  shouldn't seek to be all inclusive. Instead there should be a side panel
+  of other scenarios both generic, like late papers, and specific to that
+  motion type. That way, I don't have to click through a bunch of issues
+  that don't come up, but I also have a convenient list of issues and
+  boilerplate at my fingertips"). A line `+ Title` is a SCENARIO (`kind:
+  "extra"`): it is never among the steps (`rows` skips it) and is listed in
+  the window's right-hand panel (`scenarioList`, `drawSide`): this motion's,
+  then every motion's, which are the scenarios of the guide whose `for` is
+  `ANY_FOR` (`ANY_GUIDE`, "Every motion (scenarios)", listed last, never a
+  hearing's guide; one of the same words as the motion's own is shown
+  once). A scenario's text blocks, and those of its steps, show on it
+  without marking it. Its round button marks it as at issue for the hearing
+  (`setOn`, the state's `on`): its steps then show under it, are ticked like
+  any step, and count in the progress; taken off, its ticks are kept. The
+  panel has a search (`findScenarios`; S, Enter marks the first found, Esc
+  goes back) and can be put away (`SIDE_KEY`); the button says how many are
+  at issue. It is a column of the guide's own window, not a window over it.
+  The starters were cut to match: no question among their steps
+  (`test-motion-guide.mjs` 8), what was a question is a scenario. A `?`
+  question still works for a guide the owner writes with one.
 - **`no:`** belongs to the nearest question above it that is indented LESS
   than it (so it stands among that question's steps); only where there is
   none, to a question at its own indent.
