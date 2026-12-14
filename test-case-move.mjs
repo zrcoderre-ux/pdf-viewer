@@ -3,8 +3,9 @@
 // and, in Chromium over the origin's private file system, the move itself —
 // file by file into a folder of the same name, a Text Files subfolder with
 // it, the emptied folder taken away, a clash refused before anything moves,
-// a move stopped part-way finished by a second one, and a folder never moved
-// into itself.
+// a move stopped part-way finished by a second one, a file that will not move
+// (asked again, copied, or left and named while the rest go), and a folder
+// never moved into itself.
 //
 // Run: node test-case-move.mjs   (from the repo root)
 // The browser part needs Playwright (/opt/node-tools), Chromium
@@ -163,6 +164,47 @@ async function browserPart() {
     });
     check("the rest moved into the folder already there", got.filed, { "25STCV12345 ACME": { "DONE 2.40PM.txt": "", "Demurrer.pdf": "%PDF demurrer", "Text Files": { "Demurrer.txt": "the export" } } });
     check("…and the emptied one taken away", [got.dl, got.moved], [{}, 2]);
+
+    console.log("5b. a file that will not move");
+    got = await run(async () => {
+      const lib = await window.__lib;
+      const { dl, filed, acme } = await window.__fresh();
+      // Chrome's own words for a file the disk would not move, on every ask.
+      const refuse = (h) => { let asks = 0; h.move = async () => { asks++; throw new DOMException("An operation that depends on state cached in an interface object was made but the state had changed since it was read from disk.", "InvalidStateError"); }; return () => asks; };
+      const all = await lib.walk(acme);
+      const pdf = all.find((f) => f.path.join("/") === "Demurrer.pdf");
+      const asks = refuse(pdf.handle);
+      const waits = [];
+      const how = await lib.moveFile(pdf, await filed.getDirectoryHandle("25STCV12345 ACME", { create: true }), async (ms) => { waits.push(ms); });
+      return { how, asks: asks(), waits, dl: await window.__tree(dl), filed: await window.__tree(filed) };
+    });
+    check("asked again, then copied across and the original taken away", [got.how, got.asks, got.waits], ["copied", 3, [150, 600]]);
+    check("…in one place only, whole", [got.filed["25STCV12345 ACME"]["Demurrer.pdf"], "Demurrer.pdf" in got.dl["25STCV12345 ACME"]], ["%PDF demurrer", false]);
+    got = await run(async () => {
+      const lib = await window.__lib;
+      const { dl, filed, acme } = await window.__fresh();
+      // A file open in another program: it will not move, and will not be taken away either.
+      const realEntries = acme.entries.bind(acme);
+      const realRemove = acme.removeEntry.bind(acme);
+      acme.removeEntry = async (name, o) => { if (name === "Demurrer.pdf") throw new DOMException("in use", "NoModificationAllowedError"); return realRemove(name, o); };
+      acme.entries = async function* () {
+        for await (const [name, h] of realEntries()) {
+          if (name === "Demurrer.pdf") h.move = async () => { throw new DOMException("the disk said no", "InvalidStateError"); };
+          yield [name, h];
+        }
+      };
+      let err = null, res = null;
+      const ticks = [];
+      try { res = await lib.moveFolder(acme, filed, { parent: dl, onFile: (i, n) => ticks.push(`${i}/${n}`), wait: async () => {} }); } catch (e) { err = { message: e.message, stayed: e.stayed, moved: e.moved }; }
+      const after = { dl: await window.__tree(dl), filed: await window.__tree(filed) };
+      // Closed there, and dragged again: the same folder, and it finishes.
+      const again = await lib.moveFolder(await dl.getDirectoryHandle("25STCV12345 ACME"), filed, { parent: dl });
+      return { err, res, ticks, after, again: again.moved, dl: await window.__tree(dl), filed: await window.__tree(filed) };
+    });
+    check("it names the file and says what to do", got.err, { message: "1 of 3 files stayed where they were (Demurrer.pdf); a file that will not move is usually open in another program, so close it there first [InvalidStateError]", stayed: ["Demurrer.pdf"], moved: 2 });
+    check("every other file went all the same", [got.ticks, got.after.filed], [["1/3", "2/3", "3/3"], { "25STCV12345 ACME": { "DONE 2.40PM.txt": "", "Text Files": { "Demurrer.txt": "the export" } } }]);
+    check("the one that stayed is where it was, and nowhere else", got.after.dl, { "25STCV12345 ACME": { "Demurrer.pdf": "%PDF demurrer" } });
+    check("dragged again once it is free, the move finishes", [got.again, got.dl, got.filed], [1, {}, { "25STCV12345 ACME": { "DONE 2.40PM.txt": "", "Demurrer.pdf": "%PDF demurrer", "Text Files": { "Demurrer.txt": "the export" } } }]);
 
     console.log("6. never into itself, nor where it already is");
     got = await run(async () => {

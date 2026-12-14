@@ -4707,6 +4707,7 @@ const treeOpen = new Set();   // keys of the folders opened: "<root>/<name>/<nam
 let treeShown = "";
 let treeBusy = false, treeAgain = false;
 let treeIndexSeen = null;     // { at, places }
+let caseDragRow = null;       // …and its row, where the move bar then stands
 let caseDrag = null;          // the row being dragged, while it is
 // The folders list as one drop target (treeDropOn).
 const TREE_DROP_REACH = 8;    // px beyond the first and last rows a drop still reaches
@@ -4885,6 +4886,7 @@ function caseDraggable(row, r) {
   row.classList.add("draggable");
   row.addEventListener("dragstart", (e) => {
     caseDrag = r;
+    caseDragRow = row;
     document.body.classList.add("case-dragging");
     try { e.dataTransfer.setData("text/plain", r.name); e.dataTransfer.effectAllowed = "move"; } catch { /* no data */ }
     try {
@@ -4973,17 +4975,39 @@ function treeDropOn(box) {
     if (!t) return;
     e.preventDefault();
     e.stopPropagation();
-    const r = caseDrag;
+    const r = caseDrag, row = caseDragRow;
     caseDrag = null;
     document.body.classList.remove("case-dragging");
-    askMove(r, t.n);
+    askMove(r, t.n, row);
   });
 }
 
 // The move bar: asks, then says how the move goes.
 let moveBar = null;
-function showMoveBar() {
+let moveBarAt = null;          // the row the bar stands at: the case dragged
+function placeMoveBar() {
+  const bar = moveBar, row = moveBarAt;
+  if (!bar || bar.hidden) return;
+  // The row drawn again (after a move) is another element: the bar stays put.
+  if (!row || !row.isConnected) return;
+  const r = row.getBoundingClientRect();
+  bar.classList.add("at-case");
+  const w = bar.offsetWidth, h = bar.offsetHeight, gap = 6, edge = 8;
+  let top = r.bottom + gap;
+  if (top + h > window.innerHeight - edge) top = r.top - gap - h;   // no room under it: over it
+  top = Math.max(edge, Math.min(top, window.innerHeight - edge - h));
+  const left = Math.max(edge, Math.min(r.left, window.innerWidth - edge - w));
+  bar.style.left = `${Math.round(left)}px`;
+  bar.style.top = `${Math.round(top)}px`;
+}
+function showMoveBar(row) {
+  if (row !== undefined) {
+    moveBarAt = row || null;
+    if (moveBar && !moveBarAt) { moveBar.classList.remove("at-case"); moveBar.style.left = ""; moveBar.style.top = ""; }
+  }
   if (!moveBar) {
+    window.addEventListener("scroll", placeMoveBar, true);
+    window.addEventListener("resize", placeMoveBar);
     moveBar = document.createElement("div");
     moveBar.id = "move-bar";
     moveBar.setAttribute("role", "dialog");
@@ -4991,10 +5015,11 @@ function showMoveBar() {
     document.body.appendChild(moveBar);
   }
   moveBar.hidden = false;
+  placeMoveBar();
   return moveBar;
 }
-async function askMove(r, n) {
-  const bar = showMoveBar();
+async function askMove(r, n, row) {
+  const bar = showMoveBar(row || null);
   const where = [n.root.name, ...n.chain].join(" › ");
   const go = bar.querySelector(".mb-go"), cancel = bar.querySelector(".mb-cancel");
   go.disabled = false; cancel.disabled = false;
@@ -5012,6 +5037,7 @@ async function askMove(r, n) {
     go.textContent = "Move";
     go.onclick = () => moveCase(r, n);
   }
+  placeMoveBar();
   go.focus();
 }
 
@@ -5040,7 +5066,7 @@ async function moveCase(r, n) {
   const bar = showMoveBar();
   const text = bar.querySelector(".mb-text");
   const go = bar.querySelector(".mb-go"), cancel = bar.querySelector(".mb-cancel");
-  const done = (msg) => { text.textContent = msg; go.hidden = true; cancel.disabled = false; cancel.textContent = "Close"; cancel.onclick = () => { bar.hidden = true; }; };
+  const done = (msg) => { text.textContent = msg; placeMoveBar(); go.hidden = true; cancel.disabled = false; cancel.textContent = "Close"; cancel.onclick = () => { bar.hidden = true; }; };
   go.disabled = true; cancel.disabled = true;
   if (!moveLib) moveLib = await import("./viewer/case-move.js");
   const src = r.handle, target = n.handle;
@@ -5068,7 +5094,7 @@ async function moveCase(r, n) {
     res = await moveLib.moveFolder(src, target, { parent: r.parent || null, onFile: (i, total) => { text.textContent = `Moving “${r.name}”: ${i} of ${total} files…`; } });
   } catch (e) {
     const msg = (e && e.message) || String(e);
-    done(`“${r.name}” was ${/^(a folder cannot|it is already|this browser|.* already has )/.test(msg) ? "not moved" : "only partly moved (drag it onto the same folder again to finish)"}: ${msg}.`);
+    done(`“${r.name}” was ${/^(a folder cannot|it is already|this browser|.* already has )/.test(msg) ? "not moved" : e && e.moved === 0 ? "not moved" : "only partly moved (drag it onto the same folder again to finish)"}: ${msg}.`);
     afterMove(r, n);
     return;
   }

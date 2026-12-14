@@ -262,6 +262,25 @@ list until the hearing date has passed."
   move stopped part-way is finished by dragging it onto the same folder again
   (a same-named folder there is used, not a clash). Opened-here records of
   the folder are pointed at its new place.
+- **A file that will not move** (the owner, 2026-12-14: "was only partly moved
+  … An operation that depends on state cached in an interface object … I keep
+  getting this error"). Those are Chrome's words for a move() the disk
+  refused; it does not say why (the cause on his folder was not learned: no
+  log of it reaches us). The move used to stop at that file, every time.
+  Now (`moveFile`) the file is asked again after each of `MOVE_RETRY_MS`,
+  then copied across, the copy checked by its size, and the original taken
+  away; where the original cannot be taken away the copy is, so a file is
+  never in both places. A copy carries today's date, so PDF-Linker's next
+  click on that folder may be a full run. A file that still stays does not
+  stop the rest: every other file goes, and the bar names it ("1 of 40 files
+  stayed where they were (pseudonym_key.xlsx); … usually open in another
+  program … [InvalidStateError]"; `stayed` on the error).
+- **The move bar stands at the case** (the owner, 2026-12-14: "change the
+  move folder confirmation from the bottom of the Home page to the case"):
+  under the row dragged, over it where there is no room, kept on screen
+  (`placeMoveBar`, `caseDragRow`, `#move-bar.at-case`). It follows the row on
+  scroll while that row is drawn; once Home draws the rows again after a move
+  it stays where it stood.
 - **PDF-Linker's launcher.** It records the folder's path (the Re-run token,
   and the run's own command line), so a moved folder's Re-run would ask
   PDF-Linker for the old place. In PDF+, main.js answers where the folder now
@@ -280,7 +299,7 @@ list until the hearing date has passed."
 
 Tests: `test-case-move.mjs` (the launcher rewrite and the refusals in node;
 the move itself over OPFS: a Text Files subfolder with it, a clash refused, a
-move finished, never into itself) and `test-hearing-sheet.mjs` parts 15–16
+move finished, a file that will not move, never into itself) and `test-hearing-sheet.mjs` parts 15–16
 (the list, a drag onto a folder, the hearing keeping its folder, a move refused
 while a run goes).
 

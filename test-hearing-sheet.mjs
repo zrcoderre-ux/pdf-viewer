@@ -1720,6 +1720,12 @@ async function browserPart() {
     await acmeRow.dragTo(shell.locator('#tree-list .tree-node:has(.tree-name:text-is("November"))'));
     await shell.waitForSelector("#move-bar:not([hidden])", { timeout: 5000 });
     check("the move bar asks first", await shell.textContent("#move-bar .mb-text"), "Move “25STCV12345 ACME” into Filed › November?");
+    check("…at the case dragged, not the foot of Home", await shell.evaluate(() => {
+      const bar = document.getElementById("move-bar").getBoundingClientRect();
+      const row = [...document.querySelectorAll("#hearing-list .hearing-row")].find((r) => r.textContent.includes("25STCV12345 ACME")).getBoundingClientRect();
+      const under = Math.abs(bar.top - row.bottom) <= 8, over = Math.abs(row.top - bar.bottom) <= 8;
+      return [under || over, Math.abs(bar.left - row.left) <= 2 || bar.right >= window.innerWidth - 10];
+    }), [true, true]);
     await shell.click("#move-bar .mb-go");
     await shell.waitForFunction(() => /^Moved /.test(document.querySelector("#move-bar .mb-text").textContent), null, { timeout: 15000 });
     check("it says it moved", (await shell.textContent("#move-bar .mb-text")).startsWith("Moved “25STCV12345 ACME” into November"), true);
