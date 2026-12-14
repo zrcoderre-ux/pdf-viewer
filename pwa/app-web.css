@@ -264,6 +264,8 @@ body.case-dragging .tree-node:not(.leaf):not(.tree-more) { outline: 1px dashed v
 .case-drag-chip > span { display: inline-block; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--c-accent); background: var(--c-card); color: var(--c-text); font-size: 12.5px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
 #move-bar { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 10px; max-width: min(720px, calc(100vw - 32px)); padding: 10px 12px 10px 16px; border: 1px solid var(--c-border); border-radius: 12px; background: var(--c-card); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3); font-size: 13px; }
 #move-bar[hidden] { display: none; }
+/* At the case dragged (placeMoveBar sets left and top), not the foot of Home. */
+#move-bar.at-case { bottom: auto; transform: none; }
 #move-bar .mb-text { flex: 1; min-width: 0; }
 #move-bar button { flex: none; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--c-border); background: transparent; color: var(--c-text); font-size: 13px; cursor: pointer; }
 #move-bar .mb-go { background: var(--c-accent); border-color: var(--c-accent); color: #fff; }

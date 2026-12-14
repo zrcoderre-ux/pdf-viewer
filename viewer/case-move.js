@@ -9,8 +9,9 @@
 // drives: a folder of the same name is made at the target (or the one a move
 // stopped part-way left there is used again), each file is moved into it
 // (on one drive, a rename), each subfolder the same way, and the emptied
-// folder is removed. Nothing is copied and then deleted: a file is in one
-// place or the other at every moment.
+// folder is removed. A file is in one place or the other at every moment; one
+// is copied only where it will not move (moveFile), and then the original
+// goes only once the copy is whole.
 //
 // PDF-Linker's launcher records the folder's place (textdoc.js, "THE RE-RUN
 // BUTTON"), which the reader's Re-run and Home's Take over send to PDF-Linker,
@@ -67,12 +68,12 @@ export function moveBlocker({ state = "", inReader = false } = {}) {
   return "";
 }
 
-/** Every file under `dir`, as [{ path: ["sub", "name.pdf"], handle }]; each subfolder as { path, dir: true } before its files. */
+/** Every file under `dir`, as [{ path: ["sub", "name.pdf"], handle, holder: the folder it is in }]; each subfolder as { path, dir: true } before its files. */
 export async function walk(dir, at = []) {
   const out = [];
   const subs = [];
   for await (const [name, h] of dir.entries()) {
-    if (h.kind === "file") out.push({ path: [...at, name], handle: h });
+    if (h.kind === "file") out.push({ path: [...at, name], handle: h, holder: dir });
     else subs.push([name, h]);
   }
   for (const [name, h] of subs) {
@@ -106,16 +107,63 @@ export async function collisions(src, target) {
   return out;
 }
 
+/** How long to wait before asking a file to move again, each time it will not (ms). */
+export const MOVE_RETRY_MS = [150, 600];
+
+/**
+ * Move one file of walk()'s into folder `into`. Chrome's move() fails on a
+ * file for reasons that pass (a scanner, a sync client or the indexer holding
+ * it for a moment: its InvalidStateError, "An operation that depends on state
+ * cached in an interface object…", says only that the disk refused), so it is
+ * asked again after each of MOVE_RETRY_MS. One that still will not move is
+ * copied across, the copy checked by its size, and only then is the original
+ * taken away; where the original cannot be taken away (open in another
+ * program) the copy is, so the file is never in both places, and the first
+ * error is thrown. Nothing at the target is ever written over. A copy has
+ * today's date, not the original's.
+ */
+export async function moveFile(f, into, wait = (ms) => new Promise((r) => setTimeout(r, ms))) {
+  const name = f.path[f.path.length - 1];
+  let err = null;
+  for (let k = 0; ; k++) {
+    try { await f.handle.move(into); return "moved"; }
+    catch (e) { err = e; }
+    if (k >= MOVE_RETRY_MS.length) break;
+    await wait(MOVE_RETRY_MS[k]);
+  }
+  const there = await has(into, [name], "file");
+  const here = await has(f.holder, [name], "file");
+  if (there && !here) return "moved";   // it went, and the error came after
+  if (there || !here) throw err;
+  let copied = false;
+  try {
+    const file = await f.handle.getFile();
+    const h = await into.getFileHandle(name, { create: true });
+    copied = true;
+    const w = await h.createWritable();
+    await w.write(file);
+    await w.close();
+    if ((await h.getFile()).size !== file.size) throw new Error("the copy came out another size");
+    await f.holder.removeEntry(name);
+    return "copied";
+  } catch {
+    if (copied && (await has(f.holder, [name], "file"))) { try { await into.removeEntry(name); } catch { /* left: the next move says so */ } }
+    throw err;
+  }
+}
+
 /**
  * Move folder `src` into folder `target`, file by file (see the top), then
  * take the emptied `src` away: through `parent` (the folder holding it) where
  * that is known, else its own remove() where the browser has one. Returns
  * { dir: the folder at its new place, moved: files, left: whether the empty
- * folder stayed behind }. `onFile(i, n)` is told as each file goes. Throws
+ * folder stayed behind }. `onFile(i, n)` is told as each file goes. A file
+ * that will not move (moveFile) does not stop the rest: every other file goes,
+ * and the error thrown at the end names it (`stayed`, the paths). Throws
  * before moving anything where a file would land on another, or where the
  * target is the folder itself or inside it.
  */
-export async function moveFolder(src, target, { parent = null, onFile = () => {} } = {}) {
+export async function moveFolder(src, target, { parent = null, onFile = () => {}, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   if (await src.isSameEntry(target)) throw new Error("a folder cannot be moved into itself");
   if (typeof target.resolve === "function") {
     let inside = null;
@@ -139,9 +187,12 @@ export async function moveFolder(src, target, { parent = null, onFile = () => {}
     return d;
   };
   let i = 0;
+  const stayed = [];
   for (const f of files) {
-    const into = await dirAt(f.path.slice(0, -1));
-    await f.handle.move(into);
+    try {
+      const into = await dirAt(f.path.slice(0, -1));
+      await moveFile(f, into, wait);
+    } catch (e) { stayed.push({ path: f.path.join("/"), error: e }); }
     onFile(++i, files.length);
   }
   // The emptied subfolders, deepest first, then the folder itself.
@@ -150,6 +201,14 @@ export async function moveFolder(src, target, { parent = null, onFile = () => {}
     let holder = src;
     for (const p of d.path.slice(0, -1)) holder = await holder.getDirectoryHandle(p);
     try { await holder.removeEntry(d.path[d.path.length - 1]); } catch { /* not empty: left */ }
+  }
+  if (stayed.length) {
+    const first = stayed[0];
+    const why = (first.error && (first.error.name || first.error.message)) || "no reason given";
+    const err = new Error(`${stayed.length} of ${files.length} files stayed where they were (${first.path}${stayed.length > 1 ? ` and ${stayed.length - 1} more` : ""}); a file that will not move is usually open in another program, so close it there first [${why}]`);
+    err.stayed = stayed.map((x) => x.path);
+    err.moved = files.length - stayed.length;
+    throw err;
   }
   let left = false;
   try {
