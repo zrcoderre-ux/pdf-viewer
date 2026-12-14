@@ -1597,7 +1597,10 @@ async function renderCaseFoldersNow() {
   // The hearings for E-Court Suite to check on each case's Hearings tab (moved, off).
   if (dlState === "ok" && sheet.state === "ok") { try { await writeSheetHearings(dl, sheet.hearings, now); } catch (e) { console.warn("sheet hearings", e); } }
   // The Claude extension's workflow runs (viewer/claude-runs.js).
-  hv.runs = dlState === "ok" ? await readClaudeRuns(dl) : null;
+  // Read either way (the eCourt link still names the case's chats); shown
+  // only where Claude runs are not hidden.
+  const runsRead = dlState === "ok" ? await readClaudeRuns(dl) : null;
+  hv.runs = claudeHidden() ? null : runsRead;
   // The calendar E-Court Suite read, written into the sheet; a change made
   // reads the sheet again (the next pass).
   try { if (await syncCalendar(sheet, hv.briefing, now)) caseAgain = true; } catch (e) { console.warn("calendar", e); }
@@ -2289,9 +2292,10 @@ function canAskClaude() {
 // The owner (2026-12-12): "Add the ability in settings to hide the Claude run
 // buttons." One switch in Home's settings menu (#claude-buttons-toggle), kept
 // in localStorage so every PDF+ window reads it: hidden, no Claude run button
-// is drawn on a hearing's row or in a case window's strip. The Claude column
-// (a run's progress) and the "Claude runs going" pill are not buttons that
-// start a run, and stay.
+// is drawn on a hearing's row or in a case window's strip. The owner
+// (2026-12-13): "The hide claude runs button should also hide the run
+// status" — so the Claude column (a run's progress) and the "Claude runs
+// going" pill go with them (hv.runs is null while hidden).
 const HIDE_CLAUDE_KEY = "pdfplusHideClaudeRun";
 function claudeHidden() {
   try { return localStorage.getItem(HIDE_CLAUDE_KEY) === "1"; } catch { return false; }
@@ -2449,20 +2453,21 @@ function setupNeeded(what, on) {
   const gear = document.getElementById("home-settings");
   const menu = document.getElementById("home-settings-menu");
   const shut = () => { if (menu) menu.hidden = true; gear?.setAttribute("aria-expanded", "false"); };
-  // Hide / Show Claude run buttons: offered where there are any (PDF+, the
-  // desktop app), worded for what a press does.
+  // Hide / Show Claude runs (the buttons and the run status), worded for what
+  // a press does.
   const claudeItem = document.getElementById("claude-buttons-toggle");
   const claudeItemText = () => {
     if (!claudeItem) return;
-    claudeItem.hidden = !canAskClaude();
+    claudeItem.hidden = false;
     const hid = claudeHidden();
-    claudeItem.textContent = hid ? "Show Claude run buttons" : "Hide Claude run buttons";
+    claudeItem.textContent = hid ? "Show Claude runs" : "Hide Claude runs";
     claudeItem.title = hid
-      ? "Put the Claude run button back on each hearing and in a case window's bar"
-      : "Take the Claude run button off each hearing and out of a case window's bar. A run's progress still shows in its row";
+      ? "Put the Claude run button back on each hearing and in a case window's bar, and each run's status back in its row"
+      : "Take the Claude run button off each hearing and out of a case window's bar, and the run status (each row's Claude column, and the count of runs going) off Home";
   };
   const claudeRedraw = () => {
     claudeItemText();
+    if (claudeHidden() && hearingFilter === "claude") hearingFilter = "";
     hearingsShown = "";
     if (homeOpen) renderCaseFolders();
     updateCaseStrip(true);

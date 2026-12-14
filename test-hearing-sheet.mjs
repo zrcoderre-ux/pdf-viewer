@@ -1366,7 +1366,7 @@ async function browserPart() {
     await pick(acmeC);
     await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-claude").length > 0, null, { timeout: 15000 });
     await shell.click("#home-settings");
-    check("the settings menu offers to hide the Claude run buttons", await shell.$eval("#claude-buttons-toggle", (b) => [b.hidden, b.textContent, getComputedStyle(b).display !== "none"]), [false, "Hide Claude run buttons", true]);
+    check("the settings menu offers to hide the Claude runs", await shell.$eval("#claude-buttons-toggle", (b) => [b.hidden, b.textContent, getComputedStyle(b).display !== "none"]), [false, "Hide Claude runs", true]);
     await shell.click("#claude-buttons-toggle");
     await shell.waitForFunction(() => !document.querySelectorAll("#hearing-list .ci-claude").length, null, { timeout: 15000 });
     check("…a press takes them off every hearing, and the menu closes", [await shell.$$eval("#hearing-list .ci-claude", (b) => b.length), await shell.$eval("#home-settings-menu", (m) => m.hidden), await shell.evaluate(() => document.getElementById("hearing-list").classList.contains("has-claude"))], [0, true, false]);
@@ -1374,14 +1374,11 @@ async function browserPart() {
     await shell.waitForTimeout(800);
     check("…and they stay off at the next look", await shell.$$eval("#hearing-list .ci-claude", (b) => b.length), 0);
     await shell.click("#home-settings");
-    check("…the menu then offers to show them", await shell.$eval("#claude-buttons-toggle", (b) => b.textContent), "Show Claude run buttons");
+    check("…the menu then offers to show them", await shell.$eval("#claude-buttons-toggle", (b) => b.textContent), "Show Claude runs");
     await shell.click("#claude-buttons-toggle");
     await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-claude").length > 0, null, { timeout: 15000 });
     check("…and a second press puts them back", await shell.evaluate(() => localStorage.getItem("pdfplusHideClaudeRun")), null);
     await shell.evaluate(() => { delete window.pdfplusNative; });
-    await shell.click("#home-settings");
-    check("in a browser, where there are no Claude run buttons, the menu does not offer it", await shell.$eval("#claude-buttons-toggle", (b) => b.hidden), true);
-    await shell.keyboard.press("Escape");
 
     console.log("14f. the calendar E-Court Suite read, written into the sheet, with Undo");
     const putCalendar = (calendar) => shell.evaluate(async (calendar) => {
@@ -1664,6 +1661,18 @@ async function browserPart() {
     check("other rows keep the column empty, so it lines up", await shell.$$eval("#hearing-list .ci-run", (xs) => [xs.filter((x) => x.classList.contains("has")).length, new Set(xs.map((x) => Math.round(x.getBoundingClientRect().left))).size]), [1, 1]);
     await shell.setViewportSize({ width: 1200, height: 1000 }); await shell.waitForTimeout(300);
     check("the summary counts the runs going, the one on no hearing too; not one failed, nor one left days ago", await shell.textContent("#hearings-summary .hs-claude"), "2 Claude runs going");
+    // The owner (2026-12-13): "The hide claude runs button should also hide the run status".
+    await shell.click("#home-settings");
+    await shell.click("#claude-buttons-toggle");
+    await shell.waitForFunction(() => !document.getElementById("hearing-list").classList.contains("has-runs"), null, { timeout: 15000 });
+    check("Hide Claude runs takes the run status off Home: no column, no run in a row, no count of runs going", [await shell.$$eval("#hearing-list .ci-run.has", (x) => x.length), await shell.$$eval("#hearings-summary .hs-claude", (x) => x.length)], [0, 0]);
+    await shell.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await shell.waitForTimeout(800);
+    check("…and it stays off at the next look", [await shell.evaluate(() => document.getElementById("hearing-list").classList.contains("has-runs")), await shell.$$eval("#hearings-summary .hs-claude", (x) => x.length)], [false, 0]);
+    await shell.click("#home-settings");
+    await shell.click("#claude-buttons-toggle");
+    await shell.waitForFunction(() => document.getElementById("hearing-list").classList.contains("has-runs") && !!document.querySelector("#hearings-summary .hs-claude"), null, { timeout: 15000 });
+    check("…Show Claude runs puts it back", [await shell.$$eval("#hearing-list .ci-run.has", (x) => x.length), await shell.textContent("#hearings-summary .hs-claude")], [1, "2 Claude runs going"]);
     await shell.keyboard.press("Escape");
     const opened1 = await shell.evaluate(() => window.__opened.length);
     await runCellOf.click();
