@@ -112,7 +112,7 @@ try {
 
   console.log("1. the source the run could not place is offered");
   check("the button counts it", await page.locator("#cited-btn").textContent(), "🔖 Cited pages (1)");
-  await page.locator("#cited-btn").click();
+  await page.evaluate(() => document.getElementById("cited-btn").click());
   check("the popup names the source", await page.locator("#cited-pop .cp-group .cp-name").allTextContents(), ["Okafor Depo."]);
   check("…with its cites as written", /3 cites not placed \(UMF 2, 5, 6\): Okafor Depo\. 45:3-10/.test(await page.locator("#cited-pop .cp-group .cp-sub").textContent()), true);
   check("a deposition is read by its printed pages", await page.locator("#cited-pop .cp-how").inputValue(), "printed");
@@ -140,7 +140,7 @@ try {
   console.log("4. a folder with no list");
   await page.evaluate(() => window.__textReaderAdoptFolder(window.__plain));
   await page.waitForTimeout(1500);
-  check("no button", await page.locator("#cited-btn").isHidden(), true);
+  check("no button", await page.evaluate(() => document.getElementById("cited-btn").hidden), true);
   check("the popup is shut", await page.locator("#cited-pop").isHidden(), true);
   check("no page errors", errors, []);
 } finally {

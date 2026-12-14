@@ -751,7 +751,7 @@ async function browserPart() {
 
     console.log("9a. the bar: no open buttons; PDF from images in the strip");
     check("the bar holds the title only, not drawn; its settings in the strip", await shell.evaluate(() => [!!document.querySelector(".home-top #open-file, .home-top #open-case, .home-top #combine-files, .home-top #images-to-pdf, .home-top button"), !!document.querySelector("#tabstrip #home-settings"), document.querySelector(".home-top").getBoundingClientRect().height <= 1]), [false, true, true]);
-    check("PDF from images stands beside Case folder in the strip", await shell.evaluate(() => { const b = document.querySelector("#tabstrip #images-to-pdf"); return !!b && b.previousElementSibling.id === "open-case-tab"; }), true);
+    check("PDF from images is in the strip's Tools menu, shut until its button is pressed", await shell.evaluate(() => { const b = document.querySelector("#tabstrip #strip-tools-menu #images-to-pdf"), m = document.getElementById("strip-tools-menu"); const was = m.hidden; document.getElementById("strip-tools").click(); const open = !m.hidden && b.getBoundingClientRect().width > 0; document.getElementById("strip-tools").click(); return [!!b, was, open, m.hidden, [...m.querySelectorAll("button")].map((x) => x.id)]; }), [true, true, true, true, ["text-blocks", "motion-guide", "leftover-check", "images-to-pdf"]]);
 
     console.log("9a2. the sidebar's foot: how Home works, and PDF+'s updates and app files");
     // As an older PDF+'s shim did: its box at the end of Home's main column.
@@ -923,7 +923,7 @@ async function browserPart() {
       const settle = () => shell.waitForFunction(() => /^Enter:|^No case/.test(document.querySelector(".case-switch-dialog .cs-foot").textContent), null, { timeout: 10000 });
       const ask = async (q) => { await shell.keyboard.press("Control+k"); await shell.waitForSelector("dialog.case-switch-dialog[open]"); await settle(); await shell.keyboard.type(q); await shell.waitForTimeout(60); };
       await shell.evaluate(() => { document.activeElement && document.activeElement.blur(); window.__opened.length = 0; window.__asked = 0; });
-      check("Find case stands in the strip, and says its key", await shell.$eval("#tabstrip #case-switch", (b) => [b.textContent.trim(), / \(Ctrl\+K\)$/.test(b.title), b.previousElementSibling.id]), ["Find case", true, "text-blocks"]);
+      check("Find case stands in the strip, and says its key", await shell.$eval("#tabstrip #case-switch", (b) => [b.textContent.trim(), / \(Ctrl\+K\)$/.test(b.title), b.previousElementSibling.id]), ["Find case", true, "open-case-tab"]);
       await ask("");
       check("Ctrl+K opens the box, the keyboard in it", await shell.evaluate(() => document.activeElement === document.querySelector(".case-switch-dialog input")), true);
       check("…nothing typed: the hearings to come first, in Home's own order", (await found()).slice(0, 2).map((t) => t.split(" ")[0]), await shell.$$eval("#hearing-list .hearing-row .ci-num", (ns) => ns.slice(0, 2).map((n) => n.textContent)));

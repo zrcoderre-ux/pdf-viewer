@@ -120,7 +120,7 @@ try {
   const chips = (n) => row(n).locator(".ob-chip").evaluateAll((els) => els.map((e) => [e.textContent, e.getAttribute("aria-pressed")]));
 
   console.log("1. the grid");
-  await page.locator("#jn-btn").click();
+  await page.evaluate(() => document.getElementById("jn-btn").click());
   await page.waitForSelector("#jn-pop .ob-row");
   check("the document named for judicial notice is the one shown", await page.locator("#jn-pop .ob-doc").inputValue(), RJN);
   check("a row for each item", await page.locator("#jn-pop .ob-row .ob-go").allTextContents(), ["1", "2", "3", "4"]);
@@ -192,7 +192,7 @@ try {
   console.log("5. opened again; Grant the rest; the Text Files folder alone");
   await page.evaluate(() => window.__textReaderAdoptFolder(window.__case));
   await page.waitForTimeout(1200);
-  if (await page.locator("#jn-pop").isHidden()) await page.locator("#jn-btn").click();
+  if (await page.locator("#jn-pop").isHidden()) await page.evaluate(() => document.getElementById("jn-btn").click());
   await page.waitForSelector("#jn-pop .ob-row");
   check("the rulings are there", [await boxes(1), await boxes(2), await boxes(3)], [["true", "false", "false"], ["true", "false", "false"], ["false", "true", "false"]]);
   check("the typed label, in the real names", await row(2).locator(".ob-ev").inputValue(), "Ex. B, Marchetti Grant Deed");
@@ -207,13 +207,13 @@ try {
   check("…in the file too", Object.keys((await kept()).docs[RJN].rulings), ["1", "2", "3"]);
   await page.keyboard.press("Escape");
   check("Esc shuts the grid", await page.locator("#jn-pop").isHidden(), true);
-  await page.locator("#obj-btn").click();
+  await page.evaluate(() => document.getElementById("obj-btn").click());
   await page.waitForSelector("#obj-pop .ob-empty, #obj-pop .ob-row");
   check("the Objections grid still opens beside it", await page.evaluate(() => getComputedStyle(document.getElementById("obj-pop")).position), "fixed");
   await page.keyboard.press("Escape");
   await page.evaluate(() => window.__textReaderAdoptFolder(window.__text));
   await page.waitForTimeout(1500);
-  check("no button on the Text Files folder", await page.locator("#jn-btn").isHidden(), true);
+  check("no button on the Text Files folder", await page.evaluate(() => document.getElementById("jn-btn").hidden), true);
   check("no page errors", errors, []);
 } finally {
   await browser.close();

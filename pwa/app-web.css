@@ -1341,3 +1341,11 @@ body { font-variant-numeric: tabular-nums; }
 .ci-rulings-chip:hover { background: var(--c-accent-soft); color: var(--c-text); }
 .ci-ruling { color: var(--c-text); font-weight: 600; }
 .case-row:has(+ .hearing-ruling:not([hidden])) { border-bottom: none; }
+
+/* The strip's Tools menu (app-web.js): hung from its button's left edge, each
+   item its icon and name. */
+.strip-tools-box { margin-bottom: 3px; }
+.strip-tools-box .strip-btn { margin-bottom: 0; }
+#strip-tools[aria-expanded="true"] { background: var(--c-tab-hover); color: var(--c-text); }
+.strip-tools-menu { left: 0; right: auto; min-width: 210px; }
+.strip-tools-menu .link-btn { display: flex; align-items: center; gap: 9px; white-space: nowrap; }

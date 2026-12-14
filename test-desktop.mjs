@@ -798,6 +798,29 @@ try {
     truthy("…leaving Home's window", await win.evaluate(() => !!document.getElementById("home-tab")));
   }
 
+
+  // ── 11f. a reader tool's own window ───────────────────────────────────────
+  // viewer/text-reader.js "TOOL WINDOWS": the reader opens tool-window.html
+  // at the size it kept for the tool. The app opens that page as a window of
+  // that size, not maximized as its other windows are, with its opener kept.
+  console.log("11f. a reader tool's window: the size asked for, not maximized, scriptable by the reader");
+  {
+    await win.evaluate(() => [...document.querySelectorAll("#tabs .tab")].find((t) => /Hearing Notes/.test(t.textContent)).click());
+    const reader = await activeFrame(win);
+    const [tool] = await Promise.all([app.waitForEvent("window"), reader.evaluate(() => { window.__tool = window.open(new URL("tool-window.html", location.href).href, "pdfplus-tool-test", "popup=yes,width=700,height=500"); })]);
+    await tool.waitForLoadState();
+    check("the app's own page", tool.url(), "pdfplus://app/viewer/tool-window.html");
+    check("at the size asked for, not maximized, shown", await app.evaluate(({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows().find((x) => /tool-window\.html$/.test(x.webContents.getURL()));
+      return w ? [w.getContentSize(), w.isMaximized(), w.isVisible()] : null;
+    }), [[700, 500], false, true]);
+    check("the reader reaches into it", await reader.evaluate(() => { const d = window.__tool.document; const p = document.createElement("p"); p.id = "moved"; d.body.appendChild(p); d.title = "Objections"; return d.body.classList.contains("tool-window") && !!d.getElementById("moved"); }), true);
+    check("it wears the tool's name", await until(() => app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => /tool-window\.html$/.test(x.webContents.getURL())); return w && /^Objections — /.test(w.getTitle()) ? w.getTitle().replace(/ — .*/, "") : null; }), 5000), "Objections");
+    await reader.evaluate(() => window.__tool.close());
+    await until(() => tool.isClosed(), 5000);
+    truthy("the reader closes it", tool.isClosed());
+  }
+
   // ── 12. updates ───────────────────────────────────────────────────────────
   console.log("12. Home's Check for updates: up to date, then a newer release shown, downloaded, and the restart to install it counted down and cancelled");
   {

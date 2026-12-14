@@ -508,6 +508,40 @@ function isAppUrl(u) {
   return typeof u === "string" && u.startsWith(ORIGIN + "/");
 }
 
+/** The page a case tool's window opens on (viewer/tool-window.html). */
+function isToolWindowUrl(u) {
+  return typeof u === "string" && u.split(/[?#]/)[0] === `${ORIGIN}/viewer/tool-window.html`;
+}
+/** width, height, left and top out of window.open's features, where they are
+ *  sane; a place off every screen is dropped, so the window is never lost. */
+function toolWindowBounds(features) {
+  const f = {};
+  for (const part of String(features || "").split(",")) {
+    const [k, v] = part.split("=").map((x) => x.trim());
+    if (/^(width|height|left|top)$/.test(k) && /^-?\d+$/.test(v || "")) f[k] = Number(v);
+  }
+  const out = {};
+  if (f.width >= 320 && f.width <= 8000) out.width = f.width;
+  if (f.height >= 240 && f.height <= 6000) out.height = f.height;
+  out.width = out.width || 1100;
+  out.height = out.height || 760;
+  if (Number.isFinite(f.left) && Number.isFinite(f.top)) {
+    try {
+      const on = screen.getAllDisplays().some((d) => f.left >= d.workArea.x - 40 && f.left < d.workArea.x + d.workArea.width - 80 && f.top >= d.workArea.y - 20 && f.top < d.workArea.y + d.workArea.height - 80);
+      if (on) { out.x = f.left; out.y = f.top; }
+    } catch { /* placed by the system */ }
+  }
+  return out;
+}
+/** A tool's window wears the tool's name: "Objections — PDF+". */
+function toolWindowTitle(win) {
+  win.on("page-title-updated", (e, title) => {
+    e.preventDefault();
+    const t = String(title || "").trim();
+    win.setTitle(!t || t === APP_NAME ? APP_NAME : `${t} — ${APP_NAME}`);
+  });
+}
+
 /** A link the page wants opened: in the default browser, if it is a web or
  *  mail link at all, and after asking unless it goes to Westlaw or Lexis+;
  *  a pdf-linker: link to PDF-Linker. */
@@ -608,7 +642,18 @@ function guardContents(contents) {
   const id = contents.id;
   contents.on("destroyed", () => readyContents.delete(id));
 
-  contents.setWindowOpenHandler(({ url }) => {
+  contents.setWindowOpenHandler(({ url, features }) => {
+    // One of the text reader's case tools (Objections, Fact table, …) in a
+    // window of its own (viewer/text-reader.js, "TOOL WINDOWS"): an ordinary
+    // window at the size and place the reader asks for, which is the one the
+    // owner last left that tool at. Not maximized: it is meant to stand
+    // beside the text, or on the other screen. Its opener is kept, since the
+    // reader moves the tool's panel into it.
+    if (isToolWindowUrl(url)) {
+      const { width: _w, height: _h, ...rest } = windowOptions({ show: true, minWidth: 320, minHeight: 240, useContentSize: true });
+      const asked = toolWindowBounds(features);
+      return { action: "allow", overrideBrowserWindowOptions: { ...rest, ...asked } };
+    }
     // Another window of the app: allowed, as a window like the first, with
     // its opener kept (the tab handoff talks to it by postMessage). Made
     // hidden, and maximized before it is shown (did-create-window).
@@ -618,7 +663,8 @@ function guardContents(contents) {
     openExternal(url, BrowserWindow.fromWebContents(contents)).catch(() => {});
     return { action: "deny" };
   });
-  contents.on("did-create-window", (win) => {
+  contents.on("did-create-window", (win, details) => {
+    if (details && isToolWindowUrl(details.url)) { toolWindowTitle(win); return; } // at its own size, already shown
     trackWindow(win);
     win.maximize();
     win.show();

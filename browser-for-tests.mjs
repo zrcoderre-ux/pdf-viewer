@@ -36,7 +36,14 @@ export async function launchBrowser(chromium, executablePath) {
     async newContext(options = {}) {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pdfplus-test-profile-"));
       profiles.push(dir);
-      const context = await chromium.launchPersistentContext(dir, { executablePath, ...options });
+      // The text reader's case tools open in windows of their own
+      // (viewer/text-reader.js, "TOOL WINDOWS"). A test of a tool reads its
+      // panel in the reader's page, so here they open over the page unless
+      // the test asks for the windows with { toolWindows: true }. Set from
+      // the reader's own page only: other pages' tests count what is stored.
+      const { toolWindows = false, ...rest } = options;
+      const context = await chromium.launchPersistentContext(dir, { executablePath, ...rest });
+      if (!toolWindows) await context.addInitScript(() => { try { if (/\/text-reader\.html$/.test(location.pathname) && localStorage.getItem("textReaderToolWindows") == null) localStorage.setItem("textReaderToolWindows", "0"); } catch { /* no storage on this page */ } });
       open.push(context);
       return context;
     },

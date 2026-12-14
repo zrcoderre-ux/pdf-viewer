@@ -107,7 +107,7 @@ try {
   check("two things to match, three findings", await page.locator("#cited-btn").textContent(), "🔖 Cited pages (2) ⚠ 3");
 
   console.log("2. the popup lists each");
-  await page.locator("#cited-btn").click();
+  await page.evaluate(() => document.getElementById("cited-btn").click());
   check("the head says so", await page.locator("#cited-pop .cp-head").textContent(), "Cited pages — 4 of 7 cites bookmarked, 2 sources to match, 3 not found in the evidence");
   check("the sections", await page.locator("#cited-pop .cp-section").allTextContents(), ["⚠ Not found in the evidence (2)", "Not found, and may only be unread (1)", "Sources to match"]);
   check("the findings, the sure ones first", await page.locator("#cited-pop .cp-missing .cp-name").allTextContents(), ["Marsh Decl., ¶ 12", "Marsh Decl., Ex. C", "Okafor Depo., p. 44"]);

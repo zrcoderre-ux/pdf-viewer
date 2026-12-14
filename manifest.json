@@ -84,6 +84,7 @@
         "viewer/web-shim.js",
         "viewer/theme-boot.js",
         "viewer/text-reader.html",
+        "viewer/tool-window.html",
         "viewer/text-reader.js",
         "viewer/text-reader.css",
         "viewer/reader-options.js",

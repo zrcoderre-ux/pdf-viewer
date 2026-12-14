@@ -137,7 +137,7 @@ try {
   const ticks = (key) => page.locator(`#fee-pop .fe-docs input[data-pick="${key}"]`).evaluateAll((els) => els.map((e) => [e.closest("tr").dataset.name, e.checked]));
 
   console.log("1. the panel, and the documents it starts from");
-  await page.locator("#fee-btn").click();
+  await page.evaluate(() => document.getElementById("fee-btn").click());
   await page.waitForSelector("#fee-pop .fe-row");
   check("the bill is ticked; its second copy and the oppositions' own tables are not", await ticks("bills"), [[BILL, true], [OBJ, false], [OPP, false], [COPY, false]]);
   check("the documents that hold objections are ticked", await ticks("oppositions"), [[OBJ, true], [OPP, true]]);
@@ -201,7 +201,7 @@ try {
   check("Esc shuts the panel", await page.locator("#fee-pop").isHidden(), true);
   await page.evaluate(() => window.__textReaderAdoptFolder(window.__text));
   await page.waitForTimeout(1500);
-  check("no button on the Text Files folder", await page.locator("#fee-btn").isHidden(), true);
+  check("no button on the Text Files folder", await page.evaluate(() => document.getElementById("fee-btn").hidden), true);
   check("no page errors", errors, []);
 } finally {
   await browser.close();

@@ -2220,6 +2220,7 @@ function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", light ? "light" : "dark");
   themeToggle.textContent = light ? "🌙" : "☀";
   themeToggle.title = light ? "Switch to dark" : "Switch to light";
+  try { themeToolWindows(); } catch { /* at load, before the tools are set up */ }
 }
 let currentTheme = "dark";
 try { if (localStorage.getItem("pdfViewerTheme") === "light") currentTheme = "light"; } catch { /* ok */ }
@@ -22292,6 +22293,191 @@ async function setBadLayerFromReader(at, on) {
       : `${where}: not marked — ${e && e.message ? e.message : e}`, { error: true, ms: 7000 });
   }
 }
+// ── TOOLS MENU: the case tools behind one button ─────────────────────────────
+// The owner (2026-12-14): "All the new tools are cluttering the top bar." Each
+// tool had a button of its own on the bar, which with a full case folder ran
+// past the window's edge. They are the same buttons, by the same ids, in a
+// menu under 🧰 Tools (text-reader.html, #tools-menu, outside the toolbar,
+// which clips what overflows it); each is still shown only where the folder
+// has something for it, and the Tools button carries a dot while one of them
+// wants a look (Cited pages with something to match, Duplicate exhibits).
+const toolsMenuBtn = $("tools-menu-btn"), toolsMenu = $("tools-menu");
+const TOOL_BTN_IDS = ["ss-btn", "obj-btn", "jn-btn", "fee-btn", "cited-btn", "dupe-btn", "notes-btn"];
+function closeToolsMenu() { if (toolsMenu && !toolsMenu.hidden) { toolsMenu.hidden = true; toolsMenuBtn.setAttribute("aria-expanded", "false"); } }
+function openToolsMenu() {
+  toolsMenu.hidden = false;
+  toolsMenuBtn.setAttribute("aria-expanded", "true");
+  const r = toolsMenuBtn.getBoundingClientRect();
+  toolsMenu.style.top = r.bottom + 4 + "px";
+  toolsMenu.style.left = Math.max(4, Math.min(window.innerWidth - toolsMenu.offsetWidth - 4, r.left)) + "px";
+  const first = toolsMenu.querySelector("button:not([hidden])");
+  if (first) first.focus();
+}
+function syncToolsMenu() {
+  const shown = TOOL_BTN_IDS.map($).filter((b) => b && !b.hidden);
+  // Set only on a change: the observer below hears every write of `hidden`,
+  // its own included.
+  const set = (el, hidden) => { if (el.hidden !== hidden) el.hidden = hidden; };
+  set($("tools-menu-none"), shown.length > 0);
+  set($("tools-menu-count"), !shown.some((b) => b.id === "dupe-btn" || b.classList.contains("attention")));
+}
+/** Where a tool shown over the page hangs: under the Tools button. */
+const toolAnchor = () => toolsMenuBtn.getBoundingClientRect();
+if (toolsMenuBtn && toolsMenu) {
+  toolsMenuBtn.addEventListener("click", () => { if (toolsMenu.hidden) openToolsMenu(); else closeToolsMenu(); });
+  // After the tool's own handler has run: the menu goes, the tool stays.
+  toolsMenu.addEventListener("click", (e) => { if (e.target.closest("button")) closeToolsMenu(); });
+  toolsMenu.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const items = [...toolsMenu.querySelectorAll("button:not([hidden])")];
+    const at = items.indexOf(document.activeElement);
+    const to = items[(at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length];
+    if (to) { e.preventDefault(); to.focus(); }
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !toolsMenu.hidden) { e.preventDefault(); closeToolsMenu(); toolsMenuBtn.focus(); } });
+  document.addEventListener("mousedown", (e) => { if (!toolsMenu.hidden && !toolsMenu.contains(e.target) && !toolsMenuBtn.contains(e.target)) closeToolsMenu(); }, true);
+  window.addEventListener("blur", closeToolsMenu);
+  new MutationObserver(syncToolsMenu).observe(toolsMenu, { subtree: true, attributes: true, attributeFilter: ["hidden", "class"] });
+  syncToolsMenu();
+}
+
+// ── TOOL WINDOWS: a case tool opens in a window of its own ───────────────────
+// The owner (2026-12-14), of the panels the tools opened over the page:
+// "These should probably be new windows not overlays." A tool's panel is
+// built and run here, on this reader's folder and key, as it always was; what
+// changes is where it stands. showTool opens an empty page of the app
+// (tool-window.html, which carries this stylesheet and the theme) and moves
+// the panel's own element into it, listeners and all; hideTool, or the window
+// being closed, brings the element back and closes the tool. So a tool has
+// one implementation whichever way it is shown.
+//
+// What the move asks of a tool's code: the document a panel stands in is
+// toolDoc(pop), not `document` (the focused element, the selection); a copy
+// goes through toolClipboard(pop), since a window not in front may not write
+// the clipboard; and the Esc and click-outside that close a panel over the
+// page stand aside while it is in a window (toolInWindow), where Esc in the
+// window itself closes it.
+//
+// Fail open: where the window is refused (a popup blocker), does not load in
+// TOOL_WIN_WAIT_MS, or "Open tools in their own window" is off in the Tools
+// menu (TOOL_WIN_KEY "0"), the panel is shown over the page as before.
+const TOOL_WIN_KEY = "textReaderToolWindows";
+const TOOL_WIN_BOUNDS_KEY = "textReaderToolWindowBounds";
+const TOOL_WIN_WAIT_MS = 6000;
+const TOOL_WIN_PAGE = new URL("tool-window.html", location.href).href;
+const TOOL_SPECS = {
+  "ss-panel": { title: "Fact table", w: 1400, h: 860, close: () => closeSs() },
+  "obj-pop": { title: "Objections", w: 1200, h: 800, close: () => closeObjPop() },
+  "jn-pop": { title: "Judicial notice", w: 1200, h: 800, close: () => closeJnPop() },
+  "fee-pop": { title: "Attorney fees", w: 1240, h: 820, close: () => closeFeePop() },
+  "cited-pop": { title: "Cited pages", w: 780, h: 680, close: () => closeCitedPop() },
+  "dupe-pop": { title: "Duplicate exhibits", w: 780, h: 640, close: () => closeDupePop() },
+  "notes-pop": { title: "Notes", w: 520, h: 680, close: () => closeNotesPop() },
+};
+const toolState = new Map(); // a panel's id → { win, pending }
+const toolWindowsOn = () => { try { return localStorage.getItem(TOOL_WIN_KEY) !== "0"; } catch { return true; } };
+const toolInWindow = (pop) => !!pop && pop.ownerDocument !== document;
+const toolDoc = (pop) => (pop && pop.ownerDocument) || document;
+const toolClipboard = (pop) => ((toolDoc(pop).defaultView || window).navigator.clipboard);
+function toolBounds(id) {
+  const spec = TOOL_SPECS[id];
+  let kept = null;
+  try { kept = (JSON.parse(localStorage.getItem(TOOL_WIN_BOUNDS_KEY) || "{}") || {})[id] || null; } catch { /* the sizes above */ }
+  const ok = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi;
+  if (kept && ok(kept.w, 320, 6000) && ok(kept.h, 240, 4000)) return { w: kept.w, h: kept.h, x: ok(kept.x, -8000, 16000) ? kept.x : null, y: ok(kept.y, -8000, 16000) ? kept.y : null };
+  return { w: Math.min(spec.w, Math.max(480, screen.availWidth - 80)), h: Math.min(spec.h, Math.max(360, screen.availHeight - 80)), x: null, y: null };
+}
+function keepToolBounds(id, win) {
+  try {
+    if (!win || win.closed || !(win.innerWidth > 0)) return;
+    const all = JSON.parse(localStorage.getItem(TOOL_WIN_BOUNDS_KEY) || "{}") || {};
+    all[id] = { w: win.innerWidth, h: win.innerHeight, x: win.screenX, y: win.screenY };
+    localStorage.setItem(TOOL_WIN_BOUNDS_KEY, JSON.stringify(all));
+  } catch { /* the size is not kept */ }
+}
+/** A tool in its window is brought to the front (true); else nothing (false). */
+function toolFront(pop) {
+  const st = toolState.get(pop.id);
+  if (!toolInWindow(pop) || !st || !st.win || st.win.closed) return false;
+  try { st.win.focus(); } catch { /* it stays where it is */ }
+  return true;
+}
+/** Show a tool's panel: in its own window, else over the page. */
+function showTool(pop) {
+  pop.hidden = false;
+  const spec = TOOL_SPECS[pop.id];
+  if (!spec || toolInWindow(pop) || !toolWindowsOn()) return;
+  const st = toolState.get(pop.id) || {};
+  toolState.set(pop.id, st);
+  if (st.pending) return;
+  const b = toolBounds(pop.id);
+  let win = null;
+  try { win = window.open(TOOL_WIN_PAGE, "pdfplus-tool-" + pop.id, `popup=yes,width=${b.w},height=${b.h}` + (b.x != null && b.y != null ? `,left=${b.x},top=${b.y}` : "")); } catch { /* over the page */ }
+  if (!win) return;
+  // Until the page is there the panel waits unseen, not drawn over the text.
+  st.pending = true;
+  pop.classList.add("tool-moving");
+  const t0 = Date.now();
+  const giveUp = () => { st.pending = false; pop.classList.remove("tool-moving"); try { win.close(); } catch { /* gone */ } };
+  const tick = () => {
+    if (!st.pending) return;
+    if (pop.hidden) { giveUp(); return; } // closed while it loaded
+    let ready = false;
+    try { ready = !win.closed && win.location.href !== "about:blank" && win.document.readyState === "complete" && win.document.body.classList.contains("tool-window"); } catch { /* not ours yet */ }
+    if (ready) { st.pending = false; pop.classList.remove("tool-moving"); moveToolIn(pop, win, spec, st); return; }
+    if (win.closed || Date.now() - t0 > TOOL_WIN_WAIT_MS) { giveUp(); return; } // shown over the page
+    setTimeout(tick, 25);
+  };
+  tick();
+}
+function moveToolIn(pop, win, spec, st) {
+  const d = win.document;
+  const inside = pop.contains(document.activeElement) ? document.activeElement : null;
+  st.win = win;
+  d.title = spec.title;
+  d.documentElement.setAttribute("data-theme", currentTheme === "light" ? "light" : "dark");
+  pop.style.top = pop.style.left = pop.style.maxHeight = "";
+  d.body.appendChild(pop);
+  win.addEventListener("pagehide", () => toolWindowGone(pop, win));
+  win.addEventListener("resize", () => keepToolBounds(pop.id, win));
+  d.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.defaultPrevented && st.win === win) { e.preventDefault(); spec.close(); } });
+  try { win.focus(); } catch { /* it opened in front */ }
+  const to = (inside && pop.contains(inside) && inside) || [".ob-row:not(.ruled)", ".ob-row", "textarea", "input[type='search']", "button"].map((q) => pop.querySelector(q)).find(Boolean);
+  if (to) try { to.focus(); } catch { /* nothing to hold */ }
+}
+/** The window was closed by its own ✕: the panel comes home and the tool closes. */
+function toolWindowGone(pop, win) {
+  const st = toolState.get(pop.id);
+  if (!st || st.win !== win) return;
+  keepToolBounds(pop.id, win);
+  st.win = null;
+  document.body.appendChild(pop);
+  if (!pop.hidden) TOOL_SPECS[pop.id].close();
+}
+/** A tool closed from here: its panel comes home and its window goes. */
+function hideTool(pop) {
+  const st = toolState.get(pop.id);
+  if (!st) return;
+  const win = st.win;
+  st.win = null;
+  if (toolInWindow(pop)) document.body.appendChild(pop);
+  if (win && !win.closed) { keepToolBounds(pop.id, win); try { win.close(); } catch { /* gone */ } }
+}
+function themeToolWindows() {
+  for (const st of toolState.values()) {
+    try { if (st.win && !st.win.closed) st.win.document.documentElement.setAttribute("data-theme", currentTheme === "light" ? "light" : "dark"); } catch { /* gone */ }
+  }
+}
+// The reader going (its tab closed, the page reloaded) takes its tools' windows with it.
+window.addEventListener("pagehide", () => { for (const id of Object.keys(TOOL_SPECS)) { const st = toolState.get(id); if (st && st.win) try { TOOL_SPECS[id].close(); } catch { /* going anyway */ } } });
+{
+  const own = $("tools-own-window");
+  if (own) {
+    own.checked = toolWindowsOn();
+    own.addEventListener("change", () => { try { localStorage.setItem(TOOL_WIN_KEY, own.checked ? "1" : "0"); } catch { /* this session's choice is lost */ } });
+  }
+}
+
 // ── DUPLICATE EXHIBITS: the same document attached to several declarations ───
 //
 // The owner (2026-12-13): "Duplicate exhibit finder. Flag when the same
@@ -22345,7 +22531,7 @@ function refreshDupeBtn() {
   dupeBtn.hidden = !n;
   if (n) dupeBtn.textContent = `⧉ Duplicate exhibits (${n})`;
 }
-function closeDupePop() { if (dupePop) { dupePop.hidden = true; dupePop.replaceChildren(); } }
+function closeDupePop() { if (dupePop) { dupePop.hidden = true; dupePop.replaceChildren(); hideTool(dupePop); } }
 const dupeDocName = (it) => TD.docLabel(shownDocName(it.d.name));
 /** Go to an exhibit's first page in the text, opening its document where it is not on screen. */
 async function goToDupe(it) {
@@ -22412,27 +22598,28 @@ function renderDupePop(note = "") {
   const copy = citedEl("button", "primary", "Copy list");
   copy.title = "Copy this list, in the pseudonyms";
   copy.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(DE.listText(items, result, (it) => TD.docLabel(it.d.name))); renderDupePop("Copied, in the pseudonyms."); }
+    try { await toolClipboard(dupePop).writeText(DE.listText(items, result, (it) => TD.docLabel(it.d.name))); renderDupePop("Copied, in the pseudonyms."); }
     catch (e) { renderDupePop("Not copied: " + (e && e.message ? e.message : e)); }
   });
   const close = citedEl("button", "secondary", "Close");
   close.addEventListener("click", closeDupePop);
   foot.append(noteEl, copy, close);
   dupePop.replaceChildren(head, body, foot);
-  dupePop.hidden = false;
-  const r = dupeBtn.getBoundingClientRect();
+  showTool(dupePop);
+  const r = toolAnchor(dupeBtn);
   dupePop.style.top = Math.min(r.bottom + 4, Math.max(4, window.innerHeight - 200)) + "px";
   dupePop.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 12) + "px";
   dupePop.style.left = Math.max(4, Math.min(window.innerWidth - dupePop.offsetWidth - 4, r.left)) + "px";
 }
 if (dupeBtn) {
   dupeBtn.addEventListener("click", () => {
+    if (toolFront(dupePop)) return;
     if (!dupePop.hidden) { closeDupePop(); return; }
     renderDupePop();
     if (dupesStale()) loadDupes(); // an edit since: the list is read again under the popup
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !dupePop.hidden) { e.preventDefault(); closeDupePop(); } });
-  document.addEventListener("mousedown", (e) => { if (!dupePop.hidden && !dupePop.contains(e.target) && e.target !== dupeBtn) closeDupePop(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !dupePop.hidden && !toolInWindow(dupePop)) { e.preventDefault(); closeDupePop(); } });
+  document.addEventListener("mousedown", (e) => { if (!dupePop.hidden && !toolInWindow(dupePop) && !dupePop.contains(e.target) && e.target !== dupeBtn) closeDupePop(); });
 }
 
 // ── CITED PAGES: bookmarks at the pages other documents cite ─────────────────
@@ -22484,7 +22671,7 @@ function refreshCitedBtn() {
   citedBtn.textContent = "🔖 Cited pages" + (open ? ` (${open})` : "") + (missing ? ` ⚠ ${missing}` : "");
   citedBtn.classList.toggle("attention", open > 0 || missing > 0);
 }
-function closeCitedPop() { if (citedPop) { citedPop.hidden = true; citedPop.replaceChildren(); } }
+function closeCitedPop() { if (citedPop) { citedPop.hidden = true; citedPop.replaceChildren(); hideTool(citedPop); } }
 const citedEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 /** One source to match: what cites it, and the PDF, pages and numbering to say. */
 function citedGroupRow(g) {
@@ -22599,8 +22786,8 @@ function renderCitedPop(note = "", error = false) {
   close.addEventListener("click", closeCitedPop);
   foot.append(noteEl, close);
   citedPop.replaceChildren(head, body, foot);
-  citedPop.hidden = false;
-  const r = citedBtn.getBoundingClientRect();
+  showTool(citedPop);
+  const r = toolAnchor(citedBtn);
   citedPop.style.top = Math.min(r.bottom + 4, Math.max(4, window.innerHeight - 200)) + "px";
   citedPop.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 12) + "px";
   citedPop.style.left = Math.max(4, Math.min(window.innerWidth - citedPop.offsetWidth - 4, r.left)) + "px";
@@ -22660,9 +22847,9 @@ async function setCitedMatch(key, match, name) {
   renderCitedPop(note, failed.length > 0 || (!!match && !got));
 }
 if (citedBtn) {
-  citedBtn.addEventListener("click", () => { if (citedPop.hidden) renderCitedPop(); else closeCitedPop(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !citedPop.hidden) { e.preventDefault(); closeCitedPop(); } });
-  document.addEventListener("mousedown", (e) => { if (!citedPop.hidden && !citedPop.contains(e.target) && e.target !== citedBtn) closeCitedPop(); });
+  citedBtn.addEventListener("click", () => { if (toolFront(citedPop)) return; if (citedPop.hidden) renderCitedPop(); else closeCitedPop(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !citedPop.hidden && !toolInWindow(citedPop)) { e.preventDefault(); closeCitedPop(); } });
+  document.addEventListener("mousedown", (e) => { if (!citedPop.hidden && !toolInWindow(citedPop) && !citedPop.contains(e.target) && e.target !== citedBtn) closeCitedPop(); });
 }
 
 // ── THE PARTY ROSTER: a case's parties, read once off a caption ──────────────
@@ -22772,7 +22959,7 @@ function refreshObjBtn() {
   if (objBtn) objBtn.hidden = !(objDir && objDir === dirHandle && !textFolderOpen() && objDocs().length);
   refreshFeeBtn(); // the same folder's attorney fees review (ATTORNEY FEES)
 }
-function closeObjPop() { if (objPop) { objPop.hidden = true; objPop.replaceChildren(); } }
+function closeObjPop() { if (objPop) { objPop.hidden = true; objPop.replaceChildren(); hideTool(objPop); } }
 /** A piece of the export's text as the pages show it: the real names, or the pseudonyms with Show fakes on. */
 function objShown(s) {
   const t = String(s || "");
@@ -22998,11 +23185,11 @@ async function renderObjPop(note = "", error = false, undo = false) {
     citedEl("span", "ob-keys", "On a row: S, O, P rule · X clears · 1–9 tick a ground · ↑ ↓ move · Enter shows it"));
   foot.append(opts, btns);
   const noteEl = citedEl("p", "ob-note" + (error ? " error" : ""), "");
-  const focusId = objPop.contains(document.activeElement) && document.activeElement.closest ? (document.activeElement.closest(".ob-row") || {}).dataset : null;
+  const focusId = objPop.contains(toolDoc(objPop).activeElement) && toolDoc(objPop).activeElement.closest ? (toolDoc(objPop).activeElement.closest(".ob-row") || {}).dataset : null;
   objPop.replaceChildren(head, body, foot, noteEl);
-  objPop.hidden = false;
+  showTool(objPop);
   objNote(note, error, undo);
-  const r = objBtn.getBoundingClientRect();
+  const r = toolAnchor(objBtn);
   objPop.style.top = Math.min(r.bottom + 4, Math.max(4, window.innerHeight - 240)) + "px";
   objPop.style.maxHeight = Math.max(200, window.innerHeight - r.bottom - 12) + "px";
   objPop.style.left = Math.max(4, Math.min(window.innerWidth - objPop.offsetWidth - 4, r.left)) + "px";
@@ -23020,16 +23207,16 @@ async function copyObjRulings() {
   if (!text) { objNote("Nothing is ruled on yet.", true); return; }
   const lines = text.split("\n").filter((l) => /^Objections? \d/.test(l)).length;
   try {
-    await navigator.clipboard.writeText(egressText(text).text);
+    await toolClipboard(objPop).writeText(egressText(text).text);
     objNote(`Copied: ${lines} line${lines === 1 ? "" : "s"} under ${OB.SECTION_LABEL}, in the pseudonyms.`);
   } catch (e) {
     objNote(`Not copied: ${e && e.message ? e.message : e}`, true);
   }
 }
 if (objBtn) {
-  objBtn.addEventListener("click", () => { if (objPop.hidden) renderObjPop(); else closeObjPop(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !objPop.hidden) { e.preventDefault(); closeObjPop(); } });
-  document.addEventListener("mousedown", (e) => { if (!objPop.hidden && !objPop.contains(e.target) && e.target !== objBtn) closeObjPop(); });
+  objBtn.addEventListener("click", () => { if (toolFront(objPop)) return; if (objPop.hidden) renderObjPop(); else closeObjPop(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !objPop.hidden && !toolInWindow(objPop)) { e.preventDefault(); closeObjPop(); } });
+  document.addEventListener("mousedown", (e) => { if (!objPop.hidden && !toolInWindow(objPop) && !objPop.contains(e.target) && e.target !== objBtn) closeObjPop(); });
 }
 
 // ── JUDICIAL NOTICE: a request for judicial notice ruled on in a grid ────────
@@ -23062,7 +23249,7 @@ async function loadNotice(h) {
   closeJnPop();
   if (jnBtn) jnBtn.hidden = !(jnDir && jnDir === dirHandle && !textFolderOpen() && objDocs().length);
 }
-function closeJnPop() { if (jnPop) { jnPop.hidden = true; jnPop.replaceChildren(); } }
+function closeJnPop() { if (jnPop) { jnPop.hidden = true; jnPop.replaceChildren(); hideTool(jnPop); } }
 async function jnItemsOf(d) {
   const r = await readDoc(d);
   const had = jnRead.get(d.name);
@@ -23267,11 +23454,11 @@ async function renderJnPop(note = "", error = false, undo = false) {
     citedEl("span", "ob-keys", "On a row: G, D, P rule · X clears · 1–9 tick a basis · ↑ ↓ move · Enter shows it"));
   foot.append(opts, btns);
   const noteEl = citedEl("p", "ob-note" + (error ? " error" : ""), "");
-  const focusId = jnPop.contains(document.activeElement) && document.activeElement.closest ? (document.activeElement.closest(".ob-row") || {}).dataset : null;
+  const focusId = jnPop.contains(toolDoc(jnPop).activeElement) && toolDoc(jnPop).activeElement.closest ? (toolDoc(jnPop).activeElement.closest(".ob-row") || {}).dataset : null;
   jnPop.replaceChildren(head, body, foot, noteEl);
-  jnPop.hidden = false;
+  showTool(jnPop);
   jnNote(note, error, undo);
-  const r = jnBtn.getBoundingClientRect();
+  const r = toolAnchor(jnBtn);
   jnPop.style.top = Math.min(r.bottom + 4, Math.max(4, window.innerHeight - 240)) + "px";
   jnPop.style.maxHeight = Math.max(200, window.innerHeight - r.bottom - 12) + "px";
   jnPop.style.left = Math.max(4, Math.min(window.innerWidth - jnPop.offsetWidth - 4, r.left)) + "px";
@@ -23289,16 +23476,16 @@ async function copyJnRulings() {
   if (!text) { jnNote("Nothing is ruled on yet.", true); return; }
   const lines = text.split("\n").filter((l) => /^(?:Requests? |Exhibits? |The request)/.test(l)).length;
   try {
-    await navigator.clipboard.writeText(egressText(text).text);
+    await toolClipboard(jnPop).writeText(egressText(text).text);
     jnNote(`Copied: ${lines} line${lines === 1 ? "" : "s"} under ${JN.SECTION_LABEL}, in the pseudonyms.`);
   } catch (e) {
     jnNote(`Not copied: ${e && e.message ? e.message : e}`, true);
   }
 }
 if (jnBtn) {
-  jnBtn.addEventListener("click", () => { if (jnPop.hidden) renderJnPop(); else closeJnPop(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !jnPop.hidden) { e.preventDefault(); closeJnPop(); } });
-  document.addEventListener("mousedown", (e) => { if (!jnPop.hidden && !jnPop.contains(e.target) && e.target !== jnBtn) closeJnPop(); });
+  jnBtn.addEventListener("click", () => { if (toolFront(jnPop)) return; if (jnPop.hidden) renderJnPop(); else closeJnPop(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !jnPop.hidden && !toolInWindow(jnPop)) { e.preventDefault(); closeJnPop(); } });
+  document.addEventListener("mousedown", (e) => { if (!jnPop.hidden && !toolInWindow(jnPop) && !jnPop.contains(e.target) && e.target !== jnBtn) closeJnPop(); });
 }
 
 // ── PAGE NOTES: a note pinned to a page, one list for the case ───────────────
@@ -23446,6 +23633,7 @@ function closeNotesPop({ keep = true } = {}) {
   if (keep) commitNote();
   notesPop.hidden = true;
   notesPop.replaceChildren();
+  hideTool(notesPop);
 }
 /** A note's page shown: in PDF mode its PDF at the page, else its export at the page. */
 async function goToNote(key, page) {
@@ -23548,7 +23736,7 @@ function renderNotesPop(note = "", error = false) {
     const list = PN.list(notesStore, order);
     const text = PN.listText(list, (k) => PN.docLabel(PN.isPdfKey(k) ? k : (noteDocOf(k) || { name: k }).name));
     try {
-      await navigator.clipboard.writeText(egressText(text).text);
+      await toolClipboard(notesPop).writeText(egressText(text).text);
       renderNotesPop(`Copied: ${list.length} note${list.length === 1 ? "" : "s"} under ${PN.SECTION_LABEL}, in the pseudonyms.`);
     } catch (e) { renderNotesPop(`Not copied: ${e && e.message ? e.message : e}`, true); }
   });
@@ -23556,8 +23744,8 @@ function renderNotesPop(note = "", error = false) {
   close.addEventListener("click", () => closeNotesPop());
   foot.append(copy, close);
   notesPop.replaceChildren(head, ta, btns, noteEl, body, foot);
-  notesPop.hidden = false;
-  const r = notesBtn.getBoundingClientRect();
+  showTool(notesPop);
+  const r = toolAnchor(notesBtn);
   notesPop.style.top = Math.min(r.bottom + 4, Math.max(4, window.innerHeight - 240)) + "px";
   notesPop.style.maxHeight = Math.max(200, window.innerHeight - r.bottom - 12) + "px";
   notesPop.style.left = Math.max(4, Math.min(window.innerWidth - notesPop.offsetWidth - 4, r.left)) + "px";
@@ -23581,6 +23769,7 @@ function openNotesAt(i) {
   if (!notesPop.hidden) commitNote();
   notesAt = at;
   renderNotesPop();
+  toolFront(notesPop); // a page's 📌 with the window open behind
 }
 /**
  * Home's "show me this note" (pwa/app-web.js, a page note's row under a
@@ -23597,13 +23786,14 @@ async function takeNoteGo() {
   // A folder just opened is still bringing its first document up.
   for (let k = 0; k < 60 && !doc && dir === notesDir; k++) await new Promise((r) => setTimeout(r, 250));
   if (dir !== notesDir) return;
-  if (await goToNote(go.doc, go.page)) { notesAt = { key: go.doc, page: go.page }; if (notesBtn && !notesBtn.hidden) renderNotesPop(" "); }
+  if (await goToNote(go.doc, go.page)) { notesAt = { key: go.doc, page: go.page }; if (notesBtn && !notesBtn.hidden) { renderNotesPop(" "); toolFront(notesPop); } }
 }
 window.addEventListener("storage", (e) => { if (e.key === NOTE_GO_KEY && e.newValue) takeNoteGo(); });
 if (notesBtn) {
-  notesBtn.addEventListener("click", () => { if (notesPop.hidden) { notesAt = null; renderNotesPop(); } else closeNotesPop(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !notesPop.hidden) { e.preventDefault(); closeNotesPop(); } });
-  document.addEventListener("mousedown", (e) => { if (!notesPop.hidden && !notesPop.contains(e.target) && e.target !== notesBtn && !(e.target.closest && e.target.closest(".note-page"))) closeNotesPop(); });
+  // In its window already: the note of the page now being read, brought forward.
+  notesBtn.addEventListener("click", () => { if (toolInWindow(notesPop)) { commitNote(); notesAt = null; renderNotesPop(); toolFront(notesPop); return; } if (notesPop.hidden) { notesAt = null; renderNotesPop(); } else closeNotesPop(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !notesPop.hidden && !toolInWindow(notesPop)) { e.preventDefault(); closeNotesPop(); } });
+  document.addEventListener("mousedown", (e) => { if (!notesPop.hidden && !toolInWindow(notesPop) && !notesPop.contains(e.target) && e.target !== notesBtn && !(e.target.closest && e.target.closest(".note-page"))) closeNotesPop(); });
 }
 
 // ── ATTORNEY FEES: billing entries, the objections to them, and an Excel sheet ──
@@ -23639,7 +23829,7 @@ function loadFees(h) {
 function refreshFeeBtn() {
   if (feeBtn) feeBtn.hidden = !(feeDir && feeDir === dirHandle && !textFolderOpen() && objDocs().length);
 }
-function closeFeePop() { if (feePop) { feePop.hidden = true; feePop.replaceChildren(); } }
+function closeFeePop() { if (feePop) { feePop.hidden = true; feePop.replaceChildren(); hideTool(feePop); } }
 function feeNote(text, error = false) {
   const n = feePop.querySelector(".fe-note");
   if (!n) return;
@@ -23686,7 +23876,7 @@ async function renderFeePop(note = "", error = false) {
   const mine = feeLoad;
   if (feePop.hidden) {
     feePop.replaceChildren(citedEl("p", "fe-note", "Reading the folder's documents for billing entries and objections…"));
-    feePop.hidden = false;
+    showTool(feePop);
     feePlace();
   }
   let scan = [];
@@ -23808,11 +23998,11 @@ async function renderFeePop(note = "", error = false) {
   save.addEventListener("click", () => saveFeeSheet(scan));
   foot.append(only, save);
   feePop.replaceChildren(head, top, body, foot, citedEl("p", "fe-note" + (error ? " error" : ""), note));
-  feePop.hidden = false;
+  showTool(feePop);
   feePlace();
 }
 function feePlace() {
-  const r = feeBtn.getBoundingClientRect();
+  const r = toolAnchor(feeBtn);
   feePop.style.top = Math.min(r.bottom + 4, Math.max(4, window.innerHeight - 240)) + "px";
   feePop.style.maxHeight = Math.max(200, window.innerHeight - r.bottom - 12) + "px";
   feePop.style.left = Math.max(4, Math.min(window.innerWidth - feePop.offsetWidth - 4, r.left)) + "px";
@@ -23844,9 +24034,9 @@ async function saveFeeSheet(scan) {
   }
 }
 if (feeBtn) {
-  feeBtn.addEventListener("click", () => { if (feePop.hidden) renderFeePop(); else closeFeePop(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !feePop.hidden) { e.preventDefault(); closeFeePop(); } });
-  document.addEventListener("mousedown", (e) => { if (!feePop.hidden && !feePop.contains(e.target) && e.target !== feeBtn) closeFeePop(); });
+  feeBtn.addEventListener("click", () => { if (toolFront(feePop)) return; if (feePop.hidden) renderFeePop(); else closeFeePop(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !feePop.hidden && !toolInWindow(feePop)) { e.preventDefault(); closeFeePop(); } });
+  document.addEventListener("mousedown", (e) => { if (!feePop.hidden && !toolInWindow(feePop) && !feePop.contains(e.target) && e.target !== feeBtn) closeFeePop(); });
 }
 
 // ── FACT TABLE: a separate statement's facts as a table ─────────────────────
@@ -23957,7 +24147,7 @@ function refreshSsBtn() {
   ssBtn.hidden = !any;
   if (!ssPanel.hidden) { if (any) renderSs(); else closeSs(); }
 }
-function closeSs() { if (ssPanel) { ssPanel.hidden = true; ssPanel.replaceChildren(); } }
+function closeSs() { if (ssPanel) { ssPanel.hidden = true; ssPanel.replaceChildren(); hideTool(ssPanel); } }
 /** The PDF a statement's export was made from, by name: what `Cited Pages.json` knows it as. */
 function ssPdfName(cur) {
   for (let i = cur.from; i < cur.from + cur.count; i++) if (pdfSources[i]) return pdfSources[i].name;
@@ -24067,7 +24257,7 @@ function renderSs() {
   const rows = SS.viewRows(st.rows, { group: ssView.group, query: ssView.query, sort: ssView.sort, textOf: (r, f) => cell(r, f).text,
     only: ssView.uncited ? uncited : null, briefsOf: (r) => FC.arguedCount(arguedIn.get(r.id)) });
   const counts = SS.statusCounts(st.rows);
-  const keepFocus = document.activeElement && document.activeElement.classList.contains("ss-search");
+  const keepFocus = toolDoc(ssPanel).activeElement && toolDoc(ssPanel).activeElement.classList.contains("ss-search");
 
   const head = citedEl("div", "ss-head");
   head.append(citedEl("span", "ss-title", "Fact table"));
@@ -24211,7 +24401,7 @@ function renderSs() {
   const scroll = ssPanel.querySelector(".ss-body");
   const top = scroll ? scroll.scrollTop : 0;
   ssPanel.replaceChildren(head, body, foot);
-  ssPanel.hidden = false;
+  showTool(ssPanel);
   body.scrollTop = top;
   if (keepFocus) { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }
 }
@@ -24231,6 +24421,7 @@ function ssFragText(frag) {
 }
 if (ssBtn) {
   ssBtn.addEventListener("click", () => {
+    if (toolFront(ssPanel)) return;
     if (!ssPanel.hidden) { closeSs(); return; }
     // Opened on the statement being read, where one is.
     const here = ssCurrentOf(ssStatements());
@@ -24238,10 +24429,10 @@ if (ssBtn) {
     renderSs();
     if (folderDocs.length) ssReadBriefs(); // as the files stand now
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !ssPanel.hidden) { e.preventDefault(); closeSs(); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !ssPanel.hidden && !toolInWindow(ssPanel)) { e.preventDefault(); closeSs(); } });
   // A copy out of the table goes in the pseudonyms, as a copy out of a page does.
   ssPanel.addEventListener("copy", (e) => {
-    const sel = document.getSelection();
+    const sel = toolDoc(ssPanel).getSelection();
     if (!sel || !sel.rangeCount || sel.isCollapsed || !e.clipboardData) return;
     if (e.target && e.target.nodeType === 1 && e.target.closest("input")) return; // the search box's own text
     const frag = sel.getRangeAt(0).cloneContents();
