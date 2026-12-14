@@ -615,7 +615,8 @@ async function browserPart() {
     const roeRow = shell.locator('#hearing-list .hearing-row:has(.ri-name:has-text("23STCV04444"))');
     await pick(roeRow);
     check("…selected, the done one's Done button is pressed", await roeRow.locator(".ci-done").getAttribute("aria-pressed"), "true");
-    check("…the buttons say what they do", await roeRow.locator(".hearing-tools").evaluate((t) => [...t.querySelectorAll("button")].map((b) => b.textContent.trim()).filter(Boolean).slice(0, 4)), ["Open case folder", "Not done", "Off calendar", "Add note"]);
+    check("…the buttons say what they do", await roeRow.locator(".hearing-tools").evaluate((t) => [...t.querySelectorAll("button")].map((b) => b.textContent.trim()).filter(Boolean).slice(0, 3)), ["Open case folder", "Not done", "Off calendar"]);
+    check("…with no Add note and no Ruling button among them (the owner, 2026-12-14)", await roeRow.locator(".hearing-tools").evaluate((t) => [...t.querySelectorAll("button")].filter((b) => /note|ruling/i.test(b.textContent + " " + (b.getAttribute("aria-label") || ""))).length), 0);
     check("…only that row has them", await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length), 1);
     await shell.keyboard.press("Escape");
     check("…and Escape closes them", await shell.$$eval("#hearing-list .hearing-tools", (t) => t.length), 0);
@@ -1068,12 +1069,11 @@ async function browserPart() {
     for (let k = 0; k < 20 && !(await shown()); k++) await new Promise((r) => setTimeout(r, 50));
     check("…and is under the pointer", await shown(), true);
     await vance.locator(".ci-case").click();
-    check("the row's buttons have Add note", await vance.locator(".hearing-tools .ci-note-btn .tl-label").textContent(), "Add note");
-    check("…Edit note where there is one", await (async () => { await doe.locator(".ci-case").click(); return doe.locator(".hearing-tools .ci-note-btn .tl-label").textContent(); })(), "Edit note");
-    await doe.locator(".hearing-tools .ci-note-btn").click();
+    await doe.locator(".ci-case").click();
+    await doe.locator(".ci-note").click();
     check("…which opens the note", await shell.evaluate(() => { const n = [...document.querySelectorAll(".hearing-note")].find((x) => !x.hidden); return n ? n.querySelector("textarea").value : null; }), "Check POS");
     if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with a note open.png") });
-    await doe.locator(".hearing-tools .ci-note-btn").click();
+    await doe.locator(".ci-note").click();
     check("…and closes it", await shell.evaluate(() => [...document.querySelectorAll(".hearing-note")].every((x) => x.hidden)), true);
     await doe.locator(".ci-case").click();
     // A note written on a row that has none, then taken off again.
@@ -1510,8 +1510,7 @@ async function browserPart() {
     check("…the rulings on its hover, the latest hearing first", (await acmeRowB.locator(".ci-rulings-chip").first().getAttribute("title")).split("\n").slice(1, 3), ["• Sep 15, 2026 · Motion to Compel Further Responses: Granted in part", "• Jun 2, 2026 · Demurrer: Sustained with leave to amend"]);
     const acmeFirst = acmeRowB.first();
     if (!(await acmeFirst.locator(".hearing-tools").count())) { await acmeFirst.locator(".ci-num").click(); await acmeFirst.locator(".hearing-tools").waitFor({ timeout: 5000 }); }
-    check("the case's buttons offer Ruling", await acmeFirst.locator(".hearing-tools .ci-ruling-btn").getAttribute("aria-label"), "Ruling");
-    await acmeFirst.locator(".hearing-tools .ci-ruling-btn").click();
+    await acmeFirst.locator(".ci-rulings-chip").click();
     const rulingPanel = shell.locator("#hearing-list .hearing-ruling:not([hidden])");
     await rulingPanel.waitFor({ timeout: 5000 });
     check("…which opens the ruling under the row, the case's other rulings listed", await rulingPanel.locator(".ruling-others li").evaluateAll((ls) => ls.map((l) => [...l.children].map((c) => c.textContent).join(" | "))), ["Sep 15, 2026 | Motion to Compel Further Responses | Granted in part", "Jun 2, 2026 | Demurrer | Sustained with leave to amend"]);
@@ -1525,8 +1524,8 @@ async function browserPart() {
     check("…kept under the case's number, with what was there", await shell.evaluate(() => JSON.parse(localStorage.getItem("pdfplusRulings")).cases["25STCV12345"].list.map((e) => e.ruling)), ["Sustained with leave to amend", "Granted in part", "Denied without prejudice"]);
     check("…and the keys are the list's again", await shell.evaluate(() => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)), false);
     if (!(await acmeFirst.locator(".hearing-tools").count())) { await acmeFirst.locator(".ci-num").click(); await acmeFirst.locator(".hearing-tools").waitFor({ timeout: 5000 }); }
-    check("the button then says Edit ruling", await acmeFirst.locator(".hearing-tools .ci-ruling-btn").getAttribute("aria-label"), "Edit ruling");
-    await acmeFirst.locator(".hearing-tools .ci-ruling-btn").click();
+    check("the ruling on the row is what changes it", await acmeFirst.locator(".ci-ruling").getAttribute("role"), "button");
+    await acmeFirst.locator(".ci-ruling").click();
     await rulingPanel.waitFor({ timeout: 5000 });
     await rulingPanel.locator(".note-remove").click();
     await shell.waitForFunction(() => !document.querySelectorAll("#hearing-list .ci-ruling").length, null, { timeout: 15000 });
