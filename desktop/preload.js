@@ -52,6 +52,15 @@ contextBridge.exposeInMainWorld("pdfplusNative", {
   downloadsToday: (since) => ipcRenderer.invoke("pdfplus:downloads-today", Number(since) || 0),
   // Where a case folder Home moved now is, for its PDF-Linker launcher
   // (main.js, "pdfplus:folder-path"): "" where main.js cannot say for sure.
+  // A case folder moved into another as File Explorer moves one (main.js,
+  // "pdfplus:move-folder"): the page says the marker file it put in each and
+  // where each may be, never a path.
+  moveFolder: (req) => {
+    const r = req && typeof req === "object" ? req : {};
+    const m = r.marker && typeof r.marker === "object" ? r.marker : {};
+    const asks = (a) => (Array.isArray(a) ? a : []).map((x) => ({ root: String((x && x.root) || ""), chain: Array.isArray(x && x.chain) ? x.chain.map(String) : [] }));
+    return ipcRenderer.invoke("pdfplus:move-folder", { marker: { name: String(m.name || ""), size: Number(m.size) }, from: asks(r.from), into: asks(r.into) });
+  },
   folderPath: (req) => {
     const r = req && typeof req === "object" ? req : {};
     const l = r.launcher && typeof r.launcher === "object" ? r.launcher : {};
