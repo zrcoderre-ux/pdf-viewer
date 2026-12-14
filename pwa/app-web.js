@@ -5091,7 +5091,9 @@ async function moveCase(r, n) {
   }
   let res;
   try {
-    res = await moveLib.moveFolder(src, target, { parent: r.parent || null, onFile: (i, total) => { text.textContent = `Moving “${r.name}”: ${i} of ${total} files…`; } });
+    text.textContent = `Moving “${r.name}”…`;
+    res = await moveOnDisk(r, n);
+    if (!res) res = await moveLib.moveFolder(src, target, { parent: r.parent || null, onFile: (i, total) => { text.textContent = `Moving “${r.name}”: ${i} of ${total} files…`; } });
   } catch (e) {
     const msg = (e && e.message) || String(e);
     done(`“${r.name}” was ${/^(a folder cannot|it is already|this browser|.* already has )/.test(msg) ? "not moved" : e && e.moved === 0 ? "not moved" : "only partly moved (drag it onto the same folder again to finish)"}: ${msg}.`);
@@ -5113,9 +5115,53 @@ async function moveCase(r, n) {
   if (res.left) notes.push(`the empty folder is left where it was`);
   if (launcher === "unknown") notes.push("its PDF-Linker launcher still names the old place, so run PDF-Linker on it afresh before using Re-run");
   if (launcher === "browser") notes.push("its PDF-Linker launcher still names the old place (PDF+ rewrites it; a browser cannot)");
-  done(`Moved “${r.name}” into ${n.name}${res.moved ? ` (${res.moved} files)` : ""}.${notes.length ? " Note: " + notes.join("; ") + "." : ""}`);
+  done(`Moved “${r.name}” into ${n.name}${res.moved > 0 ? ` (${res.moved} files)` : ""}.${notes.length ? " Note: " + notes.join("; ") + "." : ""}`);
   treeOpen.add(n.key);
   afterMove(r, n);
+}
+/**
+ * The move made by PDF+ itself, as File Explorer makes one (desktop/
+ * folder-move.js: the folder renamed into its new place, whole): the owner
+ * (2026-12-14), "I can manually move them with file explorer, so it is app
+ * specific" — Chrome's own move() refused files Explorer moved. PDF+ is told
+ * no path: a marker file of a name made for this move goes into the folder
+ * and into the target, and main.js finds each by it. Returns what
+ * moveFolder returns; null where there is no PDF+ or it could not find the
+ * two places for sure (the page's own move is then made); throws, in
+ * moveFolder's words, where the move was refused or stopped part-way.
+ */
+async function moveOnDisk(r, n) {
+  const native = window.pdfplusNative;
+  if (!native || typeof native.moveFolder !== "function") return null;
+  const src = r.handle, target = n.handle;
+  if (await src.isSameEntry(target)) return null;   // moveFolder says why not
+  const name = `PDF+ move ${crypto.randomUUID()}.tmp`;
+  const put = async (dir) => { const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); await w.write(name); await w.close(); };
+  const drop = async (dir) => { try { await dir.removeEntry(name); } catch { /* gone with the move */ } };
+  let got = null;
+  try {
+    await put(src); await put(target);
+    const from = [];
+    const dl = await downloadsDir().catch(() => null);
+    for (const h of [dl, ...(await treeRoots())]) {
+      if (!h) continue;
+      try { const chain = await h.resolve(src); if (Array.isArray(chain) && chain.length) from.push({ root: h.name, chain }); } catch { /* not under it */ }
+    }
+    if (r.root && r.chain && r.chain.length) from.push({ root: r.root.name, chain: r.chain });
+    from.push({ root: r.name, chain: [] });
+    const into = [{ root: n.root.name, chain: n.chain }, { root: target.name, chain: [] }];
+    got = await native.moveFolder({ marker: { name, size: new TextEncoder().encode(name).length }, from, into });
+  } catch { got = null; }
+  finally { await drop(src); await drop(target); }
+  if (!got || got.unplaced) return null;
+  if (got.ok) return { dir: await target.getDirectoryHandle(r.name), moved: got.moved, left: !!got.left };
+  if (got.refused) throw new Error(got.refused);
+  const stayed = Array.isArray(got.stayed) ? got.stayed : [];
+  const err = new Error(stayed.length
+    ? `${stayed.length} of ${stayed.length + (got.moved || 0)} files stayed where they were (${stayed[0]}${stayed.length > 1 ? ` and ${stayed.length - 1} more` : ""}); a file that will not move is usually open in another program, so close it there first [${got.code || "error"}]`
+    : `Windows would not move it [${got.code || "error"}]`);
+  err.moved = got.moved || 0;
+  throw err;
 }
 function afterMove(r) {
   downloadsIndexSeen = null;

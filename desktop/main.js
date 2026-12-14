@@ -41,6 +41,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 // Where a case folder is (Home's Claude button, a moved folder's launcher).
 const { placeFolder } = require("./folder-place.js");
+const { moveFolderOnDisk } = require("./folder-move.js");
 
 const SCHEME = "pdfplus";
 const HOST = "app";
@@ -894,6 +895,42 @@ function registerUpdateIpc() {
     if (!got.path) return "";
     rememberFolder(got.path);
     return got.path;
+  });
+
+  // A case folder moved into another folder, as File Explorer moves one
+  // (folder-move.js; Home's drag, pwa/app-web.js moveCase). The page names no
+  // path: it has put a marker file of a name made for this move in the folder
+  // and in the target, and says where each may be (`from`, `into`: lists of
+  // { root, chain }, as "pdfplus:folder-path" takes them). The move is made
+  // only where each marker is found at exactly one place.
+  ipcMain.handle("pdfplus:move-folder", async (event, req) => {
+    if (!fromApp(event)) return { ok: false, refused: "not allowed" };
+    const r = req && typeof req === "object" ? req : {};
+    const marker = r.marker && typeof r.marker === "object" ? r.marker : {};
+    if (!/^PDF\+ move [0-9a-f-]{36}\.tmp$/.test(String(marker.name || ""))) return { ok: false, unplaced: true };
+    let downloads = "";
+    try { downloads = app.getPath("downloads"); } catch { /* none */ }
+    const place = async (asks) => {
+      for (const a of (Array.isArray(asks) ? asks : []).slice(0, 12)) {
+        let got;
+        try { got = await placeFolder({ root: a && a.root, chain: a && a.chain, launcher: marker }, { known: knownFoldersNamed, downloads, search: (name) => findFoldersNamed(name) }); }
+        catch { continue; }
+        if (got.path) return got.path;
+      }
+      return "";
+    };
+    const src = await place(r.from);
+    const target = src ? await place(r.into) : "";
+    if (!src || !target) return { ok: false, unplaced: true };
+    await fsp.unlink(path.join(target, marker.name)).catch(() => {});
+    let res;
+    try { res = await moveFolderOnDisk(src, target, { skip: [marker.name] }); }
+    catch (e) { res = { ok: false, stayed: [], moved: 0, code: (e && e.code) || "error" }; }
+    // The marker went with the folder where it went whole.
+    await fsp.unlink(path.join(target, path.basename(src), marker.name)).catch(() => {});
+    await fsp.unlink(path.join(src, marker.name)).catch(() => {});
+    if (res.ok) rememberFolder(path.join(target, path.basename(src)));
+    return res;
   });
 
   // Whether someone is at the computer (viewer/case-time.js): how long since

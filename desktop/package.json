@@ -27,6 +27,7 @@
     "files": [
       "main.js",
       "folder-place.js",
+      "folder-move.js",
       "preload.js",
       "shim.js",
       "package.json",

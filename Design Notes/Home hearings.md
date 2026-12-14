@@ -275,6 +275,21 @@ list until the hearing date has passed."
   stop the rest: every other file goes, and the bar names it ("1 of 40 files
   stayed where they were (pseudonym_key.xlsx); … usually open in another
   program … [InvalidStateError]"; `stayed` on the error).
+- **PDF+ makes the move itself, as File Explorer does** (the owner, later
+  that day: "the moving issue is still not resolved. And I can manually move
+  them with file explorer, so it is app specific"). So nothing outside held
+  the files: Chrome's move() itself refused them (which file, and why, still
+  not learned). In PDF+ the page now asks main.js first (`moveOnDisk`,
+  `pdfplus:move-folder`, `desktop/folder-move.js` `moveFolderOnDisk`): the
+  folder is renamed into its new place, one step, everything or nothing;
+  where a folder of that name is already there (a move stopped part-way) or
+  Windows refuses the whole rename, file by file, never over a file, a file
+  that stays named; across drives a copy with its times. The page names no
+  path: it puts a marker file ("PDF+ move <uuid>.tmp") in the folder and in
+  the target and says where each may be, and main.js moves only where each
+  marker is at exactly one place (`placeFolder`); else, and in a browser,
+  the page's own move is made as before. `folder-move.js` is in
+  desktop/package.json's `files`. Test: `test-folder-move.mjs`.
 - **The move bar stands at the case** (the owner, 2026-12-14: "change the
   move folder confirmation from the bottom of the Home page to the case"):
   under the row dragged, over it where there is no room, kept on screen

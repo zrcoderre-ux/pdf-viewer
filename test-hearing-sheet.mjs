@@ -1717,6 +1717,21 @@ async function browserPart() {
     await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-row.draggable").length >= 2, null, { timeout: 10000 });
     const acmeRow = shell.locator('#hearing-list .hearing-row:has(.ri-name:has-text("25STCV12345 ACME HOLDINGS, LP vs TAYLOR ROE"))');
     check("a hearing that carries its folder can be dragged; one that has none cannot", await shell.$$eval("#hearing-list .hearing-row", (rs) => rs.filter((r) => /24STCV00777|22STCV05555/.test(r.textContent)).map((r) => r.draggable)), [true, false]);
+    // PDF+ makes the move itself where it can find the two places (desktop/
+    // folder-move.js). A stand-in for it here: asked first, with a marker in
+    // each folder and no path; it cannot place them, so the page's own move goes on.
+    await shell.evaluate(() => {
+      window.__moveAsked = null;
+      window.__nativeWas = window.pdfplusNative;
+      window.pdfplusNative = { ...(window.pdfplusNative || {}), moveFolder: async (req) => {
+        const top = await navigator.storage.getDirectory();
+        const has = async (d) => { try { await d.getFileHandle(req.marker.name); return true; } catch { return false; } };
+        const acme = await (await top.getDirectoryHandle("Downloads")).getDirectoryHandle("25STCV12345 ACME");
+        const nov = await (await top.getDirectoryHandle("Filed")).getDirectoryHandle("November");
+        window.__moveAsked = { name: /^PDF\+ move [0-9a-f-]{36}\.tmp$/.test(req.marker.name), size: req.marker.size === req.marker.name.length, from: req.from, into: req.into, marked: [await has(acme), await has(nov)] };
+        return { ok: false, unplaced: true };
+      } };
+    });
     await acmeRow.dragTo(shell.locator('#tree-list .tree-node:has(.tree-name:text-is("November"))'));
     await shell.waitForSelector("#move-bar:not([hidden])", { timeout: 5000 });
     check("the move bar asks first", await shell.textContent("#move-bar .mb-text"), "Move “25STCV12345 ACME” into Filed › November?");
@@ -1729,6 +1744,8 @@ async function browserPart() {
     await shell.click("#move-bar .mb-go");
     await shell.waitForFunction(() => /^Moved /.test(document.querySelector("#move-bar .mb-text").textContent), null, { timeout: 15000 });
     check("it says it moved", (await shell.textContent("#move-bar .mb-text")).startsWith("Moved “25STCV12345 ACME” into November"), true);
+    check("PDF+ was asked to make the move first: a marker in each folder, where each may be, no path", await shell.evaluate(() => { const a = window.__moveAsked; if (window.__nativeWas === undefined) delete window.pdfplusNative; else window.pdfplusNative = window.__nativeWas; return a; }),
+      { name: true, size: true, from: [{ root: "Downloads", chain: ["25STCV12345 ACME"] }, { root: "Downloads", chain: ["25STCV12345 ACME"] }, { root: "25STCV12345 ACME", chain: [] }], into: [{ root: "Filed", chain: ["November"] }, { root: "November", chain: [] }], marked: [true, true] });
     check("on disk: out of Downloads, into Filed › November, every file with it", await shell.evaluate(async () => {
       const top = await navigator.storage.getDirectory();
       const names = async (d) => { const out = []; for await (const [n] of d.entries()) out.push(n); return out.sort(); };
