@@ -31,6 +31,22 @@
 //     no:
 //     - Use the demurrer's own           shown once the answer is No
 //
+//   + Late or missing paper              a scenario: something that comes up
+//     - Decide whether to consider it    in some cases only. It is not in the
+//     block: bplate                      steps; it is listed in the window's
+//                                        side panel, its blocks at hand, and
+//                                        its steps show once it is marked as
+//                                        at issue for the hearing.
+//
+// The owner (2026-12-14): "it should have the essentials in the step by
+// step, but shouldn't seek to be all inclusive. Instead there should be a
+// side panel of other scenarios both generic, like late papers, and specific
+// to that motion type. That way, I don't have to click through a bunch of
+// issues that don't come up, but I also have a convenient list of issues and
+// boilerplate at my fingertips." So the steps are the essentials, and what
+// comes up only sometimes is a scenario. The scenarios of the guide whose
+// `for` is ANY_FOR are every motion's, shown beside each guide's own.
+//
 // Indenting puts a line under the one above; a question under a question is
 // asked only once the first is answered that way.
 //
@@ -57,6 +73,7 @@ const clean = (s) => String(s == null ? "" : s).replace(/\s+/g, " ").trim();
 
 const STEP_RE = /^[-*•]\s+(.*)$/;
 const ASK_RE = /^\?\s*(.*)$/;
+const EXTRA_RE = /^\+\s+(.*)$/;
 const BRANCH_RE = /^(yes|no)\s*:\s*$/i;
 const BLOCK_RE = /^blocks?\s*:\s*(.+)$/i;
 const GUIDE_RE = /^(?:guide|link|see)\s*:\s*(.+)$/i;
@@ -117,6 +134,7 @@ export function isWebTarget(target) {
  * An outline read into its items, top level first:
  *   { kind: "step", id, text, note, blocks: [ref], guides: [{ title, target }], skills: [{ name, prompt }], items: [sub-steps] }
  *   { kind: "ask",  id, text, note, blocks, guides, skills, yes: [items], no: [items] }
+ *   { kind: "extra", id, text, note, blocks, guides, skills, items: [its steps] }   a scenario
  * A line that is neither a step, a question nor one of the named lines is
  * the note of the item above it (before any item, it is dropped).
  */
@@ -127,7 +145,7 @@ export function parseOutline(text) {
   const seen = new Map();
   let last = null;
   const idOf = (kind, words) => {
-    const base = (kind === "ask" ? "q" : "s") + hash(words.toLowerCase());
+    const base = (kind === "ask" ? "q" : kind === "extra" ? "x" : "s") + hash(words.toLowerCase());
     const n = (seen.get(base) || 0) + 1;
     seen.set(base, n);
     return n === 1 ? base : `${base}-${n}`;
@@ -148,15 +166,15 @@ export function parseOutline(text) {
       last = null;
       continue;
     }
-    const step = STEP_RE.exec(body), ask = step ? null : ASK_RE.exec(body);
-    if (step || ask) {
-      const words = clean((step || ask)[1]);
+    const step = STEP_RE.exec(body), ask = step ? null : ASK_RE.exec(body), extra = step || ask ? null : EXTRA_RE.exec(body);
+    if (step || ask || extra) {
+      const words = clean((step || ask || extra)[1]);
       if (!words) continue;
       while (stack.length > 1 && stack[stack.length - 1].indent >= indent) stack.pop();
       const parent = stack[stack.length - 1];
       const item = ask
         ? { kind: "ask", id: idOf("ask", words), text: words, note: "", blocks: [], guides: [], skills: [], yes: [], no: [], indent }
-        : { kind: "step", id: idOf("step", words), text: words, note: "", blocks: [], guides: [], skills: [], items: [], indent };
+        : { kind: extra ? "extra" : "step", id: idOf(extra ? "extra" : "step", words), text: words, note: "", blocks: [], guides: [], skills: [], items: [], indent };
       if (parent.kind === "ask") parent[branch.get(parent) || "yes"].push(item); else parent.items.push(item);
       stack.push(item);
       last = item;
@@ -192,7 +210,49 @@ export function normalizeState(s) {
   const done = s && Array.isArray(s.done) ? [...new Set(s.done.filter((x) => typeof x === "string" && x.length <= 40))].slice(0, 2000) : [];
   const ans = {};
   if (s && s.ans && typeof s.ans === "object") for (const [k, v] of Object.entries(s.ans)) if (k.length <= 40 && (v === "yes" || v === "no")) ans[k] = v;
-  return { done, ans };
+  const on = s && Array.isArray(s.on) ? [...new Set(s.on.filter((x) => typeof x === "string" && x.length <= 40))].slice(0, 500) : [];
+  return on.length ? { done, ans, on } : { done, ans };
+}
+
+/** The scenarios of an outline, in order (one under a step or a question counts too). */
+export function scenarios(items) {
+  return allItems(items).filter((x) => x.kind === "extra");
+}
+
+/** Whether a scenario is marked as at issue. */
+export const isOn = (state, id) => !!(state && Array.isArray(state.on) && state.on.includes(id));
+
+/** The state with a scenario marked as at issue (or not: `on` false; left out, turned over). Its ticks are kept either way. */
+export function setOn(state, id, on) {
+  const st = normalizeState(state);
+  const had = isOn(st, id);
+  const want = on == null ? !had : !!on;
+  const list = want ? (had ? st.on : (st.on || []).concat(id)) : (st.on || []).filter((x) => x !== id);
+  return normalizeState({ done: st.done, ans: st.ans, on: list });
+}
+
+/**
+ * The scenarios a guide's window lists: its own, then every motion's (the
+ * ANY_FOR guide's; none where the guide is that one). Each is
+ * { item, any, on, rows } with `rows` its steps as the answers stand (shown
+ * once it is at issue).
+ */
+export function scenarioList(items, anyItems, state) {
+  const st = normalizeState(state);
+  const mine = scenarios(items);
+  const have = new Set(mine.map((x) => x.id));
+  const all = mine.map((item) => ({ item, any: false })).concat(scenarios(anyItems).filter((x) => !have.has(x.id)).map((item) => ({ item, any: true })));
+  return all.map((x) => ({ ...x, on: isOn(st, x.item.id), rows: rows(x.item.items, st) }));
+}
+
+/** The scenarios a search shows: every typed word in the title, a step, a note or a block's name of it. */
+export function findScenarios(list, query) {
+  const words = clean(query).toLowerCase().split(" ").filter(Boolean);
+  if (!words.length) return list || [];
+  return (list || []).filter((x) => {
+    const hay = [x.item.text, x.item.note, ...x.item.blocks, ...allItems(x.item.items).flatMap((i) => [i.text, i.note, ...i.blocks])].join(" ").toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
 }
 
 /**
@@ -206,6 +266,7 @@ export function rows(items, state) {
   const out = [];
   const walk = (list, depth) => {
     for (const it of list || []) {
+      if (it.kind === "extra") continue; // a scenario: the side panel's
       if (it.kind === "ask") {
         const answer = st.ans[it.id] || "";
         out.push({ item: it, depth, done: !!answer, answer });
@@ -220,11 +281,17 @@ export function rows(items, state) {
   return out;
 }
 
-/** How far along: { done, total, steps, asks, open } over the rows showing (`open`: the first row still to do, or null). */
-export function progress(items, state) {
-  const r = rows(items, state);
+/**
+ * How far along: { done, total, steps, asks, open } over the rows showing
+ * (`open`: the first row of the STEPS still to do, or null). The steps of a
+ * scenario at issue count too (`anyItems`: every motion's scenarios).
+ */
+export function progress(items, state, anyItems = []) {
+  const main = rows(items, state);
+  const r = main.concat(scenarioList(items, anyItems, state).filter((x) => x.on).flatMap((x) => x.rows));
+  const firstOpen = main.find((x) => !x.done) || null;
   const left = r.filter((x) => !x.done);
-  return { done: r.length - left.length, total: r.length, steps: r.filter((x) => x.item.kind === "step").length, asks: r.filter((x) => x.item.kind === "ask").length, open: left[0] || null };
+  return { done: r.length - left.length, total: r.length, steps: r.filter((x) => x.item.kind === "step").length, asks: r.filter((x) => x.item.kind === "ask").length, open: firstOpen };
 }
 
 /** "6 of 14" as the window and Home say it ("" for a guide with no steps). */
@@ -239,7 +306,7 @@ export function tick(state, id, on) {
   const had = st.done.includes(id);
   const want = on == null ? !had : !!on;
   if (want === had) return st;
-  return { done: want ? st.done.concat(id) : st.done.filter((x) => x !== id), ans: st.ans };
+  return normalizeState({ done: want ? st.done.concat(id) : st.done.filter((x) => x !== id), ans: st.ans, on: st.on });
 }
 
 /** The state with a question answered "yes" or "no" ("" takes the answer back; the same answer again does too). */
@@ -247,7 +314,7 @@ export function answer(state, id, value) {
   const st = normalizeState(state);
   const ans = { ...st.ans };
   if ((value !== "yes" && value !== "no") || ans[id] === value) delete ans[id]; else ans[id] = value;
-  return { done: st.done, ans };
+  return normalizeState({ done: st.done, ans, on: st.on });
 }
 
 /** The key one hearing's state on one guide is kept under ("" hearing: the guide used with no hearing). */
@@ -271,10 +338,10 @@ export function keepState(store, key, state, now = Date.now()) {
   const out = {};
   for (const [k, v] of Object.entries(s && typeof s === "object" ? s : {})) {
     const n = normalizeState(v);
-    if (n.done.length || Object.keys(n.ans).length) out[k] = { at: Number(v && v.at) || 0, ...n };
+    if (n.done.length || Object.keys(n.ans).length || (n.on || []).length) out[k] = { at: Number(v && v.at) || 0, ...n };
   }
   const n = normalizeState(state);
-  if (n.done.length || Object.keys(n.ans).length) out[key] = { at: now, ...n }; else delete out[key];
+  if (n.done.length || Object.keys(n.ans).length || (n.on || []).length) out[key] = { at: now, ...n }; else delete out[key];
   return Object.fromEntries(Object.entries(out).sort((a, b) => b[1].at - a[1].at).slice(0, STATE_MAX));
 }
 
@@ -353,8 +420,14 @@ export function mergeGuides(lib, incoming) {
 
 /** The guides in the order the window lists them: by name. */
 export function sortGuides(guides) {
-  return (guides || []).slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
+  return (guides || []).slice().sort((a, b) => (a.for === ANY_FOR) - (b.for === ANY_FOR) || a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
 }
+
+// The guide whose scenarios are every motion's. It has no steps of its own
+// and is never a hearing's guide; it is listed last, to be edited.
+export const ANY_FOR = "any";
+/** The every-motion guide of a library, or null. */
+export const anyGuide = (guides) => (guides || []).find((g) => g.for === ANY_FOR) || null;
 
 /**
  * The guide for a motion as the hearings sheet words it ("Dem", "MSJ"): the
@@ -382,27 +455,20 @@ export function blockFor(blocks, ref) {
 // ---- The guides PDF+ ships -----------------------------------------------------
 //
 // Stand-ins, the owner's to correct: they name what to look at, in an order
-// that is a guess at his, and state no law. The blocks they name are the
-// picker's placeholders and skeletons by their short names; a step naming a
-// block he has since renamed says so. Like the skeletons they are always in
-// the library (withStarters) until he edits or deletes one, and one he edits
-// is his from then on.
+// that is a guess at his, and state no law. The steps are the essentials of
+// every hearing on that motion; what comes up only sometimes is a scenario
+// ("+"), the motion's own in its guide and every motion's in ANY_GUIDE. The
+// blocks they name are the picker's placeholders and skeletons by their
+// short names; one naming a block he has since renamed says so. Like the
+// skeletons they are always in the library (withStarters) until he edits or
+// deletes one, and one he edits is his from then on.
 
 const OPENING = (skeleton) => `- Confirm the papers on file: moving papers, opposition, reply
-? Is a paper late, missing or over the page limit?
-  - Decide whether to consider it, and say so in the ruling
-- Insert the tentative's skeleton
+- Insert the tentative's skeleton, and delete the sections that do not apply
   block: ${skeleton}
 - Write BACKGROUND: the parties, the pleading, what was filed and when`;
-const NOTICE = `? Is there a request for judicial notice?
-  - Rule on each request (the reader's Judicial notice grid) and copy the rulings in
-  no:
-  - Delete the REQUEST FOR JUDICIAL NOTICE section`;
-const OBJECTIONS = `? Are there evidentiary objections?
-  - Rule on each objection (the reader's Objections grid) and copy the rulings in
-  no:
-  - Delete the EVIDENTIARY OBJECTIONS section`;
-const GUIDE_LINE = "  guide: Your subject matter guide for this motion";
+const STANDARD = (block) => `- Insert the legal standard${block ? `\n  block: ${block}` : ""}
+  guide: Your subject matter guide for this motion`;
 const CLOSING = `- Write the disposition line, and CONCLUSION in the same words
 - Say who gives notice
   block: bpnot
@@ -412,217 +478,207 @@ const CLOSING = `- Write the disposition line, and CONCLUSION in the same words
 - Proofread the draft
   skill: chat-proofread
 - Run the Leftover check on the finished draft (Ctrl+Alt+J)`;
-const LEAVE = `? Is any part of it sustained or granted?
-  ? Is leave to amend at issue?
-    - Decide leave to amend for each cause of action, and the time to amend`;
+const LEAVE = `+ Leave to amend
+  - Decide leave to amend for each cause of action, and the time to amend`;
+const MEET = `+ Meet and confer declaration missing or thin
+  block: bpmc
+  - Decide what follows from it`;
 
 const starter = (parts) => parts.filter(Boolean).join("\n");
 
+// Every motion's scenarios: shown in the side panel of each guide.
+export const ANY_GUIDE = { id: "mg-any", name: "Every motion (scenarios)", for: ANY_FOR, text: `+ Late paper
+  - Decide whether to consider it, and say so in the ruling
++ No opposition filed
+  - Say so in BACKGROUND, and decide what follows from it
++ Paper over the page limit
+  - Decide whether to consider the pages over the limit
++ Notice or service of the motion challenged
+  - Check the proof of service against the notice given, and decide what follows
++ Request for judicial notice
+  - Rule on each request (the reader's Judicial notice grid) and copy the rulings in
++ Evidentiary objections
+  - Rule on each objection (the reader's Objections grid) and copy the rulings in
++ New argument or evidence in the reply
+  - Decide whether to consider it
++ Request for a continuance
+  - Decide the continuance before the merits
++ Sanctions requested
+  - Decide sanctions, and the amount
++ Moot or withdrawn in part
+  - Say which part, and why` };
+
 export const STARTER_GUIDES = [
-  { id: "mg-dem", name: "Demurrer", for: "sk-dem", text: starter([OPENING("skdem"),
-    `? Is the meet and confer declaration on file?
-  no:
-  - Decide what follows from the missing declaration`,
-    NOTICE,
-    `- Insert the legal standard
-  block: lsdem
-${GUIDE_LINE}
-- List each cause of action the demurrer reaches, and the ground against it
-? Is the demurrer's timeliness challenged?
+  { id: "mg-dem", name: "Demurrer", for: "sk-dem", text: starter([OPENING("skdem"), STANDARD("lsdem"),
+    `- List each cause of action the demurrer reaches, and the ground against it
+- Analyze each cause of action in turn: the elements challenged, each side's argument`,
+    CLOSING, MEET, LEAVE,
+    `+ Timeliness of the demurrer challenged
   - Address timeliness first
-? Is uncertainty a ground?
++ Uncertainty
   - Address uncertainty
-? Is a statute of limitations raised?
++ Statute of limitations
   - Find the dates on the face of the pleading and in what is noticed
   - Address the limitations argument for each cause of action it reaches
-? Does the demurrer rest on anything outside the pleading?
++ Matter outside the pleading
   - Decide whether it can be considered
-- Analyze each cause of action in turn: the elements challenged, each side's argument`,
-    LEAVE, CLOSING]) },
-  { id: "mg-mts", name: "Motion to Strike", for: "sk-mts", text: starter([OPENING("skmts"),
-    `? Is the meet and confer declaration on file?
-  no:
-  - Decide what follows from the missing declaration`,
-    NOTICE,
-    `- Insert the legal standard
-  block: lsmts
-${GUIDE_LINE}
-- List each passage the notice of motion asks to strike, by page and line
-? Are punitive damages at issue?
-  - Address the punitive damages allegations
-? Are attorney fees allegations at issue?
-  - Address the basis pleaded for attorney fees
-? Is a whole cause of action the target?
-  - Decide whether that belongs to a demurrer instead
++ Demurrer to an amended pleading after an earlier ruling
+  - Compare the amendment with what the earlier ruling required`]) },
+  { id: "mg-mts", name: "Motion to Strike", for: "sk-mts", text: starter([OPENING("skmts"), STANDARD("lsmts"),
+    `- List each passage the notice of motion asks to strike, by page and line
 - Analyze each passage in turn`,
-    LEAVE, CLOSING]) },
+    CLOSING, MEET, LEAVE,
+    `+ Punitive damages
+  - Address the punitive damages allegations
++ Attorney fees allegations
+  - Address the basis pleaded for attorney fees
++ A whole cause of action is the target
+  - Decide whether that belongs to a demurrer instead`]) },
   { id: "mg-dem-mts", name: "Demurrer with Motion to Strike", for: "sk-dem-mts", text: starter([OPENING("skdms"),
-    `? Is a meet and confer declaration on file for each motion?
-  no:
-  - Decide what follows from the missing declaration`,
-    NOTICE,
     `- Insert the legal standard for the demurrer
   block: lsdem
-${GUIDE_LINE}
+  guide: Your subject matter guide for this motion
 - DEMURRER: list each cause of action it reaches, and the ground against it
-? Is a statute of limitations raised?
-  - Address the limitations argument for each cause of action it reaches
 - DEMURRER: analyze each cause of action in turn
 - Insert the legal standard for the motion to strike
   block: lsmts
-? Does the demurrer's ruling leave anything for the motion to strike?
-  - MOTION TO STRIKE: list each passage still at issue, by page and line
-  ? Are punitive damages at issue?
-    - Address the punitive damages allegations
-  - MOTION TO STRIKE: analyze each passage in turn
-  no:
-  - Say the motion to strike is moot, and why`,
-    LEAVE, CLOSING]) },
-  { id: "mg-msj", name: "Motion for Summary Judgment", for: "sk-msj", text: starter([OPENING("skmsj"),
-    `? Is the notice period or the hearing date challenged?
-  - Address notice and timing first
-? Is the separate statement missing or challenged?
-  - Decide what follows from the defect`,
-    NOTICE, OBJECTIONS,
-    `- Insert the legal standard
-  block: lsmsj
-${GUIDE_LINE}
-? Is summary adjudication sought in the alternative?
-  - List each cause of action, defense or issue the notice of motion names
-? Does the opposition ask for a continuance to take discovery?
-  - Decide the continuance request before the merits
-- Build the Fact table from the separate statements (the reader's Fact table)
+- MOTION TO STRIKE: list each passage still at issue after the demurrer's ruling
+- MOTION TO STRIKE: analyze each passage in turn`,
+    CLOSING, MEET, LEAVE,
+    `+ Statute of limitations
+  - Address the limitations argument for each cause of action it reaches
++ Punitive damages
+  - Address the punitive damages allegations
++ Motion to strike moot after the demurrer's ruling
+  - Say the motion to strike is moot, and why`]) },
+  { id: "mg-msj", name: "Motion for Summary Judgment", for: "sk-msj", text: starter([OPENING("skmsj"), STANDARD("lsmsj"),
+    `- Build the Fact table from the separate statements (the reader's Fact table)
 - For each issue: the moving party's showing, with the facts and evidence it rests on
-? Did the moving party carry its initial burden on that issue?
-  - For each issue: the opposing party's evidence, and whether a fact is in dispute
-  no:
+- For each issue the showing reaches: the opposing party's evidence, and whether a fact is in dispute`,
+    CLOSING,
+    `+ Notice period or hearing date challenged
+  - Address notice and timing first
++ Separate statement missing or defective
+  - Decide what follows from the defect
++ Summary adjudication sought in the alternative
+  - List each cause of action, defense or issue the notice of motion names
+  - Rule on each one
++ Continuance to take discovery
+  - Decide the continuance request before the merits
++ Moving party did not carry its initial burden
   - Say so and stop there for that issue
-? Does the opposition raise an issue outside the pleadings?
-  - Decide whether it can be considered`,
-    CLOSING]) },
-  { id: "mg-msa", name: "Motion for Summary Adjudication", for: "sk-msa", text: starter([OPENING("skmsa"),
++ Issue outside the pleadings
+  - Decide whether it can be considered
++ Expert declaration challenged
+  - Rule on the objections to it before weighing the issue it goes to`]) },
+  { id: "mg-msa", name: "Motion for Summary Adjudication", for: "sk-msa", text: starter([OPENING("skmsa"), STANDARD("lsmsj"),
     `- List each cause of action, defense or issue the notice of motion names
-? Does each one dispose of a whole cause of action, defense, damages claim or duty?
-  no:
-  - Decide what follows for the ones that do not
-? Is the separate statement missing or challenged?
-  - Decide what follows from the defect`,
-    NOTICE, OBJECTIONS,
-    `- Insert the legal standard
-  block: lsmsj
-${GUIDE_LINE}
 - Build the Fact table from the separate statements (the reader's Fact table)
-- For each issue: the moving party's showing, then the opposing party's evidence
-? Does the opposition ask for a continuance to take discovery?
-  - Decide the continuance request before the merits`,
-    CLOSING]) },
-  { id: "mg-slapp", name: "Special Motion to Strike", for: "sk-slapp", text: starter([OPENING("skslapp"),
-    `? Is the motion's timeliness challenged?
-  - Address timeliness first`,
-    NOTICE, OBJECTIONS,
-    `- Insert the legal standard
-${GUIDE_LINE}
-- List each cause of action or claim the motion reaches
-? Does the opposition claim an exemption?
-  - Decide the exemption before the first step
+- For each issue: the moving party's showing, then the opposing party's evidence`,
+    CLOSING,
+    `+ An issue does not dispose of a whole cause of action, defense, damages claim or duty
+  - Decide what follows for that issue
++ Separate statement missing or defective
+  - Decide what follows from the defect
++ Continuance to take discovery
+  - Decide the continuance request before the merits
++ Issue not named in the notice of motion
+  - Decide whether it can be reached`]) },
+  { id: "mg-slapp", name: "Special Motion to Strike", for: "sk-slapp", text: starter([OPENING("skslapp"), STANDARD(""),
+    `- List each cause of action or claim the motion reaches
 - Protected Activity: the acts each claim arises from, and the category claimed
-? Did the moving party carry the first step for any claim?
-  - Minimal Merit: the opposing party's showing on each claim that arises from protected activity
-  ? Is a privilege or other defense raised against the showing?
-    - Address the defense
-  no:
+- Minimal Merit: the opposing party's showing on each claim that arises from protected activity`,
+    CLOSING,
+    `+ Timeliness of the motion challenged
+  - Address timeliness first
++ Exemption claimed
+  - Decide the exemption before the first step
++ First step not carried
   - Say so; the second step is not reached
-? Are attorney fees requested by either side?
-  - Attorney Fees: who may recover, and whether the amount is decided now or by later motion`,
-    CLOSING]) },
-  { id: "mg-arb", name: "Motion to Compel Arbitration", for: "sk-arb", text: starter([OPENING("skarb"),
-    NOTICE, OBJECTIONS,
-    `- Insert the legal standard
-${GUIDE_LINE}
-- Find the agreement in the record: the exhibit, the clause, who signed
-? Is the existence of the agreement or a signature disputed?
++ Mixed cause of action
+  - Take the protected and unprotected acts apart, claim by claim
++ Privilege or other defense against the showing
+  - Address the defense
++ Discovery requested
+  - Decide the request for discovery
++ Attorney fees requested
+  - Attorney Fees: who may recover, and whether the amount is decided now or by later motion`]) },
+  { id: "mg-arb", name: "Motion to Compel Arbitration", for: "sk-arb", text: starter([OPENING("skarb"), STANDARD(""),
+    `- Find the agreement in the record: the exhibit, the clause, who signed
+- Decide whether an agreement to arbitrate was shown, and whether it reaches the claims
+- Address each defense to enforcement the opposition raises
+- Decide the stay of the action`,
+    CLOSING,
+    `+ Existence of the agreement or a signature disputed
   - Decide whether an agreement was shown, and on what evidence
-? Is it disputed which law governs the agreement?
++ Which law governs is disputed
   - Decide which law governs
-? Does the clause send questions of arbitrability to the arbitrator?
++ Clause sends arbitrability to the arbitrator
   - Decide who decides
-? Is a party to the motion not a signatory?
++ Nonsignatory
   - Address each theory offered for binding or benefiting the nonsignatory
-? Is the scope of the clause disputed?
++ Scope of the clause disputed
   - Decide which claims the clause reaches
-? Is unconscionability raised?
++ Unconscionability
   - Procedural unconscionability
   - Substantive unconscionability, term by term
-  ? Is any term found unconscionable?
-    - Decide severance
-? Is waiver raised?
+  - Decide severance of any term found unconscionable
++ Waiver
   - Address waiver
-? Is another defense to enforcement raised?
-  - Address it
-? Is the motion granted in any part?
-  - Decide the stay of the action, and of any claims that stay in court`,
-    CLOSING]) },
-  { id: "mg-fees", name: "Motion for Attorney Fees", for: "sk-fees", text: starter([OPENING("skfees"),
-    `? Is the motion's timeliness challenged?
-  - Address timeliness first`,
-    NOTICE, OBJECTIONS,
-    `- Insert the legal standard
-${GUIDE_LINE}
-- Name the basis claimed for attorney fees: the contract clause or the statute
-? Is entitlement disputed?
-  - Decide entitlement
-? Is it disputed who prevailed?
-  - Decide the prevailing party
++ Claims that cannot be sent to arbitration
+  - Decide which claims stay in court, and whether they are stayed`]) },
+  { id: "mg-fees", name: "Motion for Attorney Fees", for: "sk-fees", text: starter([OPENING("skfees"), STANDARD(""),
+    `- Name the basis claimed for attorney fees: the contract clause or the statute
 - Hourly rates: each timekeeper's rate claimed, and the evidence for it
 - Hours: review the billing entries against the objections (the reader's Attorney fees tool)
-? Does the opposition ask for apportionment between claims or parties?
-  - Decide apportionment
-? Is a multiplier requested?
-  - Decide the multiplier
-? Are attorney fees for the fee motion itself requested?
-  - Decide those hours
-? Are costs asked for in the motion?
-  - Decide whether costs belong here or in a memorandum of costs
 - State the amount awarded and how it was reached`,
-    CLOSING]) },
+    CLOSING,
+    `+ Timeliness of the motion challenged
+  - Address timeliness first
++ Entitlement disputed
+  - Decide entitlement
++ Prevailing party disputed
+  - Decide the prevailing party
++ Apportionment between claims or parties
+  - Decide apportionment
++ Multiplier requested
+  - Decide the multiplier
++ Block billing or vague entries
+  - Decide what to do with those entries
++ Attorney fees for the fee motion itself
+  - Decide those hours
++ Costs asked for in the motion
+  - Decide whether costs belong here or in a memorandum of costs`]) },
   { id: "mg-setaside", name: "Motion to Set Aside Default", for: "sk-setaside", text: starter([OPENING("skset"),
-    `- Find in the record: service of the summons, entry of default, any default judgment, and their dates
-${NOTICE}
-${OBJECTIONS}
-- Insert the legal standard
-${GUIDE_LINE}
-- Name each ground the motion rests on
-? Is the motion's timeliness at issue?
+    `- Find in the record: service of the summons, entry of default, any default judgment, and their dates`,
+    STANDARD(""),
+    `- Name each ground the motion rests on
+- Decide whether the showing is made on each ground
+- Set the time to file the pleading, if the motion is granted`,
+    CLOSING,
+    `+ Timeliness of the motion at issue
   - Address timeliness for each ground
-? Does the motion rest on an attorney's affidavit of fault?
++ Attorney's affidavit of fault
   - Decide whether the affidavit is enough, and what the ruling must then order
-? Does it rest on mistake, inadvertence, surprise or excusable neglect?
++ Mistake, inadvertence, surprise or excusable neglect
   - Decide whether the showing is made
-? Does it rest on lack of actual notice?
++ Lack of actual notice
   - Decide whether the showing is made
-? Is service of the summons challenged?
++ Service of the summons challenged
   - Decide whether service was valid, and whether the default is void
-? Is a proposed pleading attached?
-  no:
++ No proposed pleading attached
   - Decide what follows from the missing pleading
-? Does the opposition claim prejudice?
++ Prejudice claimed
   - Address prejudice
-? Is the motion granted?
-  - Set the time to file the pleading, and decide any conditions asked for`,
-    CLOSING]) },
-  { id: "mg-other", name: "Other motion", for: "sk-other", text: starter([OPENING("skmot"),
-    `? Is the motion's notice or timeliness challenged?
-  - Address notice and timeliness first
-? Is a meet and confer or other step required before this motion?
-  - Confirm it was done, or decide what follows`,
-    NOTICE, OBJECTIONS,
-    `- Insert the legal standard
-${GUIDE_LINE}
-- List each thing the notice of motion asks for
-- For each one: the moving party's argument, the opposition's answer, the reply
-? Are sanctions requested by either side?
-  - Decide sanctions`,
-    CLOSING]) },
++ Conditions asked for
+  - Decide any conditions on the relief`]) },
+  { id: "mg-other", name: "Other motion", for: "sk-other", text: starter([OPENING("skmot"), STANDARD(""),
+    `- List each thing the notice of motion asks for
+- For each one: the moving party's argument, the opposition's answer, the reply`,
+    CLOSING,
+    `+ A step required before this motion (meet and confer, a deadline)
+  - Confirm it was done, or decide what follows`]) },
+  ANY_GUIDE,
 ];
 
 const STARTER_IDS = new Set(STARTER_GUIDES.map((g) => g.id));
@@ -684,8 +740,11 @@ for: sk-other
     - A step under it
   no:
   - A step shown only when the answer is No
++ Something that comes up only in some cases
+  block: lsdem
+  - A step for when it does
 
-Rules: one guide per "# Name" line. "- " starts a step, "? " a question. Two
+Rules: one guide per "# Name" line. "- " starts a step, "? " a question, "+ " a scenario. Keep the steps to the essentials of every hearing on that motion, and put whatever comes up only sometimes in a scenario, with the text block for it. Two
 spaces of indent put a line under the one above. "no:" (at the indent of a
 question's steps) starts its No steps. "block:" names one of my text blocks
 by its short name. "guide:" names a reference and, after the bar, the address

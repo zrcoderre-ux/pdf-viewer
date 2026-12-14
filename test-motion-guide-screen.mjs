@@ -67,7 +67,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "motion-guide-"));
 try {
   await waitPort(port);
   browser = await launchBrowser(chromium, CHROME);
-  const context = await browser.newContext({ viewport: { width: 460, height: 860 }, deviceScaleFactor: process.env.SHOT ? 2 : 1, permissions: ["clipboard-read", "clipboard-write"] });
+  const context = await browser.newContext({ viewport: { width: 820, height: 860 }, deviceScaleFactor: process.env.SHOT ? 2 : 1, permissions: ["clipboard-read", "clipboard-write"] });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -90,46 +90,64 @@ try {
   const guideName = () => page.$eval("#guide", (s) => s.selectedOptions[0].textContent);
   const row = (text) => page.locator("#rows .row", { has: page.locator(".words", { hasText: new RegExp("^" + text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$") }) });
 
+  const scenNames = () => page.$$eval("#scen > *", (els) => els.map((e) => e.classList.contains("group") ? "# " + e.textContent : e.querySelector(".scen-head .words").textContent));
+  const scenOn = () => page.$$eval("#scen .scen.on .scen-head .words", (els) => els.map((e) => e.textContent));
+  const scenario = (text) => page.locator("#scen .scen", { has: page.locator(".scen-head .words", { hasText: new RegExp("^" + text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$") }) });
+  const SKEL = "Insert the tentative's skeleton, and delete the sections that do not apply";
+
   console.log("1. the window as it opens");
   check("the hearing Home left", await page.$eval("#hearing", (s) => s.selectedOptions[0].textContent.replace(/^\w+ \d+ · /, "")), "25STCV12345 · Acme Corp. v. Globex, Inc. · Demurrer");
   check("its motion's guide", await guideName(), "Demurrer");
-  check("every starter guide offered", await page.$$eval("#guide option", (o) => o.length), 10);
+  check("every starter guide offered, the every-motion one last", await page.$$eval("#guide option", (o) => [o.length, o[o.length - 1].textContent]), [11, "Every motion (scenarios)"]);
   const first = await words();
-  check("the top-level steps and questions, no step under an unanswered question", [first[0], first.includes("Is a statute of limitations raised?"), first.includes("Address the limitations argument for each cause of action it reaches")], ["Confirm the papers on file: moving papers, opposition, reply", true, false]);
+  check("the steps are the essentials: no question to click through", [first[0], first[1], await page.$$eval("#rows .row.ask", (r) => r.length)], ["Confirm the papers on file: moving papers, opposition, reply", SKEL, 0]);
   check("nothing done yet", [await count(), await done()], [`0 of ${first.length}`, []]);
   check("the first row is held", await held(), first[0]);
   check("it says these are starter steps", await page.$eval("#starter", (e) => !e.hidden), true);
+  const listed = await scenNames();
+  check("the side panel: this motion's scenarios, then any motion's", [listed[0], listed.includes("Statute of limitations"), listed.indexOf("# Any motion") > listed.indexOf("Statute of limitations"), listed.indexOf("Late paper") > listed.indexOf("# Any motion")], ["# This motion", true, true, true]);
+  check("none at issue, none of their steps showing", [await scenOn(), await page.$$eval("#scen .row", (r) => r.length), await page.$eval("#side-toggle", (b) => b.textContent)], [[], 0, "Scenarios"]);
+  check("a scenario's text block is at hand without marking it", await scenario("Meet and confer declaration missing or thin").locator(".chip").allTextContents(), ["Insert: Meet and confer (placeholder)"]);
 
-  console.log("2. ticking and answering");
-  await row(first[0]).click();
-  check("a click ticks, and the next thing to do is held", [await done(), await held(), await count()], [[first[0]], first[1], `1 of ${first.length}`]);
-  await page.keyboard.press("n");
-  check("N answers No: counted, and with no steps for No nothing is added", [await count(), (await words()).length, await held()], [`2 of ${first.length}`, first.length, "Insert the tentative's skeleton"]);
-  await page.keyboard.press("ArrowUp");
-  await page.keyboard.press("y");
-  check("Y changes it to Yes: its step appears and is held", [(await words())[2], await held(), await count()], ["Decide whether to consider it, and say so in the ruling", "Decide whether to consider it, and say so in the ruling", `2 of ${first.length + 1}`]);
+  console.log("2. ticking, and a scenario at issue");
+  await row(first[0]).locator(".mark").click();
+  check("a click ticks, and the next thing to do is held", [await done(), await held(), await count()], [[first[0]], SKEL, `1 of ${first.length}`]);
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Space");
-  check("Space ticks the step held", [(await done()).length, await held()], [3, "Insert the tentative's skeleton"]);
-  await row("Is the meet and confer declaration on file?").locator(".yn button", { hasText: "No" }).click();
-  check("a No with steps of its own shows them", (await words()).includes("Decide what follows from the missing declaration"), true);
-  await row("Is the meet and confer declaration on file?").locator(".yn button", { hasText: "No" }).click();
-  check("the same answer again takes it back", [(await words()).includes("Decide what follows from the missing declaration"), await row("Is the meet and confer declaration on file?").evaluate((r) => r.classList.contains("done"))], [false, false]);
-  await row("Is any part of it sustained or granted?").locator(".yn button", { hasText: "Yes" }).click();
-  await row("Is leave to amend at issue?").locator(".yn button", { hasText: "Yes" }).click();
-  check("a question under a question, then its step, indented under both", await row("Decide leave to amend for each cause of action, and the time to amend").evaluate((r) => r.style.paddingLeft), "53px");
+  check("Space ticks the step held, and moves on", [(await done()).length, await held()], [2, first[3]]);
+  await scenario("Statute of limitations").locator(".flag").click();
+  check("marked at issue: its steps show under it, and count", [await scenOn(), await scenario("Statute of limitations").locator(".row .words").allTextContents(), await count(), await page.$eval("#side-toggle", (b) => b.textContent)],
+    [["Statute of limitations"], ["Find the dates on the face of the pleading and in what is noticed", "Address the limitations argument for each cause of action it reaches"], `2 of ${first.length + 2}`, "Scenarios (1 at issue)"]);
+  check("the steps themselves are as they were", await words(), first);
+  await scenario("Statute of limitations").locator(".row .mark").first().click();
+  check("a scenario's step ticked", [await scenario("Statute of limitations").locator(".tally").textContent(), await count()], ["1/2", `3 of ${first.length + 2}`]);
+  await page.keyboard.press("s");
+  await page.keyboard.type("sanct");
+  check("S goes to the search, which narrows the list", [await page.evaluate(() => document.activeElement.id), await scenNames()], ["sq", ["# Any motion", "Sanctions requested"]]);
+  await page.keyboard.press("Enter");
+  check("Enter marks the one found", await scenOn(), ["Sanctions requested"]);
+  await page.keyboard.press("Escape");
+  check("Esc clears the search and gives the keys back to the steps, the window still open", [await page.$eval("#sq", (i) => i.value), await page.evaluate(() => document.activeElement.id), await scenOn()], ["", "rows", ["Statute of limitations", "Sanctions requested"]]);
+  await scenario("Sanctions requested").locator(".scen-head .words").click();
+  check("a click on a scenario at issue takes it off", [await scenOn(), await count()], [["Statute of limitations"], `3 of ${first.length + 2}`]);
 
   console.log("3. kept for this hearing, never another");
   const mine = await done();
   await page.selectOption("#hearing", hearings[1].key);
-  check("another demurrer starts clean", [await guideName(), await done()], ["Demurrer", []]);
+  check("another demurrer starts clean", [await guideName(), await done(), await scenOn()], ["Demurrer", [], []]);
   await page.selectOption("#hearing", hearings[2].key);
-  check("a hearing on another motion turns to its guide", [await guideName(), (await words()).includes("Build the Fact table from the separate statements (the reader's Fact table)")], ["Motion for Summary Judgment", true]);
+  check("a hearing on another motion turns to its guide and its scenarios", [await guideName(), (await words()).includes("Build the Fact table from the separate statements (the reader's Fact table)"), (await scenNames()).includes("Separate statement missing or defective"), (await scenNames()).includes("Uncertainty")], ["Motion for Summary Judgment", true, true, false]);
   await page.selectOption("#hearing", hearings[0].key);
-  check("back: its ticks and answers", await done(), mine);
+  check("back: its ticks and what is at issue", [await done(), await scenOn()], [mine, ["Statute of limitations"]]);
   await page.reload();
   await page.waitForSelector("#rows .row");
-  check("…and after the window is closed and opened", await done(), mine);
-  check("opened again, the first thing still to do is held", await held(), "Insert the tentative's skeleton");
+  check("…and after the window is closed and opened", [await done(), await scenOn()], [mine, ["Statute of limitations"]]);
+  check("opened again, the first thing still to do is held", await held(), SKEL);
+  await page.click("#side-toggle");
+  check("the panel put away, and what is at issue still said", [await page.$eval("#side", (x) => x.hidden), await page.$eval("#side-toggle", (b) => b.textContent)], [true, "Scenarios (1 at issue)"]);
+  await page.click("#side-toggle");
+  await page.selectOption("#guide", { label: "Every motion (scenarios)" });
+  check("the every-motion guide: no steps, its scenarios to edit", [await page.$eval("#rows .nothing", (x) => /every motion's guide/.test(x.textContent)), (await scenNames())[0], (await scenNames()).includes("Late paper")], [true, "# Every motion", true]);
   await page.selectOption("#guide", { label: "Other motion" });
   await page.selectOption("#hearing", hearings[1].key);
   await page.selectOption("#hearing", hearings[0].key);
@@ -137,7 +155,7 @@ try {
   await page.selectOption("#guide", { label: "Demurrer" });
 
   console.log("4. a step's text block and guide");
-  check("the block by its name", await row("Insert the tentative's skeleton").locator(".chip").allTextContents(), ["Insert: Demurrer"]);
+  check("the block by its name", await row(SKEL).locator(".chip").allTextContents(), ["Insert: Demurrer"]);
   const [picker] = await Promise.all([context.waitForEvent("page"), page.keyboard.press("b")]);
   await picker.waitForSelector("#list .item");
   check("B opens the picker on that block", [await picker.$eval("#q", (q) => q.value), await picker.$$eval("#list .item .n", (els) => els.map((e) => e.textContent))], ["skdem", ["Demurrer"]]);
@@ -148,11 +166,18 @@ try {
   console.log("5. the steps edited");
   await page.keyboard.press("e");
   check("E opens the editor on the guide", [await page.$eval("#editor", (v) => !v.hidden), await page.$eval("#e-name", (i) => i.value), await page.$eval("#e-for", (s) => s.value)], [true, "Demurrer", "sk-dem"]);
-  const mineText = "- Confirm the papers on file: moving papers, opposition, reply\n- Read my notes\n  guide: Demurrer notes | https://claude.ai/project/0000\n  block: nosuch\n  skill: cite-worksheet\n? Is uncertainty a ground?\n  - Address uncertainty\n";
+  const mineText = "- Confirm the papers on file: moving papers, opposition, reply\n- Read my notes\n  guide: Demurrer notes | https://claude.ai/project/0000\n  block: nosuch\n  skill: cite-worksheet\n? Is uncertainty a ground?\n  - Address uncertainty\n+ Statute of limitations\n  - Address the limitations argument for each cause of action it reaches\n";
   await page.fill("#e-text", mineText);
-  check("the count, and a block no one has", await page.$eval("#e-count", (p) => p.textContent), '3 steps, 1 question. No text block is called "nosuch".');
+  check("the count, and a block no one has", await page.$eval("#e-count", (p) => p.textContent), '4 steps, 1 question, 1 scenario. No text block is called "nosuch".');
   await page.keyboard.press("Control+Enter");
   check("saved: the new steps, and a tick on a step whose words stayed is kept", [await words(), await done()], [["Confirm the papers on file: moving papers, opposition, reply", "Read my notes", "Is uncertainty a ground?"], ["Confirm the papers on file: moving papers, opposition, reply"]]);
+  check("a scenario still in the guide keeps its mark, and a tick on its step whose words stayed", [await scenOn(), await scenario("Statute of limitations").locator(".row.done .words").allTextContents()], [["Statute of limitations"], []]);
+  await row("Is uncertainty a ground?").locator(".yn button", { hasText: "Yes" }).click();
+  check("a question the owner writes still works: Yes shows its step", (await words()).includes("Address uncertainty"), true);
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("n");
+  check("…and N changes the answer, with nothing under No", (await words()).includes("Address uncertainty"), false);
+  await page.keyboard.press("n");
   check("no longer called starter steps", await page.$eval("#starter", (e) => e.hidden), true);
   check("the missing block is said on the step", await row("Read my notes").locator(".chip.missing").allTextContents(), ['No block "nosuch" yet']);
   await page.evaluate(() => { window.__opened = []; window.open = (u) => { window.__opened.push(String(u)); return null; }; });
@@ -201,7 +226,7 @@ try {
   check("the form for a Claude chat is copied, and holds nothing of a case", await page.evaluate(async () => { const t = await navigator.clipboard.readText(); return [t.startsWith("A PDF+ motion guide is plain text"), /Acme|Globex|25STCV/.test(t)]; }), [true, false]);
   await page.click("#p-restore");
   await page.click("#p-restore");
-  check("Restore says what it did", await page.$eval("#p-restore-status", (s) => s.textContent), "The 10 starter guides are as PDF+ ships them.");
+  check("Restore says what it did", await page.$eval("#p-restore-status", (s) => s.textContent), "The 11 starter guides are as PDF+ ships them.");
   await page.click("#p-done");
   check("the owner's own guides are kept", await page.$$eval("#guide option", (o) => o.map((x) => x.textContent).filter((n) => /Compel Further|Protective/.test(n))), ["Motion for Protective Order", "Motion to Compel Further Responses"]);
   await page.selectOption("#guide", { label: "Demurrer" });
@@ -216,12 +241,12 @@ try {
   check("Start over clears this hearing's ticks", [await done(), await page.$eval("#status", (s) => s.textContent)], [[], "Every tick and answer cleared."]);
 
   if (process.env.SHOT) {
-    await row("Confirm the papers on file: moving papers, opposition, reply").click();
-    await page.keyboard.press("y");
+    await row("Confirm the papers on file: moving papers, opposition, reply").locator(".mark").click();
     await page.keyboard.press("Space");
     await page.keyboard.press("Space");
-    await page.keyboard.press("Space");
-    await page.keyboard.press("y");
+    await scenario("Statute of limitations").locator(".flag").click();
+    await scenario("Statute of limitations").locator(".row .mark").first().click();
+    await scenario("Late paper").locator(".flag").click();
     await page.screenshot({ path: process.env.SHOT });
   }
 

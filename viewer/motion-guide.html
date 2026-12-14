@@ -29,11 +29,21 @@
       <div class="meter" aria-hidden="true"><div id="bar"></div></div>
       <div class="sub"><span id="count" role="status" aria-live="polite"></span><span id="starter" class="starter" hidden>Starter steps. Edit them to match how you work.</span></div>
     </header>
-    <div id="rows" class="rows" role="list" aria-label="Steps" tabindex="0"></div>
+    <div class="cols">
+      <div id="rows" class="rows" role="list" aria-label="Steps" tabindex="0"></div>
+      <aside id="side" class="side" aria-label="Other scenarios">
+        <div class="side-top">
+          <h2>Other scenarios</h2>
+          <input id="sq" type="search" autocomplete="off" spellcheck="false" placeholder="Find one (S)" aria-label="Find a scenario">
+        </div>
+        <div id="scen" class="scen-list"></div>
+      </aside>
+    </div>
     <footer class="foot">
       <button id="edit" class="btn" title="Change this guide's steps and questions (E)">Edit steps</button>
       <button id="new" class="btn" title="Write a guide for another kind of motion">New guide</button>
       <button id="settings" class="btn">Settings</button>
+      <button id="side-toggle" class="btn" aria-pressed="true" title="Show or hide the side panel of other scenarios">Scenarios</button>
       <span id="status" class="status" role="status" aria-live="polite"></span>
       <span class="spacer"></span>
       <button id="reset" class="btn" title="Clear every tick and answer of this hearing on this guide">Start over</button>
@@ -47,7 +57,7 @@
         <label><span>Name</span><input id="e-name" type="text" maxlength="120" autocomplete="off"></label>
         <label><span>Chosen for a hearing on</span><select id="e-for"></select></label>
       </div>
-      <label class="grow"><span>Steps: <code>- </code> a step, <code>? </code> a question, indent the steps a Yes leads to, <code>no:</code> before the steps a No leads to, <code>block:</code> a text block's short name, <code>guide:</code> Title | address, <code>skill:</code> a Claude skill's name</span>
+      <label class="grow"><span>Steps: <code>- </code> a step, <code>? </code> a question, <code>+ </code> a scenario for the side panel, indent the steps a Yes leads to, <code>no:</code> before the steps a No leads to, <code>block:</code> a text block's short name, <code>guide:</code> Title | address, <code>skill:</code> a Claude skill's name</span>
         <textarea id="e-text" spellcheck="true" wrap="off"></textarea>
       </label>
       <p id="e-count" class="hint"></p>

@@ -10,7 +10,7 @@ nothing.
 
 1. Press **Ctrl+Alt+G**, anywhere, while PDF+ is open. Or press **Motion
    guide** at the top of PDF+.
-2. A narrow window comes up at the right of the screen. It starts on the
+2. A window comes up at the right of the screen: the steps on the left, other scenarios on the right. It starts on the
    hearing held on Home and on the guide for that hearing's motion. Change
    either at the top.
 3. Click a step to tick it. Press **Yes** or **No** on a question.
@@ -25,6 +25,28 @@ nothing.
    a Chrome window. Paste it in the chat. Paste the project's address once
    in **Settings**, under Your Claude project; until then a new chat opens.
 
+## Other scenarios
+
+The steps are only the essentials of every hearing on that motion. What
+comes up in some cases only is in the panel at the right: first the
+scenarios of this motion (for a demurrer: uncertainty, statute of
+limitations, leave to amend), then those of any motion (a late paper, no
+opposition, a request for judicial notice, sanctions).
+
+- A scenario shows its text blocks all the time, so the boilerplate for it
+  is one click away whether or not you mark it.
+- Click a scenario (or its round button) to mark it **at issue** for this
+  hearing. Its steps appear under it, to tick, and count in the progress.
+  Click again to take it off.
+- **S** goes to the panel's search. Type a word, press Enter to mark the
+  first one found, Esc to go back to the steps.
+- **Scenarios** at the bottom puts the panel away, and says how many are at
+  issue.
+
+In **Edit steps**, a line starting with `+ ` is a scenario and the indented
+lines under it are its steps and blocks. The scenarios of any motion are in
+the guide **Every motion (scenarios)**, last in the Motion list.
+
 Ticks and answers are kept for each hearing. Another case on the same kind
 of motion starts clean. **Start over** clears the hearing in front.
 
@@ -38,6 +60,7 @@ of motion starts clean. **Start over** clears the hearing in front.
 | B | Open the step's text block in the picker |
 | G | Open the step's guide |
 | C | Copy what to say for the step's Claude skill, and open your Claude project |
+| S | Go to the scenarios' search |
 | E | Edit the steps |
 | Esc | Close the window |
 
@@ -63,7 +86,7 @@ A guide is plain text:
   - A step shown when the answer is No
 ```
 
-- `- ` starts a step and `? ` a question.
+- `- ` starts a step, `? ` a question and `+ ` a scenario for the side panel.
 - Two spaces of indent (or Tab) put a line under the one above.
 - `no:` starts the steps a No leads to.
 - `block:` names one of your text blocks by its short name or its name.

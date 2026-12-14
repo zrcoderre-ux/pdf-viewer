@@ -80,6 +80,26 @@ check("as it is said", [G.progressLabel(p), G.progressLabel({ done: 4, total: 4 
 check("a tick under an answer taken back is not counted, and is kept", (() => { const s = G.tick(st, O[1].yes[0].id); const back = G.answer(s, O[1].id, ""); return [G.progress(O, back).done, G.progress(O, G.answer(back, O[1].id, "yes")).done]; })(), [1, 4]);
 check("a state is cleaned", G.normalizeState({ done: ["a", "a", 7], ans: { q: "yes", r: "maybe" } }), { done: ["a"], ans: { q: "yes" } });
 
+console.log("2b. scenarios: beside the steps, shown once at issue");
+const SC = G.parseOutline("- Essential one\n+ Late paper\n  block: bplate\n  - Decide whether to consider it\n  ? Was leave asked?\n    - Rule on it\n- Essential two\n+ Uncertainty\n  A note.\n  - Address it\n    block: lsunc");
+const ANY = G.parseOutline("+ Late paper\n  - The generic one\n+ Sanctions requested\n  - Decide sanctions");
+check("a scenario is not among the steps", G.rows(SC, {}).map((r) => r.item.text), ["Essential one", "Essential two"]);
+check("the scenarios, their notes and blocks", G.scenarios(SC).map((x) => [x.text, x.note, x.blocks]), [["Late paper", "", ["bplate"]], ["Uncertainty", "A note.", []]]);
+let ss = {};
+check("listed: this motion's, then every motion's, one of the same words once", G.scenarioList(SC, ANY, ss).map((x) => [x.item.text, x.any, x.on]), [["Late paper", false, false], ["Uncertainty", false, false], ["Sanctions requested", true, false]]);
+check("not at issue: nothing counted", [G.progress(SC, ss, ANY).total, G.progress(SC, ss, ANY).done], [2, 0]);
+ss = G.setOn(ss, G.scenarios(SC)[0].id);
+check("at issue: its steps show, a question under it too", G.scenarioList(SC, ANY, ss)[0].rows.map((r) => r.item.text), ["Decide whether to consider it", "Was leave asked?"]);
+check("…and count", G.progress(SC, ss, ANY).total, 4);
+ss = G.tick(G.setOn(ss, G.scenarios(ANY)[1].id), G.scenarios(ANY)[1].items[0].id);
+check("an every-motion scenario at issue counts, its tick too", [G.progress(SC, ss, ANY).total, G.progress(SC, ss, ANY).done, ss.on.length], [5, 1, 2]);
+check("the first thing to do is a step of the list, not a scenario's", G.progress(SC, ss, ANY).open.item.text, "Essential one");
+ss = G.setOn(ss, G.scenarios(ANY)[1].id);
+check("taken off: not counted, its tick kept for if it comes back", [G.progress(SC, ss, ANY).total, ss.done.length, G.isOn(ss, G.scenarios(ANY)[1].id)], [4, 1, false]);
+check("ticks and answers keep what is at issue", [G.tick(ss, "x").on.length, G.answer(ss, "q", "yes").on.length], [1, 1]);
+check("found by a word of the title, a step, a note or a block", ["late", "consider", "note", "lsunc", "sanct dec", "zzz"].map((q) => G.findScenarios(G.scenarioList(SC, ANY, {}), q).map((x) => x.item.text)), [["Late paper"], ["Late paper"], ["Uncertainty"], ["Uncertainty"], ["Sanctions requested"], []]);
+check("a state with only a scenario at issue is kept", Object.keys(G.keepState({}, "k", G.setOn({}, "x1"))), ["k"]);
+
 console.log("3. kept by hearing");
 const K1 = G.stateKey("25STCV00001|1|demurrer", "mg-dem"), K2 = G.stateKey("25STCV00002|1|demurrer", "mg-dem");
 let store = G.keepState({}, K1, st, 1000);
@@ -107,7 +127,7 @@ check("every exported starter reads back as it was", G.readGuidesText(G.exportGu
 console.log("5. the starters, always there");
 const W = G.withStarters({ guides: [] });
 check("all of them", W.guides.map((g) => g.id), G.STARTER_GUIDES.map((g) => g.id));
-check("one for every skeleton", G.STARTER_GUIDES.map((g) => g.for), SKELETON_BLOCKS.map((b) => b.id));
+check("one for every skeleton, and the every-motion guide last", G.STARTER_GUIDES.map((g) => g.for), SKELETON_BLOCKS.map((b) => b.id).concat("any"));
 const edited = G.withStarters({ guides: [{ id: "mg-dem", name: "Demurrer", for: "sk-dem", text: "- Mine" }] });
 check("one the owner edited is his", [edited.guides.find((g) => g.id === "mg-dem").text, G.isUnchangedStarter(edited.guides.find((g) => g.id === "mg-dem")), G.isUnchangedStarter(W.guides[0])], ["- Mine", false, true]);
 const gone = G.guideRemoved(W, "mg-dem");
@@ -124,6 +144,7 @@ const pick = (mo) => (G.guideFor(W.guides, mo) || { id: null }).id;
 check("by the sheet's wording", ["Demurrer", "Dem - with Motion to Strike", "MSJ", "Motion for Summary Adjudication", "Special Motion to Strike (anti-SLAPP)", "Motion to Compel Arbitration", "Motion for Attorney Fees", "Motion to Set Aside Default", "Motion to Tax Costs", ""].map(pick),
   ["mg-dem", "mg-dem-mts", "mg-msj", "mg-msa", "mg-slapp", "mg-arb", "mg-fees", "mg-setaside", "mg-other", null]);
 check("his own guide for a motion wins where the starter is deleted", G.guideFor(G.guideRemoved(W, "mg-dem").guides.concat({ id: "x", name: "X", for: "sk-dem", text: "- a" }), "Demurrer").id, "x");
+check("the every-motion guide is never a hearing's, and is listed last", [G.anyGuide(W.guides).id, G.sortGuides(W.guides).pop().id, ["Demurrer", "anything", "any"].map(pick).includes("mg-any")], ["mg-any", "mg-any", false]);
 check("none for that motion: the Other motion guide", G.guideFor(G.guideRemoved(W, "mg-dem").guides, "Demurrer").id, "mg-other");
 
 console.log("7. the block a step names");
@@ -138,12 +159,15 @@ for (const g of G.STARTER_GUIDES) {
   check(`${g.name}: every line is read as what it is`, all.filter((x) => x.note).map((x) => x.note), []);
   check(`${g.name}: its lines are all items or named lines`, lines.length, all.length + all.reduce((n, x) => n + (x.blocks.length ? 1 : 0) + x.guides.length + x.skills.length, 0) + lines.filter((l) => /^\s*(yes|no):$/.test(l)).length);
   check(`${g.name}: every block is one PDF+ ships`, all.flatMap((x) => x.blocks).filter((r) => !G.blockFor(blocks, r)), []);
-  check(`${g.name}: opens with its own skeleton`, all.flatMap((x) => x.blocks)[0], SKELETON_BLOCKS.find((b) => b.id === g.for).abbr);
+  if (g.for !== G.ANY_FOR) check(`${g.name}: opens with its own skeleton`, all.flatMap((x) => x.blocks)[0], SKELETON_BLOCKS.find((b) => b.id === g.for).abbr);
+  // The owner, 2026-12-14: the steps are the essentials, with nothing to click through; the rest are scenarios.
+  check(`${g.name}: no question among the steps, and scenarios beside them`, [G.rows(G.parseOutline(g.text), {}).filter((r) => r.item.kind === "ask").length, G.scenarios(G.parseOutline(g.text)).length > 0], [0, true]);
+  check(`${g.name}: every scenario has a step`, G.scenarios(G.parseOutline(g.text)).filter((x) => !x.items.length).map((x) => x.text), []);
   check(`${g.name}: no case, no section, no number of a statute or rule`, /§|\bv\.\s|\bCal\.|\bCode\b|\bCCP\b|\bCRC\b|\brule\s+\d|\d{3,}/i.test(g.text), false);
   check(`${g.name}: no question without a step under it`, all.filter((x) => x.kind === "ask" && !x.yes.length && !x.no.length).map((x) => x.text), []);
   check(`${g.name}: says attorney fees`, /attorney'?s'? fees|attorneys fees/i.test(g.text), false);
 }
-check("the form handed to a Claude chat reads as a guide", G.readGuidesText(G.FORMAT_HELP.split("\n").filter((l) => !/^(A PDF\+|Rules:|spaces of|question's|by its|it opens|sk-|Keep each|decide,)/.test(l)).join("\n")).map((g) => [g.name, g.for, G.allItems(G.parseOutline(g.text)).length]), [["Name of the motion", "sk-other", 6]]);
+check("the form handed to a Claude chat reads as a guide", G.readGuidesText(G.FORMAT_HELP.split("\n").filter((l) => !/^(A PDF\+|Rules:|spaces of|question's|by its|it opens|sk-|Keep each|decide,)/.test(l)).join("\n")).map((g) => [g.name, g.for, G.allItems(G.parseOutline(g.text)).length]), [["Name of the motion", "sk-other", 8]]);
 
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

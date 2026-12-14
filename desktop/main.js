@@ -1168,7 +1168,7 @@ function registerBlocksIpc() {
 //
 // The steps of working up one kind of motion, ticked off for a hearing
 // (viewer/motion-guide.js; the owner, 2026-12-13). A window of its own
-// (viewer/motion-guide.html), narrow, at the right edge of the screen the
+// (viewer/motion-guide.html), at the right edge of the screen the
 // pointer is on, opened by GUIDE_KEY (system-wide, while PDF+ runs) or Home's
 // Motion guide button; the key pressed again brings it to the front. It stays
 // open beside the draft, so unlike the picker it is not on top unless the
@@ -1196,7 +1196,8 @@ function openGuide() {
     return;
   }
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-  const width = Math.min(460, area.width - 40), height = Math.min(900, area.height - 40);
+  // Wide enough for the steps and the side panel of scenarios beside them.
+  const width = Math.min(820, area.width - 40), height = Math.min(900, area.height - 40);
   const win = new BrowserWindow(windowOptions({
     width, height, minWidth: 340, minHeight: 320,
     x: Math.round(area.x + area.width - width - 20), y: Math.round(area.y + (area.height - height) / 2),
