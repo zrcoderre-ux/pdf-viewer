@@ -956,7 +956,6 @@ body.dragging.has-tabs:not(.home-open) #tab-views::after {
 .home-app .hearing-row:not(:hover):not(.selected):not(.pinned) .ci-note:not(.has):not(.open):not(.waiting):not(:focus-visible) { opacity: 0; }
 .home-app .hearing-row:hover .ci-note:not(.has), .home-app .hearing-row.selected .ci-note:not(.has), .home-app .hearing-row.pinned .ci-note:not(.has) { opacity: 0.7; }
 .home-app .hearing-row .ci-note:not(.has):hover, .home-app .hearing-row .ci-note.open { opacity: 1; }
-.home-app .hearing-tools button.ci-ico.ci-note-btn.on, .home-app .hearing-tools button.ci-ico.ci-note-btn.on:hover { color: var(--c-warn); }
 
 /* Day headings: the day, how far off, how many; today and tomorrow lit. */
 .home-app .hearing-day { display: flex; align-items: baseline; gap: 0; font-size: var(--fs-meta, 12.5px); padding: 9px 16px; }
@@ -1340,6 +1339,8 @@ body { font-variant-numeric: tabular-nums; }
 .ci-rulings-chip { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 4px; height: 19px; margin-left: 8px; padding: 0 6px; border-radius: var(--r-xs); border: 1px solid var(--c-border-strong); background: transparent; color: var(--c-text-2); font-size: 11px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .ci-rulings-chip:hover { background: var(--c-accent-soft); color: var(--c-text); }
 .ci-ruling { color: var(--c-text); font-weight: 600; }
+.ci-ruling[role="button"] { cursor: pointer; }
+.ci-ruling[role="button"]:hover { text-decoration: underline; }
 .case-row:has(+ .hearing-ruling:not([hidden])) { border-bottom: none; }
 
 /* The strip's Tools menu (app-web.js): hung from its button's left edge, each

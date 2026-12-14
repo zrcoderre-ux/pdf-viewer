@@ -4453,7 +4453,11 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       const t = document.createElement("span");
       t.className = "ci-ruling";
       t.textContent = (where.length ? " · " : "") + "Ruling: " + ownRuling.ruling;
-      t.title = `The ruling you recorded for this hearing: ${ownRuling.ruling}\n(Ruling, among the case's buttons, changes it)`;
+      t.title = `The ruling you recorded for this hearing: ${ownRuling.ruling}\n(click to change it, or to see the case's other rulings)`;
+      if (openRuling) {
+        t.setAttribute("role", "button");
+        t.addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); openRuling(); });
+      }
       b.querySelector(".ci-where").appendChild(t);
     }
     // Marked done: how long its case folder was worked ("Home: time per case").
@@ -4535,26 +4539,11 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       add(hearingLib.ecourtUrlOf(hg) ? ecourtButton(hg) : null);
       const editable = sheet.state === "ok" || sheet.state === "error";
       if (editable) { add(doneButton(hg)); add(calendarButton(hg)); }
-      // The note among the labelled buttons too (the owner, 2026-12-07: "add
-      // back the ability to add notes to cases"): the row's own sticky note
-      // was drawn at opacity 0 where there was none, so nothing on the screen
-      // said a note could be added. It opens the same panel the icon does.
-      if (editable && notePad) {
-        const nb = document.createElement("button");
-        nb.className = "ci-note-btn" + (hg.note ? " on" : "");
-        nb.title = hg.note ? `Note: ${hg.note}\n(click to read or change it)` : `Add a note on ${hg.caseName} (kept in the sheet's Date column)`;
-        iconise(nb, "sticky-note", hg.note ? "Edit note" : "Add note");
-        nb.addEventListener("click", (e) => { e.stopPropagation(); notePad.click(); });
-        add(nb);
-      }
-      if (openRuling) {
-        const rb = document.createElement("button");
-        rb.className = "ci-ruling-btn" + (ownRuling ? " on" : "");
-        rb.title = ownRuling ? `Ruling: ${ownRuling.ruling}\n(click to change it, or to see the case's other rulings)` : `Record the ruling on ${hg.caseName}; it is kept for the case and shown when the case comes back`;
-        iconise(rb, "stamp", ownRuling ? "Edit ruling" : "Ruling");
-        rb.addEventListener("click", (e) => { e.stopPropagation(); openRuling(); });
-        add(rb);
-      }
+      // No Add note and no Ruling button here (the owner, 2026-12-14: the
+      // Add note button "seems redundant with the existing note" and "I don't
+      // like the Ruling button"): the row's sticky note is the one way to a
+      // note, and a ruling is asked for when the hearing is marked done and
+      // changed from the ruling written on the row.
       add(r && !r.locked && showClaudeButton() ? claudeButton(hg, r) : null);
       const own = controls && r && !r.locked;
       if (own && canOpenWord() && caseLib.wordDocs(r.listing).length) add(wordButton(r));

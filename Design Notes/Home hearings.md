@@ -1143,14 +1143,15 @@ added. Two changes:
   (`.hearing-row:not(:hover):not(.selected):not(.pinned) .ci-note…`), so an
   empty note shows (0.7, 1 under the pointer) on a row hovered, selected or
   with its buttons kept open.
-- The row's labelled buttons carry **Add note** / **Edit note**
-  (`.ci-note-btn`, after Off calendar, where the sheet can be written); it
-  clicks the row's own sticky note, so there is one panel and one way a note
-  is written.
+- The row's labelled buttons carried **Add note** / **Edit note**
+  (`.ci-note-btn`) until 2026-12-14, when the owner had it taken out ("the
+  new add a note feature seems redundant with the existing note feature"):
+  the row's own sticky note is the one way to a note. Do not put a second
+  note button on the row.
 
 Tests: `test-hearing-sheet.mjs` part 13 (an empty note not drawn at rest,
-drawn under the pointer; the button's two labels; it opens and closes the
-note).
+drawn under the pointer; the sticky note opens and closes the note; no note
+button among the row's buttons).
 
 ## Hiding the Claude run buttons (2026-12-12)
 
@@ -1427,9 +1428,13 @@ part"), filed under its case (`caseKey`: the case number, else the words of
 the name), its day and its motion as the sheet words it (`setRuling`,
 `rulingOf`). It is written in a panel under the row (`.hearing-ruling`, the
 note's shape): ten dispositions that only fill the box (`QUICK`), Enter or
-Save, Remove ruling. The panel opens from Ruling among the case's buttons
-(`.ci-ruling-btn`), and by itself, once, when a hearing with no ruling is
-marked Done (`setHearingMark`); it takes no focus then, so Home's keys still
+Save, Remove ruling. The panel opens by itself, once, when a hearing with no
+ruling is marked Done, from the ruling written on the row (`.ci-ruling`, a
+click changes it) and from the case's chip. There is no Ruling button among
+the case's buttons: the owner, 2026-12-14, "I don't like the Ruling button,
+lets cut that" (`.ci-ruling-btn`, gone). So a hearing already marked done
+with no ruling, in a case with no other ruling, takes one only by being
+marked Not done and Done again. The panel opens on Done (`setHearingMark`); it takes no focus then, so Home's keys still
 work, and Cancel or marking the next hearing done shuts it.
 
 A row whose case has rulings on OTHER hearings carries a chip by the name,
