@@ -1356,6 +1356,9 @@ the same time, and time after Done is added.
 
 Nothing shows until a hearing is marked done (in PDF+ or in Excel): its row's
 second line then ends "Took 2 h 15 min · 1 h 5 min without text mode"
+(the second figure left out where it equals the total: the owner,
+2026-12-14, "If the time without text mode is the same as the totaal time,
+don't include the separate without text mode time")
 (`tookText`, `.ci-took`), each day on the hover; under a minute logged says
 nothing. The Downloads marker on a done row is untouched. Home's settings
 menu has "Turn off case timing" (`pdfplusCaseTimeOff`): off, nothing is

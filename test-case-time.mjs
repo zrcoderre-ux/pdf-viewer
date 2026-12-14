@@ -78,9 +78,11 @@ check("whole hours", durationText(3 * 3600 + 10), "3 h");
 check("under half a minute: nothing", durationText(20), "");
 const took = tookText(log, NAME);
 check("the row's words: the total, and the time without text mode", [took.text, took.minutes, took.without], ["Took 1 h 31 min · 31 min without text mode", 91, 31]);
-check("…the days on its hover", took.title.split("\n")[0], `1 h 31 min with ${NAME} open in PDF+ over 2 days (Dec 9: 1 min, 1 min without text mode; Dec 10: 1 h 30 min, 30 min without text mode): 1 h in text mode, 31 min without it.`);
+check("…the days on its hover", took.title.split("\n")[0], `1 h 31 min with ${NAME} open in PDF+ over 2 days (Dec 9: 1 min; Dec 10: 1 h 30 min, 30 min without text mode): 1 h in text mode, 31 min without it.`);
 check("all of it in text mode", tookText(parseLog(JSON.stringify({ cases: { A: { days: { "2026-12-09": 600 }, text: { "2026-12-09": 600 }, last: 1 } } })), "A").text, "Took 10 min · 0 min without text mode");
-check("one day", tookText(parseLog(JSON.stringify({ cases: { A: { days: { "2026-12-09": 600 }, last: 1 } } })), "A").title.split("\n")[0], "10 min with A open in PDF+ on Dec 9: 0 min in text mode, 10 min without it.");
+check("one day", tookText(parseLog(JSON.stringify({ cases: { A: { days: { "2026-12-09": 600 }, last: 1 } } })), "A").title.split("\n")[0], "10 min with A open in PDF+ on Dec 9, none of it in text mode.");
+check("none of it in text mode: the total alone, not said twice", tookText(parseLog(JSON.stringify({ cases: { A: { days: { "2026-12-09": 600 }, last: 1 } } })), "A").text, "Took 10 min");
+check("…nor where text mode rounds to nothing", tookText(parseLog(JSON.stringify({ cases: { A: { days: { "2026-12-09": 600 }, text: { "2026-12-09": 15 }, last: 1 } } })), "A").text, "Took 10 min");
 check("under a minute logged: the row says nothing", tookText(log, "24STCV00777 Doe"), null);
 check("never opened: nothing", tookText(log, "No such case"), null);
 
