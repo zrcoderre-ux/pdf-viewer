@@ -1166,8 +1166,8 @@ The owner: "Add the ability in settings to hide the Claude run buttons."
 - Every place that draws the button asks `showClaudeButton()`, not
   `canAskClaude()`: a hearing's row on Home, and the case window's strip
   (`updateCaseStrip`). A new place that draws one asks the same.
-- The Claude column (a run's progress, `runCell`) and the "Claude runs going"
-  pill start no run and stay.
+- ~~The Claude column and the "Claude runs going" pill stay.~~ Reversed the
+  next day, below: they go with the buttons.
 
 Tests: `test-hearing-sheet.mjs` part 14e (the menu's item and its two
 wordings, the buttons off every hearing and still off at the next look, back
@@ -1449,3 +1449,18 @@ Done, the chip, the panel, a ruling saved and removed).
 **A hearing's page notes** (the owner, 2026-12-13). The notes pinned to pages
 in the reader are listed under the hearing's own note, with a count beside
 the sticky note (`pageNotesOf`, `.ci-pins`): see `Design Notes/Page notes.md`.
+
+### The run status goes too (2026-12-13)
+
+The owner: "The hide claude runs button should also hide the run status."
+
+- The item now reads **Hide Claude runs** / **Show Claude runs** and is
+  offered everywhere (a browser has no buttons, but it shows the status).
+- Hidden, `hv.runs` is null, so everything drawn from it goes: each row's
+  Claude column (`runCell`, `has-runs`), the "Claude runs going" pill and its
+  filter (a filter standing on it is dropped). The file is still read
+  (`runsSeen`), since the eCourt link names the case's run chats
+  (`caseWindowUrl`) and the button's workflow menu comes from it.
+
+Tests: `test-hearing-sheet.mjs` part 14g (no column, no run in a row, no
+pill; still so at the next look; back on Show).
