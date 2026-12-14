@@ -290,6 +290,11 @@ list until the hearing date has passed."
   marker is at exactly one place (`placeFolder`); else, and in a browser,
   the page's own move is made as before. `folder-move.js` is in
   desktop/package.json's `files`. Test: `test-folder-move.mjs`.
+- **"Moved …" goes by itself** after `MOVED_SHOWN_MS` (the owner,
+  2026-12-14: "I shouldn't need to close the succesfull removal
+  confirmation"), not while the pointer is on it and not where it carries a
+  note to read (the launcher, an empty folder left). A move refused or
+  stopped part-way stays until closed.
 - **The move bar stands at the case** (the owner, 2026-12-14: "change the
   move folder confirmation from the bottom of the Home page to the case"):
   under the row dragged, over it where there is no room, kept on screen

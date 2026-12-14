@@ -4983,6 +4983,7 @@ function treeDropOn(box) {
 }
 
 // The move bar: asks, then says how the move goes.
+const MOVED_SHOWN_MS = 3500;   // how long "Moved …" shows before it goes by itself
 let moveBar = null;
 let moveBarAt = null;          // the row the bar stands at: the case dragged
 function placeMoveBar() {
@@ -5116,6 +5117,19 @@ async function moveCase(r, n) {
   if (launcher === "unknown") notes.push("its PDF-Linker launcher still names the old place, so run PDF-Linker on it afresh before using Re-run");
   if (launcher === "browser") notes.push("its PDF-Linker launcher still names the old place (PDF+ rewrites it; a browser cannot)");
   done(`Moved “${r.name}” into ${n.name}${res.moved > 0 ? ` (${res.moved} files)` : ""}.${notes.length ? " Note: " + notes.join("; ") + "." : ""}`);
+  // A move that went needs no answer (the owner, 2026-12-14: "I shouldn't
+  // need to close the succesfull removal confirmation"): it goes by itself,
+  // unless it carries a note to read, the pointer is on it, or another move
+  // has taken the bar since.
+  if (!notes.length) {
+    const said = text.textContent;
+    const close = () => {
+      if (bar.hidden || text.textContent !== said) return;
+      if (bar.matches(":hover")) { setTimeout(close, 1000); return; }
+      bar.hidden = true;
+    };
+    setTimeout(close, MOVED_SHOWN_MS);
+  }
   treeOpen.add(n.key);
   afterMove(r, n);
 }
