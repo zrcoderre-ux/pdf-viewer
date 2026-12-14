@@ -1759,7 +1759,8 @@ async function browserPart() {
     await pick(acmeRow);
     check("…with its status and its buttons", [/^Finished\b/.test(await acmeRow.locator(".ci-status").textContent()), await acmeRow.locator(".ci-line").count()], [true, 1]);
     check("…and the case folder shows in the list, closed", await shell.$$eval("#tree-list .tree-node.leaf .tree-name", (x) => x.map((e) => e.textContent)), ["25STCV12345 ACME"]);
-    await shell.click("#move-bar .mb-cancel");
+    await shell.waitForSelector("#move-bar", { state: "hidden", timeout: 8000 });
+    check("a move that went closes its own message", await shell.$eval("#move-bar", (b) => b.hidden), true);
 
     console.log("15b. several folders at once, dropped from File Explorer");
     // A drop from the computer hands its folders as handles; the test hands
