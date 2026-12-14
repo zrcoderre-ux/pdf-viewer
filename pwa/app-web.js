@@ -2525,6 +2525,37 @@ function setupNeeded(what, on) {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") shut(); });
 }
 
+// ---- The strip's Tools menu -------------------------------------------------
+//
+// The owner (2026-12-14): "All the new tools are cluttering the top bar."
+// Text blocks, Motion guide, Leftover check and PDF from images each had a
+// button in the strip; they are the same buttons, by the same ids, in a menu
+// under Tools. Their keys (Ctrl+Alt+B, Ctrl+Alt+G, Ctrl+Alt+J) are the
+// desktop app's and are untouched.
+{
+  const btn = document.getElementById("strip-tools");
+  const menu = document.getElementById("strip-tools-menu");
+  const shut = () => { if (menu && !menu.hidden) { menu.hidden = true; btn?.setAttribute("aria-expanded", "false"); } };
+  btn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const open = menu.hidden;
+    menu.hidden = !open;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) menu.querySelector("button:not([hidden])")?.focus();
+  });
+  menu?.addEventListener("click", () => setTimeout(shut, 0));
+  menu?.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const items = [...menu.querySelectorAll("button:not([hidden])")];
+    const to = items[(items.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length];
+    if (to) { e.preventDefault(); to.focus(); }
+  });
+  document.addEventListener("click", (e) => { if (menu && !menu.hidden && !menu.contains(e.target)) shut(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu && !menu.hidden) { shut(); btn?.focus(); } });
+  // A click in a tab's own page never reaches this document.
+  window.addEventListener("blur", shut);
+}
+
 // ---- Home: time per case ----------------------------------------------------
 //
 // The owner (2026-12-13), of a log of the time spent with each case open,

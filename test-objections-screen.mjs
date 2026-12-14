@@ -120,7 +120,7 @@ try {
   const boxes = (n) => row(n).locator(".ob-check").evaluateAll((els) => els.map((e) => e.getAttribute("aria-checked")));
 
   console.log("1. the grid");
-  await page.locator("#obj-btn").click();
+  await page.evaluate(() => document.getElementById("obj-btn").click());
   await page.waitForSelector("#obj-pop .ob-row");
   check("the document named for objections is the one shown", await page.locator("#obj-pop .ob-doc").inputValue(), OBJ);
   check("a row for each objection", await page.locator("#obj-pop .ob-row .ob-go").allTextContents(), ["1", "2", "3", "4"]);
@@ -198,7 +198,7 @@ try {
   console.log("6. opened again; Overrule the rest; the Text Files folder alone");
   await page.evaluate(() => window.__textReaderAdoptFolder(window.__case));
   await page.waitForTimeout(1200);
-  if (await page.locator("#obj-pop").isHidden()) await page.locator("#obj-btn").click();
+  if (await page.locator("#obj-pop").isHidden()) await page.evaluate(() => document.getElementById("obj-btn").click());
   await page.waitForSelector("#obj-pop .ob-row");
   check("the rulings are there", [await boxes(1), await boxes(3), await boxes(4)], [["false", "true", "false"], ["true", "false", "false"], ["false", "false", "true"]]);
   check("the typed evidence, in the real names", await row(3).locator(".ob-ev").inputValue(), "Marchetti Decl., ¶ 9 (the insurer's letter)");
@@ -215,7 +215,7 @@ try {
   check("Esc shuts the grid", await page.locator("#obj-pop").isHidden(), true);
   await page.evaluate(() => window.__textReaderAdoptFolder(window.__text));
   await page.waitForTimeout(1500);
-  check("no button on the Text Files folder", await page.locator("#obj-btn").isHidden(), true);
+  check("no button on the Text Files folder", await page.evaluate(() => document.getElementById("obj-btn").hidden), true);
   check("no page errors", errors, []);
 } finally {
   await browser.close();

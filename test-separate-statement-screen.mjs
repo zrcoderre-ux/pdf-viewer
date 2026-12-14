@@ -149,7 +149,7 @@ try {
   const numbers = () => col("n");
 
   console.log("1. the statement as a table");
-  await page.locator("#ss-btn").click();
+  await page.evaluate(() => document.getElementById("ss-btn").click());
   check("a row a fact", await numbers(), ["1", "2", "3", "4", "5", "6", "7"]);
   check("the columns", await page.locator("#ss-panel thead th").allTextContents(), ["#", "Fact", "Evidence", "Status", "Response"]);
   check("each response's status", await col("status"), ["Undisputed", "Disputed", "Disputed in part", "Objection", "Undisputed, qualified", "Disputed", "No response"]);
@@ -228,7 +228,7 @@ try {
   await page.waitForFunction(atPage, null, { timeout: 8000 }).catch(() => {});
   check("the text is at the fact's page", await page.evaluate(atPage), true);
   await page.keyboard.press("Escape");
-  await page.locator("#ss-btn").click();
+  await page.evaluate(() => document.getElementById("ss-btn").click());
   await page.keyboard.press("Escape");
   check("Escape shuts it", await page.locator("#ss-panel").isHidden(), true);
 
@@ -237,8 +237,8 @@ try {
   await page.evaluate(() => window.__textReaderOpenDoc("Declaration in Support of Motion.txt"));
   await page.waitForFunction(() => /over eighteen/.test(document.getElementById("pages").textContent) && !/SEPARATE STATEMENT/.test(document.getElementById("pages").textContent), null, { timeout: 15000 }).catch(() => {});
   const alone = await page.evaluate(() => !/SEPARATE STATEMENT/.test(document.getElementById("pages").textContent));
-  if (alone) check("no button", await page.locator("#ss-btn").isHidden(), true);
-  else check("with the statement hung beside it on the reel, the button stays", await page.locator("#ss-btn").isHidden(), false);
+  if (alone) check("no button", await page.evaluate(() => document.getElementById("ss-btn").hidden), true);
+  else check("with the statement hung beside it on the reel, the button stays", await page.evaluate(() => document.getElementById("ss-btn").hidden), false);
   check("no page errors", errors, []);
 } finally {
   await browser.close();

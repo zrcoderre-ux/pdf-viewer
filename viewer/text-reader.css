@@ -1455,8 +1455,9 @@ body.editing .page-body.free .line.rl .rb { cursor: col-resize; }
 /* Hidden, not taken out of the layout: a frame put out of display comes back
    with its scroll and its overlays measured at no size. */
 #pdf-mode iframe[hidden] { display: block; visibility: hidden; pointer-events: none; }
-body.pdf-mode #toolbar > :not(#pdf-mode-btn):not(#pm-controls):not(#notes-btn):not(.spacer) { display: none; }
-body.pdf-mode #toolbar > #notes-btn[hidden] { display: none; }
+body.pdf-mode #toolbar > :not(#pdf-mode-btn):not(#pm-controls):not(#tools-menu-btn):not(.spacer) { display: none; }
+/* Of the Tools menu, PDF mode keeps Notes: the one tool that works on the PDF. */
+body.pdf-mode #tools-menu > :not(#notes-btn) { display: none; }
 body.pdf-mode #statusbar { display: none; }
 .pm-controls { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .pm-controls[hidden] { display: none; }
@@ -1573,7 +1574,6 @@ li:hover > .reorder-btns, li:focus-within > .reorder-btns, .pm-order-panel .reor
 
 /* DUPLICATE EXHIBITS (text-reader.js): the exhibits that repeat another,
    each with the copy to read first. Laid out as Cited pages is. */
-#dupe-btn { border-color: var(--accent); }
 #dupe-pop {
   position: fixed; z-index: 36; display: flex; flex-direction: column; gap: 8px; width: 720px; max-width: calc(100vw - 8px);
   background: var(--chrome); color: var(--text); border: 1px solid var(--btn-border); border-radius: 6px; padding: 10px;
@@ -1597,7 +1597,6 @@ li:hover > .reorder-btns, li:focus-within > .reorder-btns, .pm-order-panel .reor
 #dupe-pop .de-member button.secondary { padding: 0 4px; }
 /* CITED PAGES (text-reader.js): the sources PDF-Linker could not place, each
    matched to a PDF. Laid out as the Diagnose popup is. */
-#cited-btn.attention { border-color: var(--accent); }
 #cited-pop {
   position: fixed; z-index: 36; display: flex; flex-direction: column; gap: 8px; width: 720px; max-width: calc(100vw - 8px);
   background: var(--chrome); color: var(--text); border: 1px solid var(--btn-border); border-radius: 6px; padding: 10px;
@@ -1740,3 +1739,48 @@ li:hover > .reorder-btns, li:focus-within > .reorder-btns, .pm-order-panel .reor
 #notes-pop button.pn-row:hover, #notes-pop button.pn-row.here { background: var(--btn); }
 #notes-pop .pn-p { flex: none; min-width: 44px; color: var(--accent); font-variant-numeric: tabular-nums; }
 #notes-pop .pn-t { flex: 1; white-space: pre-wrap; word-break: break-word; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+
+/* TOOLS MENU (text-reader.js): the case tools behind one toolbar button. The
+   menu stands outside the toolbar, which clips what overflows it. A tool that
+   wants a look carries the accent dot, as the Tools button does. */
+#tools-menu-btn .tm-count { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin: 0 4px 1px 0; }
+#tools-menu-btn .tm-count[hidden] { display: none; }
+:root:not([data-theme="light"]) #tools-menu-btn .tm-count { background: #7aa5f0; }
+#tools-menu {
+  position: fixed; z-index: 40; display: flex; flex-direction: column; min-width: 250px; padding: 6px;
+  background: var(--chrome-2); color: var(--text); border: 1px solid var(--btn-border); border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); font-size: 13px; box-sizing: border-box;
+}
+:root[data-theme="light"] #tools-menu { box-shadow: 0 12px 32px rgba(20, 30, 50, 0.22); }
+#tools-menu[hidden], #tools-menu [hidden] { display: none; }
+#tools-menu button {
+  display: block; width: 100%; text-align: left; background: transparent; color: var(--text); border: 0; border-radius: 6px;
+  padding: 7px 10px; font: inherit; cursor: pointer; white-space: nowrap;
+}
+#tools-menu button:hover, #tools-menu button:focus-visible { background: var(--btn-hover); outline: none; }
+#tools-menu #dupe-btn::after, #tools-menu #cited-btn.attention::after {
+  content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: 8px; vertical-align: middle;
+}
+:root:not([data-theme="light"]) #tools-menu #dupe-btn::after, :root:not([data-theme="light"]) #tools-menu #cited-btn.attention::after { background: #7aa5f0; }
+#tools-menu hr { border: 0; border-top: 1px solid var(--btn-border); margin: 5px 4px; }
+#tools-menu .tm-none { margin: 0; padding: 7px 10px; color: var(--text-muted); }
+#tools-menu .tm-check { display: flex; align-items: center; gap: 8px; padding: 7px 10px; color: var(--text-muted); font-size: 12px; cursor: pointer; }
+@media print { #tools-menu { display: none !important; } }
+
+/* TOOL WINDOWS (text-reader.js; tool-window.html): a tool's panel moved into
+   a window of its own fills it, whatever place and size it has over the page
+   (the reader sets top, left and max-height inline for that). */
+.tool-moving { visibility: hidden !important; }
+body.tool-window { background: var(--chrome); overflow: hidden; }
+body.tool-window > [role="dialog"] {
+  position: static !important; inset: auto !important; width: auto !important; max-width: none !important; max-height: none !important;
+  height: 100vh; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+}
+/* Shown over the page instead (the window refused, or the Tools menu's switch
+   off), a panel is ringed in the accent over a deeper shadow, so it reads as
+   a thing in front of the pages and not as part of them. */
+body:not(.tool-window) > #ss-panel, body:not(.tool-window) > #obj-pop, body:not(.tool-window) > #jn-pop, body:not(.tool-window) > #fee-pop,
+body:not(.tool-window) > #cited-pop, body:not(.tool-window) > #dupe-pop, body:not(.tool-window) > #notes-pop {
+  background: var(--chrome-2); border-color: var(--accent); border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--accent), 0 0 0 100vmax rgba(0, 0, 0, 0.28), 0 18px 48px rgba(0, 0, 0, 0.55);
+}

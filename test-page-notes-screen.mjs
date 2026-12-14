@@ -136,7 +136,7 @@ try {
   await page.waitForFunction(() => { const b = document.querySelector("#pages .tpage .note-page"); return b && !b.hidden; }, null, { timeout: 5000 });
   check("every page has a 📌, none with a note", await page.locator("#pages .tpage .note-page").evaluateAll((els) => els.map((e) => [e.hidden, e.textContent])), Array.from({ length: 4 }, () => [false, "📌"]));
   await toPage(2);
-  await page.locator("#notes-btn").click();
+  await page.evaluate(() => document.getElementById("notes-btn").click());
   await page.waitForSelector("#notes-pop .pn-text");
   check("opened on the page being read", await head(), "Pin a note to A Motion, page 2");
   check("no notes yet", await page.locator("#notes-pop .pn-section").textContent(), "No notes in this case yet.");
@@ -166,8 +166,8 @@ try {
   await page.evaluate((B) => window.__textReaderOpenDoc(B), B);
   await page.waitForFunction(() => /the declaration, line 1\./.test(document.getElementById("pages").textContent), null, { timeout: 15000 });
   await settle();
-  await page.locator("#notes-btn").click();
-  await page.locator("#notes-btn").click();
+  await page.evaluate(() => document.getElementById("notes-btn").click());
+  await page.evaluate(() => document.getElementById("notes-btn").click());
   await page.waitForSelector("#notes-pop .pn-text");
   check("the other document's page", await head(), "Pin a note to B Marchetti Declaration, page 1");
   await page.locator("#notes-pop .pn-text").fill("Paragraph 6 lacks foundation");
@@ -176,7 +176,7 @@ try {
   check("closing keeps what was typed", ((await kept()).docs[B] || {})[1] && (await kept()).docs[B][1].text, "Paragraph 6 lacks foundation");
 
   console.log("3. the list");
-  await page.locator("#notes-btn").click();
+  await page.evaluate(() => document.getElementById("notes-btn").click());
   await page.waitForSelector("#notes-pop .pn-row");
   check("the count", await page.locator("#notes-pop .pn-section").textContent(), "Every note in this case (3)");
   check("the documents in the folder's order, in the real names", await page.locator("#notes-pop .pn-name").allTextContents(), ["A Motion", "B Marchetti Declaration"]);
@@ -220,8 +220,8 @@ try {
     return fr;
   };
   let fa = await shown("A Motion.pdf", 4);
-  check("the button stays in PDF mode", await page.locator("#notes-btn").isVisible(), true);
-  await page.locator("#notes-btn").click();
+  check("the button stays in PDF mode", await page.evaluate(() => !document.getElementById("notes-btn").hidden), true);
+  await page.evaluate(() => document.getElementById("notes-btn").click());
   await page.waitForSelector("#notes-pop .pn-text");
   check("the PDF's page carries the text page's note", [await head(), await page.locator("#notes-pop .pn-text").inputValue()], ["Note on A Motion, page 2", "Marchetti signed this, but check the proof of service\nNo date on the signature"]);
   await page.locator("#notes-pop .pn-row").nth(2).click();
@@ -278,7 +278,7 @@ try {
   await page.keyboard.press("Escape");
   await page.evaluate(() => window.__textReaderAdoptFolder(window.__text));
   await page.waitForTimeout(1500);
-  check("the Text Files folder alone has no button", await page.locator("#notes-btn").isHidden(), true);
+  check("the Text Files folder alone has no button", await page.evaluate(() => document.getElementById("notes-btn").hidden), true);
   check("…and no page 📌", await page.locator("#pages .tpage .note-page").evaluateAll((els) => els.every((e) => e.hidden)), true);
   check("no page error", errors, []);
 } finally {

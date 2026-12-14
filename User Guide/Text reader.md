@@ -2671,6 +2671,14 @@ covers what a long export costs to scan. `test-rules.html`, opened over http,
 reads the drawn boxes' geometry back out of a page, and `test-columns.html`
 where a two-column line's pieces stand side by side.
 
+## The Tools menu, and a tool's own window
+
+The case tools below (Fact table, Objections, Judicial notice, Attorney fees, Cited pages, Duplicate exhibits, Notes) and **📷 Screenshot** are under **🧰 Tools** in the top bar. The menu lists a tool only where the case folder has something for it, and the Tools button carries a dot while Cited pages or Duplicate exhibits has something to look at.
+
+Each tool opens in a window of its own, which you can put beside the text or on the other screen. The window remembers its size and place. The text stays in reach behind it: a click on an objection's number or a fact's cite still goes there in the reader. Close the window, press **Esc** in it, or press the tool's Close to close the tool; choosing the tool again in the menu brings its window forward. Closing the reader's tab closes its tools' windows.
+
+To have the tools open over the page as they used to, untick **Open tools in their own window** at the foot of the Tools menu.
+
 ## Fact table
 
 Where a document on screen is a separate statement, **▦ Fact table** lays its facts out as a table: the fact, its evidence, the response's status, the response and the reply, each in a column of its own. **Disputed** shows only the facts the response disputes, outright or in part; the search box shows the rows holding every word typed, in any column; a click on a heading sorts by it, a second click reverses it and a third puts the statement's own order back. A fact's number goes to that fact in the text. A cite PDF-Linker placed in a PDF is a link that opens that PDF at the cited page; one it could not place is underlined in dots, and is matched under 🔖 Cited pages. The status is read from the response's opening words only ("Undisputed", "Disputed", "Objection"); a response that opens with none of them reads Unclear. A copy out of the table is written in the pseudonyms. The table needs the statement's grid to be ruled in the PDF, which is how PDF-Linker reads its rows.
@@ -2679,7 +2687,7 @@ With the case folder open, the table has a **Briefs** column: for each fact, the
 
 ## Duplicate exhibits
 
-Where the same document is attached to a case folder's papers more than once, **⧉ Duplicate exhibits** appears in the top bar with how many repeat. It lists each one with the copy to read first and the exhibits that are the same as it, and, separately, an exhibit that is part of a longer one (an excerpt). Each row says how much of the text is the same. Click an exhibit to go to its first page; **↗ PDF** opens its PDF there; **Copy list** copies the list in the pseudonyms.
+Where the same document is attached to a case folder's papers more than once, **⧉ Duplicate exhibits** appears in the Tools menu with how many repeat. It lists each one with the copy to read first and the exhibits that are the same as it, and, separately, an exhibit that is part of a longer one (an excerpt). Each row says how much of the text is the same. Click an exhibit to go to its first page; **↗ PDF** opens its PDF there; **Copy list** copies the list in the pseudonyms.
 
 It compares the words of the text files, by rule. An exhibit with no text (a photograph, a page not read) cannot be compared, and two papers filled in on one printed form can read as mostly the same.
 

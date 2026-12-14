@@ -106,7 +106,7 @@ try {
   check("one lease attached three times, one excerpt", await pg.locator("#dupe-btn").textContent(), "⧉ Duplicate exhibits (2)");
 
   console.log("2. the popup");
-  await pg.locator("#dupe-btn").click();
+  await pg.evaluate(() => document.getElementById("dupe-btn").click());
   const groups = () => pg.locator("#dupe-pop .de-group").evaluateAll((els) => els.map((g) => [...g.querySelectorAll(".de-member")].map((m) => m.querySelector(".de-lead").textContent + ": " + m.querySelector(".de-go").textContent + " — " + m.querySelector(".de-sub").textContent)));
   const got = await groups();
   check("the lease, the first copy to read", got[0], [
@@ -150,7 +150,7 @@ try {
   console.log("5. a folder where nothing repeats");
   await pg.evaluate(() => window.__textReaderAdoptFolder(window.__plain));
   await pg.waitForTimeout(3000);
-  check("no button", await pg.locator("#dupe-btn").isHidden(), true);
+  check("no button", await pg.evaluate(() => document.getElementById("dupe-btn").hidden), true);
   check("no page errors", errors, []);
 } finally {
   await browser.close();

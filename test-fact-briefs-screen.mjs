@@ -145,7 +145,7 @@ try {
   const read = () => page.waitForFunction(() => !!document.querySelector("#ss-panel .ss-uncited"), null, { timeout: 15000 });
 
   console.log("1. the Briefs column");
-  await page.locator("#ss-btn").click();
+  await page.evaluate(() => document.getElementById("ss-btn").click());
   await read();
   check("the columns", await page.locator("#ss-panel thead th").allTextContents(), ["#", "Fact", "Evidence", "Status", "Response", "Briefs"]);
   check("each fact's brief pages, a brief a line", await col("briefs"), [
@@ -203,7 +203,7 @@ try {
   console.log("6. a brief saved since");
   await page.keyboard.press("Escape");
   await page.evaluate(async ({ REPLY, REPLY_TXT }) => { await window.__put(window.__text, REPLY + ".txt", REPLY_TXT.replace("raises no triable issue.", "raises no triable issue as to the inspection. (UMF 3.)")); }, { REPLY, REPLY_TXT });
-  await page.locator("#ss-btn").click();
+  await page.evaluate(() => document.getElementById("ss-btn").click());
   await page.waitForFunction(() => /Reply/.test(document.querySelector('#ss-panel tbody tr[data-id="2"] td.ss-briefs').textContent), null, { timeout: 15000 }).catch(() => {});
   check("is read again", [(await col("briefs"))[2], await page.locator("#ss-panel .ss-uncited").textContent()], ["Reply p. 1", "Not in a brief 1"]);
   check("no page errors", errors, []);
