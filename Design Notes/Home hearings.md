@@ -1316,6 +1316,19 @@ dates and their late and missing colours above are E-Court Suite's own answer
   SYNC with it. `test-deadlines.mjs` pins dates that engine gave, and, where
   the E-Court repo is checked out beside this one, compares every court day of
   four years.
+- **Electronic service's two court days end by themselves** (owner,
+  2026-12-15). Assem. Bill No. 540 (Stats. 2026, ch. 263) takes them out of
+  Code Civ. Proc. § 1010.6(a)(3) and excludes electronic service in
+  §§ 1005(b) and 437c(a)(2), in effect January 1, 2027, with no transition
+  clause. `back` in `deadlines.js` (E-Court Suite's `eBack`) decides by the
+  day of SERVICE, never today's date: the last day to serve with nothing
+  added, where it is in 2027, is the date; where it is in 2026 the two court
+  days come off. So a hearing shows the same date whenever it is looked at,
+  and nothing is switched. `scheduleFor` says which in `eExt`, and the hover's
+  rule words follow it (`ruleWords`). Unsettled, and resolved here toward the
+  later date: a hearing in the last days of January 2027 whose last day is
+  among the year's first court days could also have been e-served in the last
+  two court days of 2026, which the old rule would call short.
 - **Which rows get dates** (`isBriefedMotion`): one that leads with Motion,
   Demurrer, Application, Joinder or an abbreviation (MSJ, MTC, …), "Hearing on"
   before it or not; several on one row are split at ";" and share an entry

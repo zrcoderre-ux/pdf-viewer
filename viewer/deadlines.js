@@ -84,13 +84,25 @@ export function addCD(d, n) {
 export function addCAL(d, n) { const r = new Date(d); r.setDate(r.getDate() + n); return r; }
 
 // ---- the schedules ------------------------------------------------------------
-// Electronic service adds two court days to the notice (Code Civ. Proc.
-// § 1010.6(a)(3)(B)); personal service adds nothing. Home shows the electronic
-// date, as the case page does.
+// Electronic service added two court days to the notice (former Code Civ.
+// Proc. § 1010.6(a)(3)(B)) until Assem. Bill No. 540 (Stats. 2026, ch. 263)
+// took them out: § 1010.6(a)(3) now has service complete at transmission with
+// nothing added, and §§ 1005(b) and 437c(a)(2) say "excluding electronic
+// service". No urgency or operative-date clause, so it is in effect January 1,
+// 2027; no transition clause, so (§ 3, nothing retroactive) a paper e-served
+// in 2026 keeps its two days. The test is the day of SERVICE, never today's
+// date: where the last day to serve with nothing added is in 2027 the paper
+// can be e-served that day, and where it is in 2026 the two court days come
+// off. Personal service adds nothing. Home shows the electronic date, as the
+// case page does. KEEP IN SYNC with E-Court Suite's `eBack` (lib/deadlines.js).
+export const ESERVICE_EXT_ENDS = new Date(2027, 0, 1);
+/** Court days electronic service adds to a period for a paper served on `served`. */
+export const eServiceExtDays = (served) => (served && served < ESERVICE_EXT_ENDS ? 2 : 0);
+const back = (d, svc) => prevCourtDay(svc === "electronic" && eServiceExtDays(prevCourtDay(d)) ? addCD(d, -2) : d);
 
-const stdMotion = (h, svc) => prevCourtDay(svc === "electronic" ? addCD(addCD(h, -16), -2) : addCD(h, -16)); // § 1005(b)
-const msjMotion = (h, svc) => prevCourtDay(svc === "electronic" ? addCD(addCAL(h, -81), -2) : addCAL(h, -81)); // § 437c(a)(2)
-const udMsjMotion = (h, svc) => prevCourtDay(svc === "electronic" ? addCD(addCAL(h, -5), -2) : addCAL(h, -5)); // § 1170.7
+const stdMotion = (h, svc) => back(addCD(h, -16), svc);   // § 1005(b)
+const msjMotion = (h, svc) => back(addCAL(h, -81), svc);  // § 437c(a)(2)
+const udMsjMotion = (h, svc) => back(addCAL(h, -5), svc); // § 1170.7
 const stdOpp = (h) => prevCourtDay(addCD(h, -9));     // § 1005(b)
 const msjOpp = (h) => prevCourtDay(addCAL(h, -20));   // § 437c(b)(2)
 const udMsjOpp = (h) => prevCourtDay(addCAL(h, -1));  // rule 3.1351(c)
@@ -171,19 +183,26 @@ export function scheduleFor(motionType, hearingMs, caseNumber = "") {
   const msj = cat === "msj";
   const ud = msj && UD_CASE_RE.test(String(caseNumber || "").trim());
   const motionFn = (svc) => (!msj ? stdMotion(h, svc) : ud ? udMsjMotion(h, svc) : msjMotion(h, svc));
+  const motionDue = at0(motionFn("electronic")), motionDuePersonal = at0(motionFn("personal"));
   return {
-    cat, ud,
-    motionDue: at0(motionFn("electronic")),
-    motionDuePersonal: at0(motionFn("personal")),
+    cat, ud, motionDue, motionDuePersonal,
+    // Whether the electronic date carries the two court days (service in 2026).
+    eExt: motionDue !== motionDuePersonal,
     oppDue: at0(msj ? (ud ? udMsjOpp(h) : msjOpp(h)) : stdOpp(h)),
     replyDue: at0(msj ? (ud ? udMsjReply(h) : msjReply(h)) : stdReply(h)),
   };
 }
 
-const RULE_WORDS = {
-  std: "Code Civ. Proc. § 1005(b): 16 court days' notice plus 2 for electronic service, opposition 9 court days and reply 5 court days before the hearing",
-  msj: "Code Civ. Proc. § 437c: 81 days' notice plus 2 court days for electronic service, opposition 20 days and reply 11 days before the hearing",
-  ud: "Code Civ. Proc. § 1170.7 and Cal. Rules of Court, rule 3.1351 (unlawful detainer): 5 days' notice plus 2 court days for electronic service, a written opposition the court day before the hearing, the reply at it",
+// `eExt`: the notice carries two court days for electronic service (2026 service).
+const ruleWords = (key, eExt) => {
+  const e = eExt
+    ? " plus 2 court days for electronic service"
+    : " (electronic service adds nothing from January 1, 2027, § 1010.6(a)(3))";
+  return {
+    std: `Code Civ. Proc. § 1005(b): 16 court days' notice${e}, opposition 9 court days and reply 5 court days before the hearing`,
+    msj: `Code Civ. Proc. § 437c: 81 days' notice${e}, opposition 20 days and reply 11 days before the hearing`,
+    ud: `Code Civ. Proc. § 1170.7 and Cal. Rules of Court, rule 3.1351 (unlawful detainer): 5 days' notice${e}, a written opposition the court day before the hearing, the reply at it`,
+  }[key];
 };
 
 /**
@@ -212,7 +231,7 @@ export function computedBriefings(hg) {
   }
   const slot = (due) => ({ due, filed: null, state: "pending", note: "", manual: false });
   return [...bySchedule.values()].map(({ s, names }) => {
-    const rule = RULE_WORDS[s.ud ? "ud" : s.cat === "msj" ? "msj" : "std"];
+    const rule = ruleWords(s.ud ? "ud" : s.cat === "msj" ? "msj" : "std", s.eExt);
     return {
       caseNumber: hg.caseNumber || "", day, motionType: names.join("; "), kind: "motion", computed: true, rule,
       motion: slot(s.motionDue), opp: slot(s.oppDue), reply: slot(s.replyDue),
