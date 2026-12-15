@@ -46,8 +46,13 @@ export const DOC_BANNER_RE = /^#+ DOCUMENT (\d+) OF (\d+) IN THIS COMBINED FILE:
 // A pleading gutter number: the export writes `f"{num:>2}  "` plus the body,
 // two or MORE spaces (a centred heading on a numbered line is indented to its
 // own column), or nothing at all on an empty numbered line. One or two
-// digits, since pleading paper numbers 1-28.
-export const GUTTER_RE = /^( ?\d{1,2})(?:( {2,})(?=\S)|( *)$)/;
+// digits, since pleading paper numbers 1-28, and never with a leading zero:
+// PDF-Linker writes the number right-aligned (" 4"), so " 04" opening a line
+// is the document's own, a form's row number ("01" … "15" down a closing
+// disclosure's columns), and the page is no pleading paper. Read as a margin,
+// those rows were drawn as numbers in the gutter, a page's second run of
+// "01" … stacked on the first, and the half page between left blank.
+export const GUTTER_RE = /^( ?[1-9]\d?)(?:( {2,})(?=\S)|( *)$)/;
 
 /**
  * text → { newline, trailingNewline, pages: [{ banner, header, number,
@@ -137,14 +142,21 @@ export function pageLabel(page) {
  * exhibit page is not a margin.
  */
 export function pageIsNumbered(lines) {
-  let numbered = 0, filled = 0;
+  let numbered = 0, filled = 0, zeroLed = 0;
   for (const l of lines || []) {
     if (!String(l).trim()) continue;
     filled++;
     if (gutterPrefix(l)) numbered++;
+    else if (ZERO_LED_ROW_RE.test(l)) zeroLed++;
   }
+  // A page whose rows are numbered "01", "02", "03" is a form's, and its
+  // "10" … "15" are the same column's (PDF-Linker's _pleading_gutter_column
+  // answers the same of the PDF).
+  if (zeroLed >= 3) return false;
   return numbered >= 3 || (numbered >= 1 && numbered * 2 >= filled);
 }
+// A form's own row number at a line's start, zero-led ("01" … "09").
+const ZERO_LED_ROW_RE = /^ ?0[1-9](?: {2,}\S| *$)/;
 
 /**
  * Whether a page's margin numbers RUN COMPLETE: numbered (pageIsNumbered),
