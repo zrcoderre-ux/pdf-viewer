@@ -6,8 +6,10 @@
 // Run: node test-deadlines.mjs   (from the repo root). Every name is invented.
 //
 // The dates in part 2 are what E-Court Suite's own engine
-// (lacourt-ecourt-suite/lib/deadlines.js) gave on 2026-12-13: this module is a
-// port of it and must keep saying what it says. Where that repo is checked
+// (lacourt-ecourt-suite/lib/deadlines.js) gave on 2026-12-15, with the two
+// court days for electronic service ending for service from January 1, 2027
+// (Assem. Bill No. 540, Stats. 2026, ch. 263): this module is a port of it and
+// must keep saying what it says. Where that repo is checked
 // out beside this one, part 6 compares the two over four years of court days.
 
 import fs from "node:fs";
@@ -39,9 +41,9 @@ console.log("2. the schedules, as E-Court Suite's engine gives them");
 const PINNED = [
   ["2026-12-21", "2026-11-23", "2026-12-08", "2026-12-14", "2026-09-29", "2026-12-01", "2026-12-10", "2026-12-14", "2026-12-18", "2026-12-21"],
   ["2027-01-08", "2026-12-11", "2026-12-24", "2026-12-31", "2026-10-15", "2026-12-18", "2026-12-28", "2026-12-30", "2027-01-07", "2027-01-08"],
-  ["2027-02-16", "2027-01-19", "2027-02-01", "2027-02-05", "2026-11-24", "2027-01-27", "2027-02-05", "2027-02-09", "2027-02-11", "2027-02-16"],
-  ["2027-07-06", "2027-06-08", "2027-06-22", "2027-06-28", "2027-04-14", "2027-06-16", "2027-06-25", "2027-06-29", "2027-07-02", "2027-07-06"],
-  ["2027-11-29", "2027-10-29", "2027-11-12", "2027-11-18", "2027-09-07", "2027-11-09", "2027-11-18", "2027-11-22", "2027-11-24", "2027-11-29"],
+  ["2027-02-16", "2027-01-21", "2027-02-01", "2027-02-05", "2026-11-24", "2027-01-27", "2027-02-05", "2027-02-11", "2027-02-11", "2027-02-16"],
+  ["2027-07-06", "2027-06-10", "2027-06-22", "2027-06-28", "2027-04-16", "2027-06-16", "2027-06-25", "2027-07-01", "2027-07-02", "2027-07-06"],
+  ["2027-11-29", "2027-11-02", "2027-11-12", "2027-11-18", "2027-09-09", "2027-11-09", "2027-11-18", "2027-11-24", "2027-11-24", "2027-11-29"],
 ];
 for (const row of PINNED) {
   const h = ofIso(row[0]);
@@ -51,6 +53,16 @@ for (const row of PINNED) {
     [row.slice(1, 4), row.slice(4, 7), row.slice(7, 10)]);
 }
 check("personal service: two court days later than electronic", iso(scheduleFor("Demurrer", ofIso("2026-12-21"), "").motionDuePersonal), "2026-11-25");
+{
+  // Electronic service's two court days end with service on January 1, 2027.
+  // The test is the last day to serve, never today's date.
+  const m = (title, h) => { const s = scheduleFor(title, ofIso(h), "25STCV00001"); return [iso(s.motionDue), iso(s.motionDuePersonal), s.eExt]; };
+  check("the last day to serve in 2026 keeps the two court days", m("Demurrer", "2027-01-26"), ["2026-12-29", "2026-12-31", true]);
+  check("the next hearing day's falls in 2027: nothing added", m("Demurrer", "2027-01-27"), ["2027-01-04", "2027-01-04", false]);
+  check("a summary judgment motion's 81 days cross over later", [m("MSJ", "2027-03-25"), m("MSJ", "2027-03-26")], [["2026-12-30", "2026-12-31", true], ["2027-01-04", "2027-01-04", false]]);
+  const words = (h) => computedBriefings({ date: ofIso(h), motion: "Demurrer", caseNumber: "25STCV00001" })[0].rule;
+  check("the hover's rule says which it is", [/plus 2 court days for electronic service/.test(words("2027-01-26")), /adds nothing from January 1, 2027/.test(words("2027-01-27")), /plus 2/.test(words("2027-01-27"))], [true, true, false]);
+}
 check("only a summary judgment motion changes in an unlawful detainer", iso(scheduleFor("Motion to Compel", ofIso("2026-12-21"), "25STUD00001").oppDue), "2026-12-08");
 
 console.log("3. which rows are briefed motions");

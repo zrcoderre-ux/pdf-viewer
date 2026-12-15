@@ -194,7 +194,8 @@ as the eCourt case page colours them:
 - green outline ✓ filed on time;
 - solid red ! filed late, solid red ✗ not filed;
 - solid amber ! late for electronic service but timely if personally served
-  (check the proof of service);
+  (check the proof of service); only where the motion had to be served in
+  2026, since from 2027 the two dates are the same;
 - plain: not due yet; dashed ?: nothing on file yet, but eCourt may not have
   posted it.
 
@@ -217,11 +218,16 @@ not need to open the case: the extension's hourly refresh (below) keeps every
 upcoming hearing up to date, and opening the case in eCourt or its day's agenda
 updates it at once too; Home picks it up within seconds. Where the extension has not looked at a hearing yet, Home works the due dates
 out itself from the hearing date and shows them as plain, dotted chips with no
-✓ or ✗: 16 court days' notice plus 2 for electronic service, opposition 9 court
+✓ or ✗: 16 court days' notice, opposition 9 court
 days and reply 5 court days before the hearing (Code Civ. Proc. § 1005(b)); a
 summary judgment motion on 81, 20 and 11 days (Code Civ. Proc. § 437c), or, in
 an unlawful detainer (a case number with UD in it), on Code Civ. Proc. § 1170.7
-and Cal. Rules of Court, rule 3.1351; judicial holidays skipped. These are the
+and Cal. Rules of Court, rule 3.1351; judicial holidays skipped. Electronic
+service is assumed. It adds 2 court days to the notice where the last day to
+serve falls in 2026 and nothing where it falls on or after January 1, 2027,
+when Assem. Bill No. 540 (Stats. 2026, ch. 263) ends the extension (Code Civ.
+Proc. §§ 1005(b), 437c(a)(2), 1010.6(a)(3)); nothing has to be switched over.
+These are the
 dates E-Court Suite itself uses. They say nothing of what is on file, and the
 extension's own answer replaces them as soon as it reports. A row that is not a
 motion (a conference, a trial, an order to show cause), an ex parte
