@@ -54,6 +54,10 @@ check("a lone number on a short page is a margin only where it is half the lines
 check("…and not among prose", pageIsNumbered([" 1  Exhibit", "a", "b", "c"]), false);
 check("no numbers, no margin", pageIsNumbered(["a", "b", ""]), false);
 check("blank lines do not count against it", pageIsNumbered([" 1  a", "", "", "", " 2  b"]), true);
+check("a form's zero-led row numbers are no margin", pageIsNumbered([" 01  Sale Price", " 02  Deposit", " 03  Loan Amount", " 04"]), false);
+check("…and no gutter prefix", gutterPrefix(" 04  Payoff"), null);
+check("…while a margin's 9 and 10 still are", [gutterPrefix(" 9  a").gutter, gutterPrefix("10  b").gutter], [" 9  ", "10  "]);
+check("…and the form's rows 10 and up, under its zero-led ones, make no margin either", pageIsNumbered([" 01  Deposit", " 02  Loan Amount", " 03", "10  Assessments", "11  HOA Dues", "12", "13"]), false);
 // A page is a page: neither the width nor the lock that widened it for a long
 // line is a setting any more, and an older build's stored copy of them is
 // dropped rather than carried about.
