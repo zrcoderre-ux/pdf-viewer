@@ -98,3 +98,24 @@ range (`RANGE_SEC_RE`). A range is read only under a plural marker and only
 for a number that could be a section (three digits, a decimal or a letter).
 The tail itself and the sections inside a range are not linked. PDF-Linker's
 `find_statute_citations` has the same change. Tests: `test-section-lists.mjs`.
+
+## A list of authorities, one to a line; and Claude's boxed lists (2026-12-16)
+
+In a list of cases one to a line (a Table of Authorities, or a list Claude
+sets in a code block), every case whose plaintiff ends in "Inc.", "Corp." or
+"LLC" went unlinked when it followed another cite, and the one before it read
+as running on into it ("Lumbermens Mutual Casualty Co. (2009) 170
+Cal.App.4th 554 Paramount Petroleum Corp."). Detection reads the line break
+as a space, and the corp marker on "Inc." licensed the walk-back's bare
+numbers, so it crossed the last cite's page number, reporter and volume to
+its "v." and the two spans overlapped. `walkBackForName` now ends the walk at
+a number that follows `<volume> <reporter>`, or a page number and its comma
+(`PAGE_AFTER_REPORTER_RE`); a company's number ("Studio 1220, Inc.") never
+follows a reporter. Zach's 62-case list linked 54 before, 62 after. PDF-Linker's
+`_walk_back_for_name` has the same gap on one line, though its finder linked
+the whole list. Test in `test-citation-linker.mjs`.
+
+On claude.ai, `content/claude-citations.js` skipped everything inside `pre`
+and `code`, so a list Claude put in a code block was never linked. Code is no
+longer skipped, and a `pre` is one block whatever spans its highlighter
+splits it into.

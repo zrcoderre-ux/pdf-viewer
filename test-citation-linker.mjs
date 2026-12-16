@@ -116,6 +116,31 @@ console.log("\n--- regression: v.-anchored and WL forms still parse ---");
     findAllCitations(text).some((c) => c.isSupra && c.short === "Aguilar"), true);
 }
 
+// A list of authorities, one to a line (a Table of Authorities, or Claude's
+// boxed list): a plaintiff ending in "Inc." or "Corp." right after the last
+// cite's page number. The corp marker let the walk-back cross "536", the
+// reporter and the volume, so the two spans overlapped and the second was
+// dropped unlinked ("Lumbermens ... Paramount Petroleum" read as one name).
+console.log("\nList of authorities, one to a line");
+{
+  const lines = [
+    "Perry v. Bakewell Hawthorne, LLC (2017) 2 Cal.5th 536",
+    "RND Contractors, Inc. v. Superior Court (2025) 112 Cal.App.5th 697",
+    "Oldcastle Precast, Inc. v. Lumbermens Mutual Casualty Co. (2009) 170 Cal.App.4th 554",
+    "Paramount Petroleum Corp. v. Superior Court (2014) 227 Cal.App.4th 226",
+    "See's Candy Shops, Inc. v. Superior Court (2012) 210 Cal.App.4th 889",
+    "CFP BDA, LLC v. Superior Court (2025) 112 Cal.App.5th 1006",
+    "Tera Pharmaceuticals, Inc. v. Superior Court (1985) 170 Cal. App. 3d 530, 532",
+    "Consumer Cause, Inc. v. SmileCare (2001) 91 Cal.App.4th 454",
+  ];
+  const want = lines.map((l) => l.slice(0, l.indexOf(" (")));
+  for (const sep of ["\n", " "]) {
+    const got = findAllCitations(lines.join(sep))
+      .filter((c) => c.kind === "case").map((c) => c.caseName);
+    check(`every case, joined by ${JSON.stringify(sep)}`, got, want);
+  }
+}
+
 console.log("\n" + "=".repeat(60));
 console.log(`FAILURES: ${fails}`);
 process.exit(fails ? 1 : 0);

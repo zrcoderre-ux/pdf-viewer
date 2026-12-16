@@ -35,13 +35,17 @@
   window.__claudeCitationsLoaded = true;
 
   const OVERLAY_ID = "__cl_overlay";
-  // Text inside these is never linkified: existing links, code, editor inputs,
-  // and our own overlay.
+  // Text inside these is never linkified: existing links, editor inputs, and
+  // our own overlay. Code is NOT skipped: Claude sets a list of authorities in
+  // a code block (the boxed list) as often as in prose, and on claude.ai that
+  // box is the only code a reader of a ruling meets.
   const SKIP_ANCESTOR =
-    "a, code, pre, kbd, samp, script, style, textarea, " +
+    "a, kbd, samp, script, style, textarea, " +
     "[contenteditable=''], [contenteditable='true'], #" + OVERLAY_ID;
+  // A code block is one block, however its highlighter splits it into spans;
+  // its lines stay apart because each ends in a line break.
   const BLOCK_SELECTOR =
-    "p, li, td, th, blockquote, h1, h2, h3, h4, h5, h6, dd, dt, figcaption";
+    "p, li, td, th, blockquote, h1, h2, h3, h4, h5, h6, dd, dt, figcaption, pre";
 
   // Bare section reference ("§ 1671", "§§ 430.10", "section 664.6") with no
   // code name. Used by the single-code inheritance pass below. The shape is

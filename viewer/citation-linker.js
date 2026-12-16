@@ -838,6 +838,11 @@ function endsCitation(text, end, minPos = 0) {
   return REPORTER_TOKEN_RE.test(lt);
 }
 
+// Text ending in a citation's reporter and volume, or its page and a pincite
+// comma: what stands just before a page number or pincite.
+const PAGE_AFTER_REPORTER_RE = new RegExp(
+  String.raw`\d{1,4}\s+(?:${REPORTER_PATTERN})(?:\s+\d{1,5}\s*,)?\s*$`);
+
 function walkBackForName(text, vPos, minPos = 0) {
   // `minPos` clips the walk-back's leftmost reach. Callers use it to prevent
   // walk-back from one citation's `v.` scanning past an earlier citation's
@@ -981,6 +986,18 @@ function walkBackForName(text, vPos, minPos = 0) {
       // Comma-suffixed digit (e.g. "16,") is a page-reference list item
       // after TOA newline normalisation — never a company number.
       if (tok.replace(/\s+$/, "").endsWith(",")) {
+        if (tokens.length) break;
+        return null;
+      }
+      // The page number (or pincite) closing the citation before this one:
+      // "... 2 Cal.5th 536\nRND Contractors, Inc. v. ..." in a Table of
+      // Authorities or a pasted list, once the line break is normalized away.
+      // The corp marker on "Inc." would otherwise carry the walk over "536",
+      // the reporter and the volume to the last citation's "v.", and this
+      // plaintiff's span, overlapping that one, was dropped unlinked. A
+      // company's number ("Studio 1220, Inc.") never follows a reporter.
+      if (PAGE_AFTER_REPORTER_RE.test(
+        text.slice(Math.max(minPos, tokStart - CITE_END_WINDOW), tokStart))) {
         if (tokens.length) break;
         return null;
       }
