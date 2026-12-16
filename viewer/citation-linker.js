@@ -610,6 +610,33 @@ const BARE_RULE_RE = new RegExp(
   "gi"
 );
 
+// The rules after the first in a list: "rules 3.1300 and 3.1354", "Cal. Rules
+// of Court, rules 3.1300, 3.1350, and 3.1354". Each is dotted, as every rule of
+// court and conduct rule is, so a case cite behind a comma ("rule 3.1300, 3
+// Cal.4th 1") never reads as one. Read only behind a plural "rules".
+const RULE_ADDL_RE = new RegExp(
+  LIST_CONN + String.raw`(\d+(?:\.\d+)+(?:\([a-z0-9]+\))*)`,
+  "yi"
+);
+const PLURAL_RULES_RE = /\brules\s+[\d(]/i;
+
+// Each further rule in a list after the match `m` (see RULE_ADDL_RE), handed
+// to `push(num, span, matchText)`.
+function chainRules(text, m, push) {
+  if (!PLURAL_RULES_RE.test(m[0])) return;
+  let pos = m.index + m[0].length;
+  for (;;) {
+    RULE_ADDL_RE.lastIndex = pos;
+    const cont = RULE_ADDL_RE.exec(text);
+    if (!cont) break;
+    const end = cont.index + cont[0].length;
+    if (endsInQuantity(text, end)) break;
+    const lead = cont[0].length - cont[0].replace(/^[\s,]*(?:(?:and\/or|and|or|&)\s+)?/i, "").length;
+    push(baseRuleNumber(cont[1]), [cont.index + lead, end], cont[0].slice(lead));
+    pos = end;
+  }
+}
+
 // The run of words a rule-set name would occupy if one were there, anchored
 // to the text immediately before a bare rule reference. Only an adjacent
 // qualifier can disclaim California: the same word a sentence away cannot.
@@ -1763,6 +1790,10 @@ function findRuleCitations(text) {
       matchText: m[0],
     });
     named.push({ set: RULES_OF_COURT, num: ruleNum, span });
+    chainRules(text, m, (num, sp, mt) => {
+      results.push({ kind: "rule", key: `${RULES_OF_COURT}, rule ${num}`, span: sp, matchText: mt });
+      named.push({ set: RULES_OF_COURT, num, span: sp });
+    });
   }
   RPC_RE.lastIndex = 0;
   while ((m = RPC_RE.exec(text)) !== null) {
@@ -1776,6 +1807,10 @@ function findRuleCitations(text) {
       matchText: m[0],
     });
     named.push({ set: RULES_OF_PROF_CONDUCT, num: ruleNum, span });
+    chainRules(text, m, (num, sp, mt) => {
+      results.push({ kind: "rule", key: `${RULES_OF_PROF_CONDUCT}, rule ${num}`, span: sp, matchText: mt });
+      named.push({ set: RULES_OF_PROF_CONDUCT, num, span: sp });
+    });
   }
 
   // Carry-over, the rule counterpart of the statute pass above. A page that
@@ -1849,18 +1884,21 @@ function findRuleCitations(text) {
     if (namedSpans.some(([a, b]) => s < b && e > a)) continue;
     const lead = text.slice(Math.max(0, s - 60), s);
     if (FOREIGN_RULE_WORD_RE.test(lead.match(RULE_QUALIFIER_RE)[0])) continue;
-    const num = baseRuleNumber(m[1]);
     const page = pageOf(s);
-    const owner = byNumber.get(`${page}|${num}`);
-    if (owner === null) continue; // one number, two sets on the page
-    const set = owner ? owner.set : fallbackSet(page, num, s);
-    results.push({
-      kind: "rule",
-      key: `${set}, rule ${num}`,
-      span: [s, e],
-      matchText: m[0],
-      ...(owner ? { inheritedRuleSet: true } : { assumedRuleSet: true }),
-    });
+    const pushBare = (num, span, matchText) => {
+      const owner = byNumber.get(`${page}|${num}`);
+      if (owner === null) return; // one number, two sets on the page
+      const set = owner ? owner.set : fallbackSet(page, num, span[0]);
+      results.push({
+        kind: "rule",
+        key: `${set}, rule ${num}`,
+        span,
+        matchText,
+        ...(owner ? { inheritedRuleSet: true } : { assumedRuleSet: true }),
+      });
+    };
+    pushBare(baseRuleNumber(m[1]), [s, e], m[0]);
+    chainRules(text, m, pushBare);
   }
 
   return results;

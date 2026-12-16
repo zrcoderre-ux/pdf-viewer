@@ -132,3 +132,14 @@ loads the extension into Chromium over a stand-in claude.ai page.
 A `<br>` between lines adds no character either, so a list set that way ran
 together the same way ("... 536DeCastro"); the walk now puts a line break in
 the scanned text at each `<br>`. Same test.
+
+## Rule lists (2026-12-16)
+
+"Rules 3.1300 and 3.1354" linked only 3.1300. A rule cite behind a plural
+"rules" (named, conduct or bare) now chains each further dotted rule number
+joined by a list connector (`RULE_ADDL_RE`, `chainRules` in
+`viewer/citation-linker.js`), each taking the first's rule set (a bare list,
+the carry-over or fallback set each number would get on its own). A case cite
+behind a comma ("rules 3.1300, 3 Cal.4th 1") and a unit word ("… 5 days") end
+the list. PDF-Linker's `find_rule_citations` has the same chain for a named
+set. Tests in `test-bare-rule.mjs`.
