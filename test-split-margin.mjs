@@ -1,7 +1,8 @@
 // Browser test for where a PDF stands sideways in ⫴ Side by side
 // (viewer.js, sidewaysStart): a page wider than its half is moved over so
 // the blank margin left of a pleading's line numbers is what is cut, never
-// the numbers, and the words at the right are in where the margin allows.
+// the numbers, and the words at the right are in where the margin allows;
+// a half too narrow for both is zoomed out to fit them (fitInk), and back.
 //
 // Run: node test-split-margin.mjs   (from the repo root)
 //
@@ -205,39 +206,69 @@ async function run() {
       truthy("…and the words' right end in", a.bodyRight <= a.roomRight);
       truthy("…the page's own right edge with them, where the margin allowed", a.x === a.max ? a.pageRight <= a.roomRight + 1 : a.numsLeft - a.roomLeft <= 9);
 
-      console.log("   narrower: the numbers stop at the left edge, and what is cut is on the right");
-      const bar = await pg.evaluate(() => { const r = document.querySelector(".pdf-split-bar").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 80 }; });
-      await pg.mouse.move(bar.x, bar.y); await pg.mouse.down(); await pg.mouse.move(430, bar.y, { steps: 6 }); await pg.mouse.up();
-      await pg.waitForTimeout(600);
-      const n = await stand(left);
-      near("the numbers stand 8px inside the room", n.numsLeft - n.roomLeft, 8, 2);
-      truthy("…the firm's name up the margin is what is out", n.x > 30);
+      const dragTo = async (x) => {
+        const b = await pg.evaluate(() => { const r = document.querySelector(".pdf-split-bar").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 80 }; });
+        await pg.mouse.move(b.x, b.y); await pg.mouse.down(); await pg.mouse.move(x, b.y, { steps: 6 }); await pg.mouse.up();
+        await pg.waitForTimeout(900);
+      };
+      const zoomOf = (f) => f.evaluate(() => Math.round(parseFloat(document.getElementById("zoom-level").value)));
 
       console.log("   the reader's own sideways place is kept");
       await left.evaluate(() => window.scrollTo({ left: 0, behavior: "instant" }));
       await pg.waitForTimeout(300);
-      const bar2 = await pg.evaluate(() => { const r = document.querySelector(".pdf-split-bar").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 80 }; });
-      await pg.mouse.move(bar2.x, bar2.y); await pg.mouse.down(); await pg.mouse.move(460, bar2.y, { steps: 6 }); await pg.mouse.up();
-      await pg.waitForTimeout(600);
+      await dragTo(680);
       const kept = await stand(left);
+      truthy("(the page still wider than its side)", kept.pageWidth > kept.roomRight - kept.roomLeft);
+      check("…at the reader's zoom", await zoomOf(left), 100);
       truthy("scrolled back to the margin, a dragged divider does not take it away", kept.numsLeft - kept.roomLeft > 20);
 
+      console.log("   too narrow for the numbers and the whole line: zoomed out to fit them");
+      await dragTo(430);
+      const n = await stand(left);
+      const z = await zoomOf(left);
+      truthy(`zoomed out (${z}%)`, z < 100 && z > 25);
+      truthy("…the margin numbers in", n.numsLeft >= n.roomLeft);
+      truthy("…and the lines' right end in", n.bodyRight <= n.roomRight + 1);
+      near("…the lines filling the half, numbers to end", (n.bodyRight - n.numsLeft) / (n.roomRight - n.roomLeft - 16), 1, 0.03);
+      check("the zoom remembered is still the reader's", await left.evaluate(() => localStorage.getItem("pdfViewerZoom")), "1");
+
+      console.log("   wider again: back to the reader's zoom");
+      await dragTo(680);
+      check("100% again", await zoomOf(left), 100);
+
+      console.log("   a zoom the reader makes in a narrow half stands");
+      await dragTo(430);
+      const z2 = await zoomOf(left);
+      // The toolbar is too narrow to show the button: clicked as the menu's would be.
+      await left.evaluate(() => document.getElementById("zoom-in").click());
+      await pg.waitForTimeout(900);
+      const z3 = await zoomOf(left);
+      truthy(`zoomed in from ${z2}% to ${z3}%, and it stays`, z3 > z2);
+      check("…remembered as the reader's", await left.evaluate(() => Number(localStorage.getItem("pdfViewerZoom")) * 100), z3);
+      // Back to the reader's 100% for what follows.
+      await left.evaluate(() => { localStorage.setItem("pdfViewerZoom", "1"); });
+      await dragTo(680);
+      await left.evaluate(() => { const z = document.getElementById("zoom-level"); z.focus(); z.value = "100"; z.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+      await pg.waitForTimeout(900);
+
       console.log("   the PDF beside it, with no margin numbers, starts at its text");
-      await pg.mouse.move(460 + 0, bar2.y); await pg.mouse.dblclick(460, bar2.y);
       await pg.waitForTimeout(400);
       const bar3 = await pg.evaluate(() => { const r = document.querySelector(".pdf-split-bar").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 80 }; });
-      await pg.mouse.move(bar3.x, bar3.y); await pg.mouse.down(); await pg.mouse.move(1000, bar3.y, { steps: 6 }); await pg.mouse.up();
+      await pg.mouse.move(bar3.x, bar3.y); await pg.mouse.down(); await pg.mouse.move(800, bar3.y, { steps: 6 }); await pg.mouse.up();
       await pg.waitForTimeout(600);
       const r = await stand(right);
       truthy("its page is wider than its side", r.pageWidth > r.roomRight - r.roomLeft);
       near("its text stands 8px inside the room", r.bodyLeft - r.roomLeft, 8, 2);
 
-      console.log("   closed, the page is back at its left edge");
+      console.log("   closed while zoomed out, the page is back at the reader's zoom and its left edge");
+      await dragTo(430);
+      truthy("(zoomed out before closing)", (await zoomOf(left)) < 100);
       await right.click("#split-toggle");
       await pg.waitForFunction(() => !document.querySelector("iframe.pdf-split-second"), null, { timeout: 5000 });
-      await pg.waitForTimeout(500);
+      await pg.waitForTimeout(1200);
       const back = await stand(left);
       check("scrollX is 0 again", back.x, 0);
+      check("…at 100% again", await zoomOf(left), 100);
       check("no page errors", errs, []);
       await ctx.close();
     }
