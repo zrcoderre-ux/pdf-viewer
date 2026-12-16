@@ -158,5 +158,76 @@ console.log("7. a row's cites");
   check("a cite the text does not hold is nowhere", SS.citeSpans("The lease ended.", mine), []);
 }
 
+console.log("8. a statement typed as running text, each part behind its label");
+{
+  const pg = (lines) => ({ lines: lines.map((l, i) => `${String(i + 1).padStart(2)}  ${l}`) });
+  const FOOT = ["PLAINTIFF'S RESPONSE TO SEPARATE STATEMENT", "Case No. 25STCV01234"];
+  const pages = [
+    pg(["PLAINTIFF'S RESPONSE TO DEFENDANT'S SEPARATE STATEMENT OF UNDISPUTED MATERIAL FACTS",
+      "ISSUE NO. 1: The first cause of action fails because no contract was formed.",
+      "DEFENDANT'S UNDISPUTED MATERIAL FACT NO. 1:",
+      "Harrowgate contracted to renovate the Property on March 3, 2025.",
+      "SUPPORTING EVIDENCE:",
+      "Wrenfield Decl., ¶ 4; Ex. A.",
+      "PLAINTIFF'S RESPONSE AND SUPPORTING EVIDENCE:",
+      "Undisputed.",
+      "DEFENDANT'S UNDISPUTED MATERIAL FACT NO. 2: Harrowgate completed the work on June 30,",
+      "2025.",
+      "Supporting Evidence: Wrenfield Decl., ¶ 7.",
+      "Plaintiff's Response: Disputed. The roof was never finished. Pellgrave Decl.,", ...FOOT, "1"]),
+    pg(["¶ 3.",
+      "ISSUE NO. 2: The second cause of action fails for the same reason.",
+      "UMF No. 3: Pellgrave inspected the Property on July 2, 2025. Pellgrave Depo. 46:1-9.",
+      "Response: Undisputed that an inspection took place. Disputed that it covered the roof.",
+      "Reply: The response does not cite evidence.", ...FOOT, "2"]),
+    pg(["PLAINTIFF'S ADDITIONAL MATERIAL FACTS",
+      "ADDITIONAL MATERIAL FACT NO. 1: Harrowgate never pulled a permit.",
+      "Evidence: Pellgrave Decl., ¶ 9.",
+      "Response: Objection. Lacks foundation.",
+      "ADDITIONAL MATERIAL FACT NO. 2: The city issued a stop-work notice.",
+      "Evidence: Ex. 4.",
+      "Response: Undisputed.", ...FOOT, "3"]),
+  ];
+  const st = SS.parseStatement(pages);
+  check("it is read", !!st, true);
+  check("each fact, its number and its part", st && st.rows.map((r) => [r.n, r.section]), [[1, 0], [2, 0], [3, 0], [1, 1], [2, 1]]);
+  check("a fact run over a line is whole", st && st.rows[1].fact, "Harrowgate completed the work on June 30, 2025.");
+  check("the evidence behind its label", st && st.rows.map((r) => r.evidence), ["Wrenfield Decl., ¶ 4; Ex. A.", "Wrenfield Decl., ¶ 7.", "Pellgrave Depo. 46:1-9.", "Pellgrave Decl., ¶ 9.", "Ex. 4."]);
+  check("a response run over a page, without the running footer or the page number", st && st.rows[1].response, "Disputed. The roof was never finished. Pellgrave Decl., ¶ 3.");
+  check("an issue heading is no part of a response", st && st.rows[0].response, "Undisputed.");
+  check("each status", st && st.rows.map((r) => r.status), ["undisputed", "disputed", "partial", "objection", "undisputed"]);
+  check("the reply", st && [st.hasReply, st.rows[2].reply], [true, "The response does not cite evidence."]);
+  check("each fact's page", st && st.rows.map((r) => r.page), [0, 0, 1, 2, 2]);
+
+  const bare = SS.parseStatement([pg([
+    "UNDISPUTED MATERIAL FACT NO. 1: The lease began on May 1, 2024.",
+    "Evidence: Rasho Decl., ¶ 2.",
+    "Response: Undisputed.",
+    "2. The tenant paid no rent after June 2024.",
+    "Evidence: Rasho Decl., ¶ 5.",
+    "Response: Disputed. Melbury Decl., ¶ 3.",
+    "3. The landlord served a notice on July 10, 2024.",
+    "Evidence: Ex. 3.",
+    "Response:",
+    "1. Undisputed that a notice was served.",
+    "2. Disputed that it was proper.",
+  ])]);
+  check("after a response, the next number starts the next fact", bare && bare.rows.map((r) => [r.n, r.fact]), [[1, "The lease began on May 1, 2024."], [2, "The tenant paid no rent after June 2024."], [3, "The landlord served a notice on July 10, 2024."]]);
+  check("…but a response's own list is the response", bare && bare.rows[2].response, "1. Undisputed that a notice was served. 2. Disputed that it was proper.");
+
+  const brief = SS.parseStatement([pg([
+    "Defendant moves for summary judgment. As the moving papers show,",
+    "UMF No. 4 establishes that the work was finished, and",
+    "UMF No. 5 establishes that payment came due. Plaintiff disputes Fact No. 6",
+    "but cites nothing. Evidence shows the roof was finished.",
+  ])]);
+  check("a brief opening lines with UMF numbers is no statement", brief, null);
+  check("a sentence naming a fact is no label", SS.parseStatement([pg([
+    "UMF No. 1: The lease began. Evidence: Ex. 1.", "Response: Undisputed.",
+    "Plaintiff disputes Fact No. 1 entirely.",
+    "UMF No. 2: Rent was due. Evidence: Ex. 2.", "Response: Undisputed.",
+  ])]).rows.map((r) => r.n), [1, 2]);
+}
+
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);
