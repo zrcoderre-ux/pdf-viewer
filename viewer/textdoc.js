@@ -4460,13 +4460,62 @@ export function captionParens(lines) {
 }
 
 /**
+ * THE `│` SIDE OF A CAPTION, drawn as a right angle. Where the PDF draws the
+ * caption's side as a line (a rule down from the first caption row, and one
+ * across from the margin to its foot), PDF-Linker writes it in box-drawing
+ * rules, one `│` on each row and the foot a run of `─` closed by `┘` under it
+ * (its `_realign_rule_block` keeps the `│`s and the corner in one column):
+ *
+ *      9  TOBIAS WRENFIELD,             │ Case No. 23STCV01234
+ *     10          Plaintiff,            │ COMPLAINT FOR DAMAGES
+ *         ──────────────────────────────┘
+ *
+ * The box machinery (openBoxAround) reads neither side of it as a box, so
+ * Enter in the parties broke the row whole: the case number and title went
+ * down with it and the `│` came apart (the owner, of a separate statement's
+ * caption: "Pressing enter here should only move the party caption down
+ * without breaking up the border at all. like a column."). Read here as
+ * captionParens reads a `)` side, for captionEdit: per line null, or { at,
+ * col, under, glyph }: the rows over a foot that is nothing but `─`s ending
+ * in `┘` (a margin number before it allowed), each with one `│` and no other
+ * rule glyph, CAPTION_RULE_MIN of them or more with it at the corner's column
+ * (`col`; `at` is where the row's own stands).
+ */
+export const CAPTION_RULE_MIN = 2;
+export function captionRules(lines) {
+  const res = lines.map(() => null);
+  const str = (k) => String(lines[k] == null ? "" : lines[k]);
+  const barAt = (k) => {
+    const t = str(k);
+    if (/[─┌┐└┘├┤┬┴┼]/.test(t)) return -1;
+    const a = t.indexOf("│");
+    return a >= 0 && t.indexOf("│", a + 1) < 0 ? a : -1;
+  };
+  for (let f = 0; f < lines.length; f++) {
+    const t = str(f).trimEnd();
+    if (!t.endsWith("┘") || !/^(?: ?\d{1,2})?\s*─+┘$/.test(t)) continue;
+    const col = t.length - 1;
+    // A row is the caption's by its one `│`, not where it stands: a row typed
+    // in pushes its `│` along until captionEdit sets it back on the column.
+    let top = f;
+    while (top > 0 && barAt(top - 1) >= 0) top--;
+    let straight = 0;
+    for (let k = top; k < f; k++) if (barAt(k) === col) straight++;
+    if (straight < CAPTION_RULE_MIN) continue;
+    for (let k = top; k < f; k++) res[k] = { at: barAt(k), col, under: false, glyph: "│" };
+    res[f] = { at: col, col, under: true, glyph: "┘" };
+  }
+  return res;
+}
+
+/**
  * A CAPTION'S TWO COLUMNS, EDITED APART. The owner, in chat: "When it
  * recognizes a caption box, it should treat that like a column, and prevent
  * moving of the case no or causes of action from moving the party captions
  * and visa vera". A caption row is one line of the file, so an Enter in the
  * parties pushed the case number and the causes of action down with them, and
  * a party name typed longer pushed the `)` side out of its column. Here the
- * rows of a caption (`sides`, captionParens' reading of the page, the `)` of
+ * rows of a caption (`sides`, captionParens' or captionRules' reading of the page, the side of
  * each row where it now stands) are two columns of slots, as a column box's
  * are (reflowBox): the left one the parties, the foot's underscores no slot of
  * it; the right one the case number and title, down to the foot. An edit in
@@ -4524,6 +4573,11 @@ export function captionEdit(lines, sides, i, caret, { op = "type", numbered = fa
   if (feet.length > 1 || (feet.length && !pos[pos.length - 1].under)) return null; // no shape this knows
   const foot = feet[0] || null;
   const footLeft = foot ? foot.orig.slice(foot.start, foot.at) : "";
+  // The side's glyphs as the file writes them: `)` down a brace caption (its
+  // foot too), `│` and a `┘` foot down a ruled one (captionRules).
+  const rowSide = sides.slice(from, to + 1).find((x) => !x.under);
+  const rowGlyph = (rowSide && rowSide.glyph) || ")";
+  const footGlyph = (foot && sides[foot.k].glyph) || ")";
   const leftPos = () => (foot ? pos.slice(0, -1) : pos);
   const cols = [leftPos().map((p) => ({ ...p.left })), pos.map((p) => ({ ...p.right }))];
   // Where the caret is: which column, which slot, how far into its text.
@@ -4667,7 +4721,7 @@ export function captionEdit(lines, sides, i, caret, { op = "type", numbered = fa
       const leftStr = isFoot ? footLeft : (" ".repeat(L.lead) + L.t).slice(0, Math.max(0, area - 1)).padEnd(area);
       at = p.start + leftStr.length;
       rlead = R.t ? (R.lead >= 1 ? R.lead : CAPTION_RIGHT_LEAD) : (p === caretPos && cur.j === 1 ? CAPTION_RIGHT_LEAD : 0);
-      out[p.k] = p.head + leftStr + ")" + " ".repeat(rlead) + R.t;
+      out[p.k] = p.head + leftStr + (isFoot ? footGlyph : rowGlyph) + " ".repeat(rlead) + R.t;
     }
     if (p === caretPos) {
       caretOut = cur.j === 0

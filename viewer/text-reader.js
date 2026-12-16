@@ -7410,16 +7410,30 @@ function placeCaptionCaret(body, caret) {
   const text = TD.serializeNodes(body).split("\n");
   placeCaretOnDisk(body, text.slice(0, caret.line).reduce((a, l) => a + l.length + 1, 0) + caret.col);
   const line = body.querySelectorAll(":scope > .line")[caret.line];
-  const bar = line && line.querySelector(".rb.paren");
+  const bar = line && (line.querySelector(".rb.paren") || line.querySelector(":scope > .lt > .rb"));
   const cell = bar && (caret.cell === 0 ? bar.previousElementSibling : bar.nextElementSibling);
   if (cell && cell.classList.contains("rc") && !cell.firstChild) placeCaret(cell, 0);
 }
+/**
+ * A caption whose side the file writes in rules (`│` down its rows, `─…┘`
+ * under them: TD.captionRules), as PDF-Linker writes one the PDF draws as a
+ * right angle. Its `│` is drawn as a box's rule, not as a `)`, so its sides
+ * are read off the text: { at, sides } for a collapsed caret in one of its
+ * rows, else null.
+ */
+function ruleCaptionAt(body) {
+  const at = caretInText(body);
+  if (!at || !at.collapsed || !String(at.lines[at.line]).includes("│")) return null;
+  const sides = TD.captionRules(at.lines);
+  return sides[at.line] && !sides[at.line].under ? { at, sides } : null;
+}
 function captionKey(body, key) {
-  if (!captionCaretRow(body)) return false;
-  const at = captionCaretIn(body);
-  if (!at) return false;
-  const sides = captionSides(body);
-  if (!sides[at.line]) return false;
+  let at = null, sides = null;
+  if (captionCaretRow(body)) {
+    at = captionCaretIn(body);
+    sides = at && captionSides(body);
+  } else ({ at = null, sides = null } = ruleCaptionAt(body) || {});
+  if (!at || !sides || !sides[at.line]) return false;
   const op = key === "Enter" ? "enter" : key === "Backspace" ? "backspace" : "delete";
   const res = TD.captionEdit(at.lines, sides, at.line, { line: at.line, col: at.col }, { op, numbered: body.classList.contains("numbered") });
   if (!res) return false;
@@ -7448,18 +7462,17 @@ const captionReflowSoon = debounce(() => {
   captionEmpty = null;
   if (!body || !body.isConnected || body === composingIn || !editing) return;
   const row = captionCaretRow(body);
-  const at = row && captionCaretIn(body);
-  if (!at) return;
-  const sides = captionSides(body);
-  if (!sides[at.line]) return;
-  const res = TD.captionEdit(at.lines, sides, at.line, { line: at.line, col: at.col }, { numbered: body.classList.contains("numbered"), typedEmpty: empty === row.line });
+  let at = row && captionCaretIn(body), sides = at && captionSides(body);
+  if (!row) ({ at = null, sides = null } = ruleCaptionAt(body) || {});
+  if (!at || !sides || !sides[at.line]) return;
+  const res = TD.captionEdit(at.lines, sides, at.line, { line: at.line, col: at.col }, { numbered: body.classList.contains("numbered"), typedEmpty: !!row && empty === row.line });
   if (!res || res.lines.join("\n") === at.text) return;
   rebuildFromLines(body, res.lines, null);
   placeCaptionCaret(body, res.caret);
 }, 120);
 pagesEl.addEventListener("input", (e) => {
   const body = e.target && e.target.closest && e.target.closest(".page-body");
-  if (body && editing && captionCaretRow(body)) { captionTyped = body; captionReflowSoon(); }
+  if (body && editing && (captionCaretRow(body) || ruleCaptionAt(body))) { captionTyped = body; captionReflowSoon(); }
 });
 
 // ── column boxes on a ✓ Use my text page (TD.makeColumnBox, reflowBox) ────────

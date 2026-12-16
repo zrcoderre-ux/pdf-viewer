@@ -1687,3 +1687,26 @@ page as lines (`insertLinesAtCaret`). Tests: `test-textdoc.mjs` ("caption
 edit"), `test-caption-parens.mjs` (Enter, Backspace and typing in each
 column, numbered and plain).
 
+**…and a caption whose side is ruled, not braced** (`TD.captionRules`,
+`ruleCaptionAt` in `text-reader.js`; 2026-12-16). The owner, of a separate
+statement's caption under ✎ Edit: "Pressing enter here should only move the
+party caption down without breaking up the border at all. like a column."
+Where the PDF draws the caption's side as a right angle (a rule down from the
+first caption row and one across from the margin to its foot), PDF-Linker
+writes a `│` on each row and a foot of `─`s closed by `┘` under it
+(`_realign_rule_block` keeps them in one column). Neither box path read it:
+`isBoxRow` wants two `│` a row, and `openBoxAround` wants a rule whose ends
+are both `─` or its joints matching the rows' bars, and this foot ends at the
+corner. So Enter was the browser's: the whole row broke, the title column went
+down with the parties, and the `│` came apart. `captionRules` reads it as
+`captionParens` reads a `)` side (the rows over such a foot with one `│` and no
+other rule glyph, at least `CAPTION_RULE_MIN` (2) of them at the corner's
+column, a row belonging by its one `│` wherever typing pushed it), and
+`captionEdit` edits it as it edits a brace caption, writing `│` and the `┘`
+foot where a brace caption has `)` (`rowGlyph`, `footGlyph`). The reader reads
+the side off the text, not off drawn `.rb.paren` bars: `captionKey` and the
+typing path fall back to `ruleCaptionAt` where the caret's row has no `)` bar,
+after `boxKey` has declined it. Test: `test-caption-rules.mjs` (an invented
+separate statement caption on pleading paper: Enter, Backspace and typing in
+each column, every row one `│` in one column, the corner under them).
+
