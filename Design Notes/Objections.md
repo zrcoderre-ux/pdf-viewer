@@ -32,8 +32,13 @@ export.
     first line can stand a row above its objection. Each paragraph of the
     column (ended by an empty cell or a rule) goes to the last objection that
     started at or above it, or to the next one where that starts within two
-    rows and the last one's material has ended (`assignGrounds`). The Ruling
-    and Response columns are dropped.
+    rows and the last one's material has ended (`assignGrounds`). A
+    paragraph above the first objection is given to it only from within two
+    rows and inside the same drawn table: a caption boxed with │ is read as
+    a header-less table, and its right-hand cell ("Case No.: …" through
+    "Complaint Filed: …") stood in the Grounds column and was shown as
+    Objection 1's text (the owner, 2026-12-16). The Ruling and Response
+    columns are dropped.
   - *prose*: "Objection Number 1" (or No., #), then "Material Objected to:",
     "Grounds for Objection 1:" (or "Grounds:", "Objection:"), a "Court's
     Ruling" / "Sustained: ____" line ending the objection. A proposed order

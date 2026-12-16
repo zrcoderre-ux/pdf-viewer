@@ -46,6 +46,37 @@ check("the heading names whose evidence", t[0].source, "Quistrell Decl.");
 check("the evidence each addresses", t.map((o) => o.evidence), ["Quistrell Decl., ¶ 4", "Quistrell Decl., ¶ 6", "Quistrell Decl., ¶ 9, Ex. C", "Quistrell Decl., ¶ 12"]);
 check("the grounds stated, in their order", t.map((o) => o.stated.map((g) => g.id)), [["foundation", "knowledge"], ["speculation", "lay"], ["hearsay", "authentication"], ["hearsay", "relevance"]]);
 
+console.log("1a. a caption boxed with │ ahead of the table");
+// The owner, 2026-12-16: the caption's right-hand cell ("Case No.: …"
+// through "Complaint Filed: …") was shown as Objection 1's text. Invented.
+const CAPTIONED = [[
+  " 1  TOMAS VELLACOURT, an individual,   │ Case No.: 24STCV00000",
+  " 2                                     │",
+  " 3            Plaintiff,               │ Hon. Dana Whitaker  Dept. 99",
+  " 4       v.                            │",
+  " 5  BRASSWICK HOLDINGS, LLC,           │ PLAINTIFF'S EVIDENTIARY OBJECTIONS",
+  " 6                                     │ TO DEFENDANT'S EVIDENCE",
+  " 7            Defendant.               │ [Filed concurrently with Opposition]",
+  " 8                                     │ Hearing Date: March 2, 2027",
+  " 9                                     │ Time: 8:30 a.m.",
+  "10                                     │ Complaint Filed: May 1, 2025",
+  "    ───────────────────────────────────┴──────────────────────────────",
+  "11  ─────────────────────┬─────────────────────────┬──────────────────",
+  "12  Material Objected to │ Grounds for Objection   │ Ruling",
+  "    ─────────────────────┼─────────────────────────┼──────────────────",
+  "13  1. Orsa Decl., ¶ 7.  │ Plaintiff objects to    │ Sustained: ____",
+  "14                       │ paragraph 7. Hearsay.   │ Overruled: ____",
+  "                         │                         │",
+  "15  2. Orsa Decl., ¶ 9.  │ Lacks foundation.       │ Sustained: ____",
+  "16                       │                         │ Overruled: ____",
+  "    ─────────────────────┴─────────────────────────┴──────────────────",
+  "28",
+]];
+const cap = OB.parseObjections(pagesOf(CAPTIONED));
+check("the objections under the caption", cap.map((o) => o.id), ["1", "2"]);
+check("the caption is no objection's text", cap.some((o) => /Case No|Hearing Date|Complaint Filed|EVIDENTIARY|VELLACOURT/.test(o.material + o.grounds)), false);
+check("Objection 1's grounds are its own", cap[0].grounds, "Plaintiff objects to paragraph 7. Hearsay.");
+
 console.log("2. the prose form");
 const p = OB.parseObjections(pagesOf(PROSE));
 check("three objections; the proposed order adds none", p.map((o) => o.id), ["1", "2", "3"]);
