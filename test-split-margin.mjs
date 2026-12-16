@@ -263,7 +263,7 @@ async function run() {
       console.log("   closed while zoomed out, the page is back at the reader's zoom and its left edge");
       await dragTo(430);
       truthy("(zoomed out before closing)", (await zoomOf(left)) < 100);
-      await right.click("#split-toggle");
+      await pg.click(".pdf-split-tools button:last-child");
       await pg.waitForFunction(() => !document.querySelector("iframe.pdf-split-second"), null, { timeout: 5000 });
       await pg.waitForTimeout(1200);
       const back = await stand(left);

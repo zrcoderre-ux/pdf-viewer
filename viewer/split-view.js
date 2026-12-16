@@ -87,6 +87,7 @@ const CSS = `
 .pdf-split-list button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pdf-split-list button small { margin-left: auto; color: #a7adb6; flex: none; }
 .pdf-split-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.pdf-split-actions .pdf-split-end { margin-right: auto; }
 .pdf-split-actions button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px;
   border: 1px solid #3a414b; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .pdf-split-actions button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
@@ -291,6 +292,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     let leftName = "";
     try { leftName = (primary() && primary().document.title || "").replace(/\s*[—-]\s*PDF Viewer\s*$/, "").trim(); } catch { leftName = ""; }
     p.textContent = leftName && leftName !== "PDF Viewer" ? `Choose the PDF to show beside “${leftName}”.` : "Choose the PDF to show on this side.";
+    if (frame && shown) p.textContent += ` It takes the place of “${label(shown.name)}”.`;
     card.append(h, p);
     let list = [];
     try { list = choices() || []; } catch { list = []; }
@@ -306,7 +308,9 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
         const s = doc.createElement("span");
         s.textContent = label(c.name);
         b.appendChild(s);
-        if (c.note) { const sm = doc.createElement("small"); sm.textContent = c.note; b.appendChild(sm); }
+        const now = frame && shown && shown.name === c.name;
+        const note = now ? "on the right now" : c.note;
+        if (note) { const sm = doc.createElement("small"); sm.textContent = note; b.appendChild(sm); }
         b.title = c.name;
         b.addEventListener("click", () => load(c));
         ul.appendChild(b);
@@ -319,6 +323,14 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     cancel.type = "button";
     cancel.textContent = frame ? "Cancel" : "Close";
     cancel.addEventListener("click", cancelCard);
+    let end = null;
+    if (frame) {
+      end = doc.createElement("button");
+      end.type = "button";
+      end.className = "pdf-split-end";
+      end.textContent = "Close side by side";
+      end.addEventListener("click", () => close());
+    }
     const other = doc.createElement("button");
     other.type = "button";
     other.className = "primary";
@@ -327,6 +339,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
       const src = await pickFile();
       if (src) load(src);
     });
+    if (end) actions.append(end);
     actions.append(cancel, other);
     card.appendChild(actions);
     pick.appendChild(card);
@@ -679,7 +692,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
   function attach(w) {
     if (!w || attached.has(w)) return;
     attached.add(w);
-    w.__pdfSplitHost = { toggle: () => toggle(), isOpen: () => open };
+    w.__pdfSplitHost = { toggle: () => pressed(), isOpen: () => open };
     try { w.addEventListener("scroll", () => onScroll(w), { passive: true }); } catch { /* gone */ }
     try { w.__pdfViewerSplitShown && w.__pdfViewerSplitShown(open, w === secondWin()); } catch { /* not started */ }
   }
@@ -716,6 +729,16 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     return true;
   }
   function toggle() { if (open) close(); else begin(); }
+  // A viewer's own Side by side button. Open, it switches the PDF on the
+  // right rather than closing (the owner, 2026-12-16: "I should be able to
+  // switch which pdf is in the side by side without having to first close
+  // side by side"): it brings the card, which also closes the split, and a
+  // second press puts the card away again.
+  function pressed() {
+    if (!open) { begin(); return; }
+    if (frame && pick && !pick.hidden) { cancelCard(); return; }
+    showCard();
+  }
 
   return {
     attach,

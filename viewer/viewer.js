@@ -2408,8 +2408,7 @@ window.__pdfViewerSplitShown = (on, second) => {
   if (!splitToggleEl) return;
   splitToggleEl.setAttribute("aria-pressed", String(!!on));
   splitToggleEl.title = !on ? "Side by side — open a second PDF beside this one"
-    : second ? "Close side by side — this PDF closes and the other fills the window"
-      : "Close side by side — the PDF on the right closes";
+    : "Side by side — show another PDF on the right, or close side by side";
 };
 
 async function renderAllPages() {
