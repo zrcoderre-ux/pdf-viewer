@@ -170,7 +170,7 @@ async function run() {
     const half = (1400 - 6) / 2;
     near("the left side is half the window", await widthOf(pa, "#stage > iframe:not(.pdf-split-second)"), half, 2);
     near("…and so is the right", await widthOf(pa, "iframe.pdf-split-second"), half, 2);
-    check("the right viewer's button closes", await right.evaluate(() => /^Close side by side/.test(document.getElementById("split-toggle").title)), true);
+    check("the right viewer's button switches or closes", await right.evaluate(() => /show another PDF on the right, or close/.test(document.getElementById("split-toggle").title)), true);
 
     console.log("   the divider");
     const bar = await pa.evaluate(() => { const r = document.querySelector(".pdf-split-bar").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 80 }; });
@@ -200,8 +200,26 @@ async function run() {
     await pa.waitForTimeout(400);
     near("…and the other way", await left.evaluate(() => Math.round(window.scrollY)), 100, 6);
 
-    console.log("   closed from the right viewer's own button");
+    console.log("   switched from a viewer's own button, without closing");
     await right.click("#split-toggle");
+    await pa.waitForSelector(".pdf-split-pick:not([hidden])", { timeout: 5000 });
+    truthy("the right viewer's button brings the card, the split still open", await pa.evaluate(() => !!document.querySelector("iframe.pdf-split-second") && !!document.querySelector(".pdf-split-bar")));
+    check("…saying which PDF it replaces", await pa.evaluate(() => /takes the place of .B Letter/.test(document.querySelector(".pdf-split-card p").textContent)), true);
+    await left.click("#split-toggle");
+    await pa.waitForFunction(() => document.querySelector(".pdf-split-pick").hidden, null, { timeout: 5000 });
+    truthy("a second press puts the card away", true);
+    await left.click("#split-toggle");
+    await pa.waitForSelector(".pdf-split-pick:not([hidden])", { timeout: 5000 });
+    const [chooser2] = await Promise.all([pa.waitForEvent("filechooser"), pa.click(".pdf-split-actions .primary")]);
+    await chooser2.setFiles({ name: "A Decl.pdf", mimeType: "application/pdf", buffer: A_PDF });
+    await pa.waitForFunction(() => { const w = document.querySelector("iframe.pdf-split-second").contentWindow; return w.document.querySelectorAll(".page-wrapper").length === 3; }, null, { timeout: 15000 });
+    truthy("…and the PDF picked takes the right side's place", true);
+    check("…in the same split", await left.evaluate(() => document.getElementById("split-toggle").getAttribute("aria-pressed")), "true");
+
+    console.log("   closed from the card a viewer's button brings");
+    await right.click("#split-toggle");
+    await pa.waitForSelector(".pdf-split-pick:not([hidden])", { timeout: 5000 });
+    await pa.click(".pdf-split-end");
     await pa.waitForFunction(() => !document.querySelector("iframe.pdf-split-second"), null, { timeout: 5000 });
     truthy("the second viewer is gone", true);
     near("the left fills the page again", await widthOf(pa, "#stage > iframe"), 1400, 1);

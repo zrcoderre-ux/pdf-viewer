@@ -135,6 +135,16 @@ the card back over a PDF already there; loading another asks first if that
 one is unsaved, then reuses its viewer (`__pdfViewerLoadLocal` again, after
 `__pdfViewerUnregister`). Close on an empty card closes the split.
 
+A viewer's own Side by side button, pressed while the split is open, brings
+the card too (`pressed()`, the host's `toggle`), rather than closing as it
+once did. The owner, 2026-12-16: "I should be able to switch which pdf is in
+the side by side withouth aving to first close side by side." Over a PDF
+already shown, the card says which one it replaces, marks it in the list
+("on the right now"), and carries **Close side by side** (`.pdf-split-end`);
+a second press puts the card away (`cancelCard`). The divider's × still
+closes at once. The left side is not switched here: PDF mode's ‹ › do that,
+and in the app and `split.html` the left is the tab's own PDF.
+
 ## Scroll together
 
 Off by default. Every attached viewer and the second one report `scroll`;

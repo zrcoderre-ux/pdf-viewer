@@ -12,9 +12,12 @@ In addition to citation linking, the viewer supports:
   Its buttons: **Scroll together** (the link), which moves the other side as
   far as the one you scroll, page for page even at different zooms;
   **Show another PDF on the right** (the folder); and **Close** (×). The
-  button in either toolbar closes it too: in the right-hand viewer it closes
-  that PDF, in the left-hand one the PDF beside it. A PDF on the right with
-  unsaved changes is asked about before it closes. A page too wide for its
+  Side by side button in either toolbar, pressed while the two are open,
+  brings the same card back to switch the PDF on the right without closing
+  (the one shown is marked "on the right now"); the card's **Close side by
+  side** closes it, and pressing the button again puts the card away. A PDF
+  on the right with unsaved changes is asked about before it is replaced or
+  closed. A page too wide for its
   half is moved over by itself so that what is cut off is the blank margin
   left of the line numbers, not the numbers or the words (scroll sideways to
   see the margin; your place is then kept). A half too narrow for the numbers
