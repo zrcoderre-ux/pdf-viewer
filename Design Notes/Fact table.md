@@ -113,3 +113,17 @@ label for its additional facts that does not say so ("PMF 3") counts for the
 moving party's fact of that number. The grammar was written from the common
 California forms with no filing to measure it on. A statement with no
 ruled grid, or one PDF-Linker could not fold into cells, shows no button.
+
+## The folder's statements, on screen or not (2026-12-16)
+
+The owner: "I am not seeing the Fact table tool in text mode either", with an
+MSJ case open. The button was offered only for a statement among the pages on
+screen (`ssShownStatements`), and with ↕ Read folder the reel puts a document
+there only as the reading reaches it; so with the motion open the case's
+statement had no table. Now `ssReadStatements` reads every export of the
+folder for one (once the folder is read, beside Duplicate exhibits, each kept
+by its file's stamp), and `ssStatements` lists the folder's statements in its
+order, the copy on screen standing for its document since it carries any
+unsaved edit. A fact's number in a statement not on screen opens its document
+at the page (`ssGoToFact`); in PDF mode it shows the statement's PDF there
+(PDF mode.md, "The case tools in PDF mode"). `test-tools-pdf-mode-screen.mjs`.

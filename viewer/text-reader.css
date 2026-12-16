@@ -1456,8 +1456,10 @@ body.editing .page-body.free .line.rl .rb { cursor: col-resize; }
    with its scroll and its overlays measured at no size. */
 #pdf-mode iframe[hidden] { display: block; visibility: hidden; pointer-events: none; }
 body.pdf-mode #toolbar > :not(#pdf-mode-btn):not(#pm-controls):not(#tools-menu-btn):not(.spacer) { display: none; }
-/* Of the Tools menu, PDF mode keeps Notes: the one tool that works on the PDF. */
-body.pdf-mode #tools-menu > :not(#notes-btn) { display: none; }
+/* Every tool works in PDF mode (the owner, 2026-12-16): the Tools menu and a
+   tool shown over the page stand above the PDF's frame, which sits over the
+   text at z-index 45. (Notes already stood at 60.) */
+body.pdf-mode :is(#tools-menu, #ss-panel, #dupe-pop, #cited-pop, #fee-pop, #obj-pop, #jn-pop) { z-index: 55; }
 body.pdf-mode #statusbar { display: none; }
 .pm-controls { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .pm-controls[hidden] { display: none; }

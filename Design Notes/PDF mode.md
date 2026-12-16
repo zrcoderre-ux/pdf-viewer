@@ -143,3 +143,27 @@ status bar that names the folder in the text is hidden in PDF mode, so the
 controls now open with it: `#pm-folder` ("📁 <folder>", the whole name on
 hover, cut with an ellipsis past 320px), set by `pmFolderShow` on entering
 PDF mode and whenever the PDF in front changes. `test-pdf-mode.mjs` (1).
+
+## The case tools in PDF mode (2026-12-16)
+
+The owner: "A lot of these tools would be useful in PDF Mode. Ideally I work
+in PDF mode, using Text mode only for psudonymization." The Tools menu used to
+keep only Notes in PDF mode (`body.pdf-mode #tools-menu > :not(#notes-btn)`);
+every tool is offered there now, and each goes to the PDF instead of the text:
+
+- **A row going to a page** (a fact's number, an objection's or a request's
+  number, an attorney-fee objection, a duplicate exhibit, a brief's page in
+  the Fact table) calls `goToExportPage(d, i)`: export `d`'s page `i`, read
+  for its `PS.pdfPageOf` (a banner page takes the next numbered page's, as a
+  note does), shown in its PDF through `pmShowPdf`. The export's pages are
+  read by the file's stamp (`exportPagesMemo`), so the text is never opened
+  behind the PDF. An export with no PDF among PDF mode's says so in a toast.
+- **A link to a PDF's page** (a placed cite, Cited pages' "from" link, ↗ PDF)
+  goes through `openPdfSrcInTab`, which in PDF mode shows the PDF here among
+  the folder's (`pmShowPdf`) rather than in a tab of its own.
+- **Above the PDF.** The PDF's frame stands at z-index 45; the Tools menu (40)
+  and a tool shown over the page (36) were under it, so the menu opened out of
+  sight there (Notes, at 60, was not). In PDF mode they stand at 55.
+- In text mode nothing changed: each still goes to the text.
+
+`test-tools-pdf-mode-screen.mjs`.

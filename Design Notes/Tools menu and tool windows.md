@@ -20,10 +20,10 @@ not overlays."
   writes `hidden` only on a change: the observer hears its own writes, and an
   unconditional write looped until the tab died.
 - **PDF mode** hides the toolbar but for its own controls; it keeps the Tools
-  button, and of the menu only Notes, the one tool that works on the PDF
-  (`body.pdf-mode #tools-menu > :not(#notes-btn)`). Hiding the Tools button
-  there left a panel shown over the page hanging from a button with no place,
-  over the PDF mode button.
+  button. Hiding it there left a panel shown over the page hanging from a
+  button with no place, over the PDF mode button. Of the menu it kept only
+  Notes until 2026-12-16; every tool is offered there now and goes to the PDF
+  (`PDF mode.md`, "The case tools in PDF mode").
 - **Home's strip.** Text blocks, Motion guide, Leftover check and PDF from
   images are under Tools (`#strip-tools-menu`), same ids. Case folder and Find
   case stay in the strip. The global keys are the desktop app's and untouched.
