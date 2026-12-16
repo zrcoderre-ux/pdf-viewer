@@ -388,8 +388,16 @@
     };
 
     const acceptText = (node) => {
-      if (!node.nodeValue || !node.nodeValue.trim()) return false;
+      if (!node.nodeValue) return false;
       const parent = node.parentElement; // null for text directly under a shadow root
+      // A blank node is skipped, except a line break in a code block: a
+      // highlighter sets each line in a span of its own with the "\n" between
+      // them, and without it the lines run together ("... 697RND Contractors,
+      // Inc. v.") and most of a boxed list of authorities went unlinked.
+      if (!node.nodeValue.trim() &&
+          !(node.nodeValue.includes("\n") && parent && parent.closest("pre"))) {
+        return false;
+      }
       if (!parent || parent.closest(SKIP_ANCESTOR)) return false;
       // Skip text in hidden subtrees (e.g. a collapsed "thinking" panel).
       // Linking it would paint a strip at the text's geometric position,
@@ -401,6 +409,23 @@
       return true;
     };
 
+    // The line of a code block a text node sits on: its nearest ancestor
+    // inside the <pre> drawn as a block. A highlighter can set each line as a
+    // block-level element with no "\n" in the text at all.
+    const lineCache = new Map();
+    const codeLineOf = (el, pre) => {
+      let line = lineCache.get(el);
+      if (line !== undefined) return line;
+      line = pre;
+      for (let e = el; e && e !== pre; e = e.parentElement) {
+        const d = getComputedStyle(e).display;
+        if (d !== "inline" && d !== "inline-block" && d !== "contents") { line = e; break; }
+      }
+      lineCache.set(el, line);
+      return line;
+    };
+    let lastCodeLine = null;
+
     const addTextNode = (node) => {
       const parent = node.parentElement;
       const block = parent.closest(BLOCK_SELECTOR) || parent;
@@ -409,8 +434,16 @@
       if (block !== currentBlock) {
         if (docText) docText += BLOCK_SEP;
         currentBlock = block;
+        lastCodeLine = null;
         segment = { start: docText.length, end: docText.length, clipEls: clipsFor(block) };
         segments.push(segment);
+      }
+      // A new line of a code block that its text does not break itself.
+      const pre = block.tagName === "PRE" ? block : null;
+      if (pre) {
+        const line = codeLineOf(parent, pre);
+        if (lastCodeLine && line !== lastCodeLine && !/\s$/.test(docText)) docText += "\n";
+        lastCodeLine = line;
       }
       const start = docText.length;
       docText += node.nodeValue;
