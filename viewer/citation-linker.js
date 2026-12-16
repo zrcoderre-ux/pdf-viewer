@@ -512,6 +512,61 @@ const ADDL_SEC_RE = new RegExp(
   "yi"
 );
 
+// The California Style Manual's subdivision tail, which sits BETWEEN the
+// sections of a list: "§§ 430.20, subds. (a), (b), 431.30, subd. (d)". It
+// names no section, so nothing is linked over it, but a chain that could not
+// step across it stopped at the first section and left "431.30" unlinked
+// (owner, 2026-12-16). Sticky, read at the chain's scan position.
+const SUBD_PART = String.raw`\([a-z0-9]+\)(?:\([a-z0-9]+\))*`;
+const SUBD_TAIL_RE = new RegExp(
+  String.raw`\s*,?\s*(?:subds?\.?|subdivisions?)\s*` + SUBD_PART +
+  String.raw`(?:(?:\s*,\s*(?:and/or|and|or|&)\s*|\s*,\s*|\s+(?:and/or|and|or|&)\s+|\s*(?:through|${DASH_CLASS})\s*)` +
+  SUBD_PART + `)*`,
+  "yi"
+);
+
+// The far end of a range of sections: "§§ 4900–4955", "sections 1150 through
+// 1179a". Read only under a plural marker, and only for a number that could
+// not be a count ("sections 1005 to 16 court days").
+const RANGE_SEC_RE = new RegExp(
+  String.raw`\s*(?:through|thru|to|${DASH_CLASS})\s*` +
+  String.raw`(?<sec>\d+(?:\.\d+)?[a-z]?(?:\([a-z0-9]+\))*)`,
+  "yi"
+);
+const PLURAL_MARK_RE = /§§|\bsections\b|\bsecs\b/i;
+function rangeEndIsSection(sec) {
+  return /\.\d|[a-z]|\(/i.test(sec) || sec.replace(/\D/g, "").length >= 3;
+}
+
+// Walk the sections chained onto a California cite that ended at `scanPos`:
+// list items ("§§ A, B, and C"), the far end of a range under a plural marker
+// ("§§ A–B"), each after any subdivision tail. `push(sec, start, end, matched)`
+// takes each one. Returns where the chain ended.
+function chainSections(text, scanPos, plural, push) {
+  while (true) {
+    SUBD_TAIL_RE.lastIndex = scanPos;
+    const tail = SUBD_TAIL_RE.exec(text);
+    const from = tail ? tail.index + tail[0].length : scanPos;
+    let cont = null;
+    if (plural) {
+      RANGE_SEC_RE.lastIndex = from;
+      cont = RANGE_SEC_RE.exec(text);
+      if (cont && !rangeEndIsSection(cont.groups.sec)) cont = null;
+    }
+    if (!cont) {
+      ADDL_SEC_RE.lastIndex = from;
+      cont = ADDL_SEC_RE.exec(text);
+    }
+    if (!cont) break;
+    const end = cont.index + cont[0].length;
+    if (startsNextCitation(text, end)) break;
+    if (endsInQuantity(text, end)) break;
+    push(cont.groups.sec, cont.index, end, cont[0].replace(/^\s+/, ""));
+    scanPos = end;
+  }
+  return scanPos;
+}
+
 // A section reference carrying no code name of its own: "§ 425.16",
 // "section 1542", "§§ 1542, 1543". Meaningless in isolation — it is resolved
 // only by the carry-over pass in findStatuteCitations, which hands it the code
@@ -1588,21 +1643,15 @@ function findStatuteCitations(text) {
     // Chained additional sections: "§§ A, B, and C" or "sections A and B".
     // The first section grabs the code-name context; subsequent sections
     // inherit the same abbreviation. Anchored via the sticky `y` flag.
-    let scanPos = m.index + m[0].length;
-    while (true) {
-      ADDL_SEC_RE.lastIndex = scanPos;
-      const cont = ADDL_SEC_RE.exec(text);
-      if (!cont || cont.index !== scanPos) break;
-      if (startsNextCitation(text, cont.index + cont[0].length)) break;
-      if (endsInQuantity(text, cont.index + cont[0].length)) break;
-      results.push({
-        kind: "statute",
-        key: `${abbrev} § ${cont.groups.sec}`,
-        span: [cont.index, cont.index + cont[0].length],
-        matchText: cont[0].replace(/^\s+/, ""),
+    chainSections(text, m.index + m[0].length, PLURAL_MARK_RE.test(m[0]),
+      (sec, start, end, matched) => {
+        results.push({
+          kind: "statute",
+          key: `${abbrev} § ${sec}`,
+          span: [start, end],
+          matchText: matched,
+        });
       });
-      scanPos = cont.index + cont[0].length;
-    }
   }
 
   // Carry-over: once a page ties a section number to a code name, later bare
@@ -1649,22 +1698,16 @@ function findStatuteCitations(text) {
       });
       // Chained sections after a carried-over reference ("§§ 1542, 1543") inherit
       // the same code, exactly as they do after a code-named cite.
-      let scanPos = e;
-      while (true) {
-        ADDL_SEC_RE.lastIndex = scanPos;
-        const cont = ADDL_SEC_RE.exec(text);
-        if (!cont || cont.index !== scanPos) break;
-        if (startsNextCitation(text, cont.index + cont[0].length)) break;
-        if (endsInQuantity(text, cont.index + cont[0].length)) break;
-        results.push({
-          kind,
-          key: `${owner.prefix} \u00a7 ${cont.groups.sec}`,
-          span: [cont.index, cont.index + cont[0].length],
-          matchText: cont[0].replace(/^\s+/, ""),
-          inheritedCode: true,
+      const scanPos = chainSections(text, e, PLURAL_MARK_RE.test(m[0]),
+        (sec, start, end, matched) => {
+          results.push({
+            kind,
+            key: `${owner.prefix} \u00a7 ${sec}`,
+            span: [start, end],
+            matchText: matched,
+            inheritedCode: true,
+          });
         });
-        scanPos = cont.index + cont[0].length;
-      }
       BARE_SEC_RE.lastIndex = scanPos;
     }
   }

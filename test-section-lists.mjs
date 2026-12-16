@@ -76,6 +76,34 @@ check("a real section is not mistaken for a quantity",
   keys("Code of Civil Procedure sections 1005 and 1013 govern."),
   ["CCP § 1005", "CCP § 1013"]);
 
+console.log("\n--- a subdivision tail between two sections ---");
+check("the reported cite: the section after 'subds. (a), (b),' is linked",
+  keys("(Code Civ. Proc., §§ 430.20, subds. (a), (b),\n431.30, subd. (d).)"),
+  ["CCP § 430.20", "CCP § 431.30"]);
+check("one subdivision, then 'and'",
+  keys("Code Civ. Proc., §§ 430.10, subd. (e), and 430.30, subd. (a)."),
+  ["CCP § 430.10", "CCP § 430.30"]);
+check("a tail with nothing after it adds nothing",
+  keys("(Code Civ. Proc., § 430.20, subd. (a).) The 431.30 answer."),
+  ["CCP § 430.20"]);
+
+console.log("\n--- a range of sections ---");
+check("the reported cite: both ends of '§§ 4900–4955'",
+  keys("Open Meeting Act (Civ. Code, §§ 4900–4955)."),
+  ["CIV § 4900", "CIV § 4955"]);
+check("a hyphen, then a further section",
+  keys("Civ. Code, §§ 4900-4955, 5000."),
+  ["CIV § 4900", "CIV § 4955", "CIV § 5000"]);
+check("'through'",
+  keys("Code of Civil Procedure sections 1150 through 1179a."),
+  ["CCP § 1150", "CCP § 1179a"]);
+check("no range under a singular marker",
+  keys("Code Civ. Proc., § 1005 - 2020 version."),
+  ["CCP § 1005"]);
+check("'to 16 court days' is not a range",
+  keys("Code of Civil Procedure sections 1005 to 16 court days."),
+  ["CCP § 1005"]);
+
 console.log("\n============================================================");
 console.log(`FAILURES: ${fails}`);
 process.exit(fails ? 1 : 0);
