@@ -186,6 +186,22 @@ console.log("\n--- a page arguing conduct reads its bare rules that way ---");
      "Cal. Rules of Court, rule 3.1300"]);
 }
 
+// A list of rules after a plural "rules" links every one, not just the first
+// (Zach, 2026-12-16: "Rules 3.1300 and 3.1354 only 3.1300 gets hyperlinked").
+console.log("\nA list of rules");
+check("bare list", ruleKeys("Rules 3.1300 and 3.1354"),
+  ["Cal. Rules of Court, rule 3.1300", "Cal. Rules of Court, rule 3.1354"]);
+check("named list, three with subdivisions",
+  ruleKeys("(Cal. Rules of Court, rules 3.1300(a), 3.1350, and 3.1354.)"),
+  ["Cal. Rules of Court, rule 3.1300", "Cal. Rules of Court, rule 3.1350",
+   "Cal. Rules of Court, rule 3.1354"]);
+check("conduct rules", ruleKeys("Rules of Professional Conduct, rules 1.7 and 1.9"),
+  ["Cal. Rules of Prof. Conduct, rule 1.7", "Cal. Rules of Prof. Conduct, rule 1.9"]);
+check("a case cite behind the comma is not a rule",
+  ruleKeys("rules 3.1300, 3 Cal.4th 1"), ["Cal. Rules of Court, rule 3.1300"]);
+check("only behind a plural", ruleKeys("rule 3.1300 and 3.1354"),
+  ["Cal. Rules of Court, rule 3.1300"]);
+
 console.log("\n" + "=".repeat(60));
 console.log(`FAILURES: ${fails}`);
 process.exit(fails ? 1 : 0);
