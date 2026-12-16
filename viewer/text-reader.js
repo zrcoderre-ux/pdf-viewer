@@ -22493,6 +22493,7 @@ const dupeBtn = $("dupe-btn"), dupePop = $("dupe-pop");
 let dupeLoad = 0, dupeTimer = null;
 const dupesStale = () => !dupes || dupes.docs !== folderDocs || dupes.seq !== unsavedSeq;
 function scheduleDupes() {
+  scheduleSsFolder(); // …and the folder's separate statements (FACT TABLE)
   clearTimeout(dupeTimer);
   dupeLoad++;
   dupes = null;
@@ -22535,6 +22536,7 @@ function closeDupePop() { if (dupePop) { dupePop.hidden = true; dupePop.replaceC
 const dupeDocName = (it) => TD.docLabel(shownDocName(it.d.name));
 /** Go to an exhibit's first page in the text, opening its document where it is not on screen. */
 async function goToDupe(it) {
+  if (pdfModeOn) { closeDupePop(); await goToExportPage(it.d, it.at); return; }
   const find = () => {
     if (!doc) return -1;
     const m = reel.find((x) => x.d === it.d);
@@ -23011,6 +23013,7 @@ function saveObjStore() {
 }
 /** The objection where it stands: its document opened where it is not, at the page it starts on. */
 async function showObjection(d, o) {
+  if (pdfModeOn) { await goToExportPage(d, o.page); return; }
   const at = () => {
     const m = reel.find((x) => x.d === d);
     return m ? m.from + o.page : fileHandle === d.handle ? o.page : -1;
@@ -24110,6 +24113,7 @@ async function ssOpenBrief(b, p) {
   const name = pdfForName(b.name);
   const src = name ? folderPdfs.find((x) => x.name === name) : null;
   if (src && p.number != null) { openPdfSrcInTab(src, p.number); return; }
+  if (pdfModeOn) { closeSs(); await goToExportPage(b.d, p.page); return; }
   const at = () => { const m = reel.find((x) => x.d === b.d); return m ? m.from + p.page : fileHandle === b.d.handle ? p.page : -1; };
   let i = doc ? at() : -1;
   closeSs();
@@ -24127,19 +24131,95 @@ function ssBriefNames(briefs) {
   });
   return out;
 }
-/** The separate statements on screen: [{ name, from, st }], one per document that holds one. */
-function ssStatements() {
+/** The separate statements on screen: [{ name, d, from, count, pages, st }], one per document that holds one. */
+function ssShownStatements() {
   if (!doc) return [];
   if (ssMemo && ssMemo.doc === doc && ssMemo.pages === doc.pages.length && ssMemo.members === reel.length) return ssMemo.list;
   const members = reel.length ? reel : [{ name: fileName, from: 0, count: doc.pages.length }];
   const list = [];
   for (const m of members) {
+    const pages = doc.pages.slice(m.from, m.from + m.count);
     let st = null;
-    try { st = SS.parseStatement(doc.pages.slice(m.from, m.from + m.count)); } catch { st = null; }
-    if (st) list.push({ name: m.name, from: m.from, count: m.count, st });
+    try { st = SS.parseStatement(pages); } catch { st = null; }
+    const d = m.d || folderDocs.find((x) => x.name === m.name) || null;
+    if (st) list.push({ name: m.name, d, from: m.from, count: m.count, pages, st });
   }
   ssMemo = { doc, pages: doc.pages.length, members: reel.length, list };
   return list;
+}
+// The case folder's separate statements, whether on screen or not (the owner,
+// 2026-12-16: "I am not seeing the Fact table tool in text mode either", with
+// an MSJ case open). The table used to be offered only for a statement among
+// the pages on screen, and the reel puts a document there only as the reading
+// reaches it; so with a brief open, or in PDF mode, the case's statement had
+// no table. Every export of the folder is read for one once the folder is
+// (as Duplicate exhibits reads them), each kept by its file's stamp.
+const ssFolder = { docs: null, list: null, seq: 0, memo: new Map() };
+let ssFolderTimer = null;
+function scheduleSsFolder() {
+  clearTimeout(ssFolderTimer);
+  ssFolder.seq++;
+  ssFolder.docs = null;
+  ssFolder.list = null;
+  ssFolder.memo = new Map();
+  refreshSsBtn();
+  if (!dirHandle || folderLight) return;
+  ssFolderTimer = setTimeout(() => { ssReadStatements(); }, 1400);
+}
+async function ssReadStatements() {
+  const docs = folderDocs, seq = ++ssFolder.seq;
+  if (ssFolder.docs !== docs) { ssFolder.docs = docs; ssFolder.memo = new Map(); }
+  const list = [];
+  let clock = await idleClock();
+  for (const d of docs) {
+    if (d.combined || d.md) continue;
+    try {
+      const e = unsavedDocs.get(d.name);
+      const file = e ? null : await d.handle.getFile();
+      const stamp = e ? "unsaved:" + e.seq : fileKeyOf(file);
+      let got = ssFolder.memo.get(d.name);
+      if (!got || got.stamp !== stamp) {
+        const pages = TD.parseExport(e ? docText(e) : await file.text()).pages;
+        let st = null;
+        try { st = SS.parseStatement(pages); } catch { st = null; }
+        got = { stamp, item: st ? { name: d.name, d, from: -1, count: 0, pages, st } : null };
+        ssFolder.memo.set(d.name, got);
+      }
+      if (got.item) list.push(got.item);
+    } catch { /* a document that cannot be read has no table here */ }
+    if (seq !== ssFolder.seq || docs !== folderDocs) return; // another read, or another folder, since
+    if (!clock || clock.timeRemaining() < SLICE_LEFT) { clock = await idleClock(); if (seq !== ssFolder.seq) return; }
+  }
+  ssFolder.list = list;
+  refreshSsBtn();
+}
+/**
+ * Every separate statement there is to table: the folder's, in its order, the
+ * copy on screen standing for its document (it carries any unsaved edit), and
+ * one on screen that is no document of the folder's after them.
+ */
+function ssStatements() {
+  const shown = ssShownStatements();
+  const folder = ssFolder.docs === folderDocs && ssFolder.list ? ssFolder.list : [];
+  if (!folder.length) return shown;
+  const list = folder.map((x) => shown.find((y) => y.name === x.name) || x);
+  for (const y of shown) if (!list.includes(y)) list.push(y);
+  return list;
+}
+/** A fact's page: in PDF mode its PDF at the page, else its export at the page, opened where it is not on screen. */
+async function ssGoToFact(cur, r) {
+  closeSs();
+  const d = cur.d;
+  if (pdfModeOn && d) { await goToExportPage(d, r.page, cur.pages); return; }
+  const at = () => {
+    if (!doc) return -1;
+    const m = reel.find((x) => (d && x.d ? x.d === d : x.name === cur.name));
+    if (m) return r.page < m.count ? m.from + r.page : -1;
+    return !reel.length && (d ? fileHandle === d.handle : fileName === cur.name) && r.page < doc.pages.length ? r.page : -1;
+  };
+  let i = at();
+  if (i < 0 && d) { if (!(await openFolderDoc(d))) return; i = at(); }
+  if (i >= 0 && doc && doc.pages[i]) goToPageFromList(doc.pages[i]);
 }
 function refreshSsBtn() {
   if (!ssBtn) return;
@@ -24263,7 +24343,7 @@ function renderSs() {
   head.append(citedEl("span", "ss-title", "Fact table"));
   if (list.length > 1) {
     const pick = citedEl("select", "ss-doc");
-    pick.title = "The separate statements on screen";
+    pick.title = "The case folder's separate statements";
     for (const x of list) pick.append(new Option(shownDocName(TD.docLabel(x.name)), x.name));
     pick.value = cur.name;
     pick.addEventListener("change", () => { ssView.name = pick.value; ssView.group = "all"; ssView.query = ""; ssView.sort = { by: "order", dir: 1 }; ssView.uncited = false; renderSs(); });
@@ -24333,8 +24413,8 @@ function renderSs() {
       const td = citedEl("td", "ss-" + f);
       if (f === "n") {
         const go = citedEl("button", "", r.n == null ? "·" : String(r.n));
-        go.title = "Go to this fact in the text";
-        go.addEventListener("click", () => { const p = doc && doc.pages[cur.from + r.page]; closeSs(); if (p) goToPageFromList(p); });
+        go.title = pdfModeOn ? "Go to this fact in its PDF" : "Go to this fact in the text";
+        go.addEventListener("click", () => { ssGoToFact(cur, r); });
         td.append(go);
         if (r.section > 0) { const part = citedEl("span", "ss-part", "part " + (r.section + 1)); part.title = "The statement's count starts again here (its additional facts)"; td.append(part); }
       } else if (f === "status") {
@@ -29369,6 +29449,9 @@ async function openPdfInTab() {
 }
 /** …and any PDF of the folder's, at a page of it (the fact table's cites). */
 async function openPdfSrcInTab(src, page) {
+  // In PDF mode a tool's link to a PDF's page shows it here, among the
+  // folder's PDFs, rather than in a tab of its own.
+  if (pdfModeOn && src && (await pmShowPdf(src.name, page))) return;
   const handle = src.handle || null;
   let shell = null;
   try { if (window.top !== window && typeof window.top.__appOpenPdf === "function") shell = window.top; } catch { /* another origin above */ }
@@ -29691,6 +29774,43 @@ async function pmShow(idx, { page = 0, end = false, auto = false } = {}) {
   return true;
 }
 
+/** In PDF mode, the PDF called `name` shown at `page` (true); false where PDF mode is off or it is not one of its PDFs. */
+async function pmShowPdf(name, page) {
+  if (!pdfModeOn || !name) return false;
+  const idx = pmList.findIndex((x) => x.name === name);
+  if (idx < 0) return false;
+  return pmShow(idx, { page: page || 1 });
+}
+// An export's pages read for their PDF page numbers, by the file's stamp: a
+// tool's row going to a page in PDF mode (goToExportPage).
+const exportPagesMemo = new Map(); // name → { stamp, pages }
+async function exportPagesOf(d) {
+  const r = await readDoc(d);
+  const had = exportPagesMemo.get(d.name);
+  if (had && had.stamp === r.stamp) return had.pages;
+  const pages = TD.parseExport(r.text).pages;
+  exportPagesMemo.set(d.name, { stamp: r.stamp, pages });
+  return pages;
+}
+/**
+ * A tool's row going to page `i` of export `d` (counted from 0, as its tool
+ * read it) while PDF mode is on: its PDF shown at the PDF page that export page
+ * stands for. A page with no number of its own (a banner) takes the next
+ * page's, as a note does (noteAtIndex). Where the export has no PDF among PDF
+ * mode's, it says so: the text is a press of 📝 Text mode away.
+ */
+async function goToExportPage(d, i, pages = null) {
+  let n = 0;
+  try {
+    const ps = pages || (await exportPagesOf(d));
+    for (let k = i; k < Math.min(ps.length, i + 3) && !n; k++) n = PS.pdfPageOf(ps[k]) || 0;
+    if (!n) for (let k = i - 1; k >= 0 && !n; k--) n = PS.pdfPageOf(ps[k]) || 0;
+  } catch { n = 0; }
+  const src = pdfOfExportDoc(d);
+  if (src && (await pmShowPdf(src.name, n || 1))) return true;
+  toast(`${TD.docLabel(shownDocName(d.name))} has no PDF in this case folder: 📝 Text mode shows it in the text.`, { error: true });
+  return false;
+}
 /** Hooks into a viewer frame: the folder find, scrolling on past either end, auto-scroll, keys. */
 function pmWire(w) {
   w.__pdfFolderFind = (dir, q) => { pmFolderFind(dir, q); return true; };
