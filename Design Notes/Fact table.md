@@ -12,7 +12,9 @@ anything: every step below is a rule over the export's text.
   so the bars line up, with a `| --- |` rule row under the first row of each
   page's grid, header or not. `rowCells` reads such a line (its gutter number
   dropped); the rule row is set aside. A statement whose table the page does
-  not rule is not written that way and has no table here.
+  not rule is not written that way: one typed as labelled running text is
+  read as below ("A statement typed as running text"); any other has no
+  table here.
 - **The columns** (`columnRoles`). A header row is one whose every cell names
   a column and none is a sentence, a cite or a numbered fact (`isHeaderRow`: a
   response run over a row says "Evidence:" too). Its words say what each
@@ -127,3 +129,34 @@ order, the copy on screen standing for its document since it carries any
 unsaved edit. A fact's number in a statement not on screen opens its document
 at the page (`ssGoToFact`); in PDF mode it shows the statement's PDF there
 (PDF mode.md, "The case tools in PDF mode"). `test-tools-pdf-mode-screen.mjs`.
+
+## A statement typed as running text (2026-12-16)
+
+The owner, of a case whose statements still had no Fact table: "the
+Plaintiff's Seperate Statement includes the contents of Defendants too". Not
+every statement is a ruled grid; many are typed fact after fact, each part
+behind a label, which PDF-Linker writes as plain lines. `parseStatement` now
+tries the grid (`parseTableStatement`), then `parseLabelledStatement`:
+
+- **Labels**, each opening its line: a fact's ("[Undisputed] [Material] Fact
+  No. N", "UMF N", "AMF N", "Additional Material Fact No. N"), "[Supporting]
+  Evidence", "Response [and Supporting Evidence] [to …]" and "Reply". A
+  party's name may stand before any of them only as a possessive ("Moving
+  Party's", "Plaintiffs'", "Defendant Acme Corp.'s"), so "Plaintiff disputes
+  Fact No. 3" is a sentence, not a fact. A line between labels belongs to the
+  part the last one opened.
+- **Bare numbers.** After a response or reply, a line opening with the next
+  number ("2. …") starts the next fact; a response's own list ("1. Undisputed
+  that …") does not, its numbers not going on from the count.
+- **Set aside:** an "Issue No. N" (or cause of action) heading, which ends the
+  fact before it; a line half the pages repeat (three or more), the running
+  title or case number; a bare page number. An all-capitals heading naming
+  additional facts, a fact label saying "additional", or the count starting
+  again at 1 starts the next part.
+- **Evidence** with no label is cut from the fact as a cell's is
+  (`splitEvidence`).
+- **A statement** only where two facts, and half of them, carry an evidence,
+  response or reply label: a brief whose lines open "UMF No. 4" is none.
+
+Written blind, from the common forms: the owner's own statement had not been
+seen when it landed. `test-separate-statement.mjs` (8).
