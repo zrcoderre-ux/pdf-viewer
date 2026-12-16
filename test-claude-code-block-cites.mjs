@@ -39,6 +39,8 @@ const SHAPES = {
     `<pre><code>${LINES.map((l) => `<span>${esc(l)}\n</span>`).join("")}</code></pre>`,
   "block-level spans with no line break":
     `<pre><code>${LINES.map((l) => `<span style="display:block">${esc(l)}</span>`).join("")}</code></pre>`,
+  "lines set with <br> between them":
+    `<p>${LINES.map(esc).join("<br>")}</p>`,
   "plain text in a message":
     `<p style="white-space:pre-wrap">${LINES.map(esc).join("\n")}</p>`,
 };
