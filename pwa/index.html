@@ -33,8 +33,15 @@
     <!-- The tools that are windows of their own, in one menu (app-web.js,
          "The strip's Tools menu"): the strip had a button for each. -->
     <span class="home-settings-box strip-tools-box">
-      <button id="strip-tools" class="strip-btn text" title="Tools: Text blocks, Motion guide, Leftover check and PDF from images" aria-haspopup="menu" aria-expanded="false"><i data-icon="more" data-icon-size="16"></i><span>Tools</span><i data-icon="chevron-down" data-icon-size="14"></i></button>
+      <button id="strip-tools" class="strip-btn text" title="Tools: the case tools of the reader in front (Fact table, Objections, Cited pages, Notes…), and Text blocks, Motion guide, Leftover check and PDF from images" aria-haspopup="menu" aria-expanded="false"><i data-icon="more" data-icon-size="16"></i><span>Tools</span><span id="strip-tools-dot" class="stm-dot" hidden></span><i data-icon="chevron-down" data-icon-size="14"></i></button>
       <div id="strip-tools-menu" class="home-menu strip-tools-menu" role="menu" hidden>
+        <div id="strip-case-tools" hidden>
+          <div class="stm-head">This case</div>
+          <div id="strip-case-list" class="stm-list"></div>
+          <label class="stm-check" title="On: a case tool opens in a window of its own, which you can put beside the page or on the other screen. Off: it opens over the page"><input type="checkbox" id="strip-tools-own" checked> Open case tools in their own window</label>
+          <hr class="stm-rule">
+        </div>
+        <div id="strip-app-head" class="stm-head" hidden>PDF+</div>
         <button id="text-blocks" class="link-btn" role="menuitem" title="Text blocks: your standard paragraphs, found by typing, their blanks filled in and put into your draft"><i data-icon="text-area" data-icon-size="16"></i><span>Text blocks</span></button>
         <button id="motion-guide" class="link-btn" role="menuitem" title="Motion guide: the steps for a kind of motion, ticked off for a hearing, with questions that lead to the steps they call for (Ctrl+Alt+G from any program while PDF+ is open)"><i data-icon="list-checks" data-icon-size="16"></i><span>Motion guide</span></button>
         <button id="leftover-check" class="link-btn" role="menuitem" title="Leftover check: copy your draft in Word or the Claude chat, then press this to list what is still in it: empty brackets, [DATE CHECK], TK, XX, unfilled blanks"><i data-icon="check-square" data-icon-size="16"></i><span>Leftover check</span></button>

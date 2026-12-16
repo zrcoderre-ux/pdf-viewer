@@ -73,3 +73,29 @@ not overlays."
   the desktop app) a click in a tool's window does not count as a click in
   the reader, so something the reader may only do on a click (a file picker,
   a new tab) can be refused from there; the desktop app has no such rule.
+
+## One Tools menu in the app (2026-12-16)
+
+The owner: "There are now two separate buttons that say Tools" (and "that
+predates today"): the strip's Tools, and the reader's 🧰 Tools a row below
+it. Inside the app the reader now hides its button and its menu
+(`body.shell-tools`, set where `window.top.__appReaderToolsChanged` exists),
+and the strip's menu lists the front tab's reader tools under **This case**,
+with the "Open case tools in their own window" box, above the app's own under
+**PDF+**. On Home or a PDF tab the section is not shown.
+
+- The strip reads the reader's buttons when the menu opens
+  (`__textReaderTools`: id, label, title, attention) and presses them there
+  (`__textReaderToolPress`), so which tools are offered, their labels and
+  what they do are decided in the reader alone; the box goes through
+  `__textReaderToolWindows`. The reader's `syncToolsMenu` tells the shell of a
+  change (`__appReaderToolsChanged(window)`), which puts the dot on the strip's
+  button for Cited pages or Duplicate exhibits wanting a look.
+- A tool shown over the page hangs under the reader's toolbar there
+  (`toolAnchor`), its button being hidden.
+- The reader opened on its own, with no app above it, keeps its own button.
+- In a browser, a tool window opened from a click in the strip may be
+  refused (the click is not the reader frame's); the panel then opens over
+  the page (fail open). The desktop app has no such rule.
+
+`test-strip-tools-screen.mjs`.

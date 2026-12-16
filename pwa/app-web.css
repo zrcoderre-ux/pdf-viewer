@@ -1352,3 +1352,12 @@ body { font-variant-numeric: tabular-nums; }
 #strip-tools[aria-expanded="true"] { background: var(--c-tab-hover); color: var(--c-text); }
 .strip-tools-menu { left: 0; right: auto; min-width: 210px; }
 .strip-tools-menu .link-btn { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+/* …with the front reader's case tools in a section of their own above the
+   app's (app-web.js, "ONE MENU"). */
+.strip-tools-menu .stm-head { padding: 6px 10px 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--c-text-3); }
+.strip-tools-menu .stm-list { display: flex; flex-direction: column; }
+.strip-tools-menu .link-btn.attention::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c-accent); margin-left: auto; }
+.strip-tools-menu .stm-check { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; color: var(--c-text-2); cursor: pointer; white-space: nowrap; }
+.strip-tools-menu .stm-rule { border: none; border-top: 1px solid var(--c-border); margin: 4px 6px; }
+#strip-tools .stm-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--c-accent); margin-left: 4px; }
+#strip-tools .stm-dot[hidden] { display: none; }

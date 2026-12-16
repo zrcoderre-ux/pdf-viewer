@@ -63,6 +63,7 @@ function updateChrome() {
   if (showHome) { renderRecent(); renderCaseFolders(); }
   else { clearTimeout(caseTimer); caseTimer = 0; }
   updateCaseStrip();
+  window.__appReaderToolsChanged?.(null); // the strip's Tools follows the tab in front
 }
 
 // ---- The case's buttons in the strip --------------------------------------
@@ -2537,13 +2538,58 @@ function setupNeeded(what, on) {
 // button in the strip; they are the same buttons, by the same ids, in a menu
 // under Tools. Their keys (Ctrl+Alt+B, Ctrl+Alt+G, Ctrl+Alt+J) are the
 // desktop app's and are untouched.
+//
+// ONE MENU (the owner, 2026-12-16: "There are now two separate buttons that
+// say Tools"): the reader had its own Tools button a row below this one, for
+// its case tools (Fact table, Objections, Cited pages, Notes…). Inside the app
+// it hides it (viewer/text-reader.js, "ONE TOOLS MENU"), and this menu lists
+// the front tab's reader tools under "This case", above the app's own, read
+// off the reader each time the menu opens (__textReaderTools) and pressed
+// there (__textReaderToolPress), so what a tool offers is decided in the
+// reader alone. The reader says when its tools change
+// (__appReaderToolsChanged), for the dot on the button.
 {
   const btn = document.getElementById("strip-tools");
   const menu = document.getElementById("strip-tools-menu");
+  const caseBox = document.getElementById("strip-case-tools");
+  const caseList = document.getElementById("strip-case-list");
+  const appHead = document.getElementById("strip-app-head");
+  const own = document.getElementById("strip-tools-own");
+  const dot = document.getElementById("strip-tools-dot");
   const shut = () => { if (menu && !menu.hidden) { menu.hidden = true; btn?.setAttribute("aria-expanded", "false"); } };
+  /** The reader in front (not Home, not a PDF tab), or null. */
+  const frontReader = () => {
+    if (homeOpen || !tabs.length) return null;
+    const t = tabs.find((x) => x.id === activeId);
+    try { const w = t && t.iframe.contentWindow; return w && typeof w.__textReaderTools === "function" ? w : null; } catch { return null; }
+  };
+  const readerTools = (w) => { try { return w ? w.__textReaderTools() || [] : []; } catch { return []; } };
+  const fillCase = () => {
+    const w = frontReader(), list = readerTools(w);
+    if (dot) dot.hidden = !list.some((t) => t.attention);
+    if (!caseBox) return;
+    caseBox.hidden = !list.length;
+    if (appHead) appHead.hidden = !list.length;
+    caseList.replaceChildren(...list.map((t) => {
+      const b = document.createElement("button");
+      b.className = "link-btn" + (t.attention ? " attention" : "");
+      b.setAttribute("role", "menuitem");
+      b.textContent = t.label;
+      b.title = t.title;
+      b.dataset.tool = t.id;
+      b.addEventListener("click", () => { try { w.__textReaderToolPress(t.id); } catch { /* the tab went */ } });
+      return b;
+    }));
+    if (own) { try { own.checked = !!w && w.__textReaderToolWindows(); } catch { own.checked = true; } }
+  };
+  window.__appReaderToolsChanged = (w) => { if (w === null || w === frontReader()) { if (menu && !menu.hidden) fillCase(); else if (dot) dot.hidden = !readerTools(frontReader()).some((t) => t.attention); } };
+  own?.addEventListener("change", () => { try { frontReader()?.__textReaderToolWindows(own.checked); } catch { /* the tab went */ } });
+  // Ticking the box leaves the menu open.
+  own?.closest("label")?.addEventListener("click", (e) => e.stopPropagation());
   btn?.addEventListener("click", (e) => {
     e.stopPropagation();
     const open = menu.hidden;
+    if (open) fillCase();
     menu.hidden = !open;
     btn.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) menu.querySelector("button:not([hidden])")?.focus();
