@@ -34,6 +34,23 @@ each time the folder is read.
   quadratic in the folder. An exhibit under `MIN_RUNS` (30) is compared with
   nothing and counted in the popup's note. The exports are the pseudonymized
   text, and one name has one stand-in through a folder, so copies read alike.
+- **A paper's own name** (`identityOf`, `namesDiffer`; owner, 2026-12-16:
+  two plaintiffs' discovery responses were listed as one document, "may be
+  substantially identical besides the caption" "and the footer"). The caption
+  is a few lines of many pages, so the words alone cannot part such papers.
+  Each exhibit's name for itself is read too: a discovery caption's
+  PROPOUNDING PARTY, RESPONDING PARTY and SET NO. (colon required, so
+  "Responding Party objects…" is no field; "ONE" and "1" are one set), and
+  its running lines (three or more words of letters in the top two or bottom
+  three lines of at least half its pages, two at least: a pleading footer's
+  title; a page number, "Page 3 of 9" or a Bates stamp is none). Two exhibits
+  are neither one document nor part of each other where a field both carry
+  differs, or both have running lines and none of one's is the other's. A
+  misread letter in a word of four or more does not make a difference
+  (`sameWords`), so an OCR slip in one copy's footer does not part two
+  copies; "set one" and "set two" are parted. Residual: two papers that name
+  themselves alike (no caption fields, no footer, or the same footer) are
+  still compared by their words alone.
 - **The button** (`scheduleDupes`, `loadDupes`). A second or so after a case
   folder is read (never a folder attached for its key alone, never a Text
   Files folder), every export but the combined file is read (`readDoc`, so

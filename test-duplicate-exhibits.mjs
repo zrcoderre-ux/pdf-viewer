@@ -104,6 +104,37 @@ const many = [];
 for (let k = 0; k < 45; k++) many.push({ runs: DE.runsOf(asLines(form.concat(words(1000 + k, 300)))) });
 check("a form's printed words do not make its copies one", DE.compare(many).groups, []);
 
+console.log("5b. two papers alike but for their caption and footer");
+// The owner (2026-12-16): two plaintiffs' discovery responses, "substantially
+// identical besides the caption and the footer", were listed as one document.
+const BODY = words(77, 900);
+const responses = (who, set, footer, slip = false) => {
+  const pages = [];
+  const cap = ["PROPOUNDING PARTY:     Defendant ORVILLE FREIGHT LLC", `RESPONDING PARTY:      Plaintiff ${who}`, `SET NO.:               ${set}`, "", "Responding Party objects to each request as overbroad."];
+  for (let k = 0; k < 6; k++) {
+    const body = asLines(BODY.slice(k * 150, (k + 1) * 150), 9, true);
+    const foot = slip && k === 2 ? footer.replace("RESPONSES", "RESP0NSES").replace("INTERROGATORIES", "INTERROGATORIFS") : footer;
+    pages.push(page(k + 2, (k === 0 ? cap : []).concat(body, ["", `- ${k + 1} -`, foot])));
+  }
+  return pages;
+};
+const footerFor = (who, set) => `PLAINTIFF ${who}'S RESPONSES TO SPECIAL INTERROGATORIES, SET ${set}`;
+const declA = [page(1, ["EXHIBIT A"]), ...responses("MARGO TELLER", "ONE", footerFor("MARGO TELLER", "ONE")),
+  page(8, ["EXHIBIT B"]), ...responses("RUFUS TELLER", "ONE", footerFor("RUFUS TELLER", "ONE"))].join("\n") + "\n";
+const declB = [page(1, ["EXHIBIT 1"]), ...responses("MARGO TELLER", "1", footerFor("MARGO TELLER", "ONE"), true),
+  page(8, ["EXHIBIT 2"]), ...responses("MARGO TELLER", "TWO", footerFor("MARGO TELLER", "TWO"))].join("\n") + "\n";
+const disc = [];
+for (const [name, text] of [["Decl A", declA], ["Decl B", declB]]) for (const e of DE.exhibitsOf(parseExport(text).pages)) disc.push({ doc: name, ident: e.ident, runs: DE.runsOf(e.lines), idn: DE.identityOf(e) });
+const dtag = (i) => `${disc[i].doc} ${disc[i].ident}`;
+check("the caption's fields are read", disc[0].idn.fields, { propounding: "defendant orville freight llc", responding: "plaintiff margo teller", set: "1" });
+check("the footer is read, not the page number", disc[0].idn.titles, ["plaintiff margo teller s responses to special interrogatories set one"]);
+check("without the names the words alone would pair them all", DE.compare(disc.map((d) => ({ runs: d.runs }))).groups.map((g) => g.members.length), [4]);
+const dres = DE.compare(disc);
+check("only the same plaintiff's same set is one document (a misread footer and SET NO. 1 for ONE too)", dres.groups.map((g) => g.members.map(dtag)), [["Decl A A", "Decl B 1"]]);
+check("…and no other pair is part of another", dres.parts, []);
+check("a sentence is no caption field", DE.identityOf({ lines: ["Responding Party objects to this request."], pages: [] }).fields, {});
+check("one edit in a long word is a misreading", [DE.sameWords("responses set one", "resp0nses set one"), DE.sameWords("set one", "set two")], [true, false]);
+
 console.log("6. the list as copied");
 check("share as words", [DE.shareText(1), DE.shareText(0.874)], ["identical text", "about 87% the same"]);
 check("pages as words", [DE.pagesText(3, 3), DE.pagesText(3, 9), DE.pagesText(null)], ["PDF p. 3", "PDF pp. 3–9", ""]);

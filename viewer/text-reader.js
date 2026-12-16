@@ -22515,12 +22515,12 @@ async function loadDupes() {
     if (mine !== dupeLoad) return;
     for (const e of DE.exhibitsOf(pages)) {
       const last = pages[e.at + e.count - 1];
-      items.push({ d, ident: e.ident, at: e.at, count: e.count, from: PS.pdfPageOf(pages[e.at]), to: PS.pdfPageOf(last), runs: DE.runsOf(e.lines) });
+      items.push({ d, ident: e.ident, at: e.at, count: e.count, from: PS.pdfPageOf(pages[e.at]), to: PS.pdfPageOf(last), runs: DE.runsOf(e.lines), idn: DE.identityOf(e) });
     }
     if (!clock || clock.timeRemaining() < SLICE_LEFT) { clock = await idleClock(); if (mine !== dupeLoad) return; }
   }
   const result = DE.compare(items);
-  for (const it of items) it.runs = null; // the sets are large and done with
+  for (const it of items) { it.runs = null; it.idn = null; } // the sets are large and done with
   if (mine !== dupeLoad) return;
   dupes = { docs, seq, items, result };
   refreshDupeBtn();
