@@ -249,14 +249,18 @@ function headerRoles(rows) {
  * ended by an empty one or a rule) given to the objection it answers: the
  * last one that started at or above the paragraph's first row, or the next
  * one where that starts within two rows below it and the last one's own
- * material has already ended.
+ * material has already ended. A paragraph above the first objection goes to
+ * it only from within two rows and inside the same drawn table: a caption
+ * boxed with │ ("Case No.: … Hearing Date: … Complaint Filed: …" in its
+ * right-hand cell) is a table read with no header, and its right-hand column
+ * stood where a Grounds column stands and was given whole to Objection 1.
  */
 function assignGrounds(tabled, cells) {
   const blocks = [];
   let open = null;
   for (const c of cells) {
     if (c.rule || !c.text) { open = null; continue; }
-    if (!open || open.seg !== c.seg) blocks.push((open = { row: c.row, seg: c.seg, text: [] }));
+    if (!open || open.seg !== c.seg) blocks.push((open = { row: c.row, seg: c.seg, tbl: c.tbl, text: [] }));
     open.text.push(c.text);
   }
   for (const b of blocks) {
@@ -266,7 +270,8 @@ function assignGrounds(tabled, cells) {
       else { next = o; break; }
     }
     if (prev && prev.seg !== b.seg && next && next.seg === b.seg && next.row - b.row <= 2) prev = null;
-    const to = next && next.seg === b.seg && next.row - b.row <= 2 && (!prev || b.row > prev.matEnd) ? next : prev || (next && next.seg === b.seg ? next : null);
+    const near = next && next.seg === b.seg && next.row - b.row <= 2;
+    const to = near && (!prev || b.row > prev.matEnd) ? next : prev || (near && next.tbl === b.tbl ? next : null);
     if (to) to.grounds += (to.grounds ? " " : "") + b.text.join(" ");
   }
 }
@@ -299,7 +304,9 @@ function readLines(lines, bare) {
   // ground's first line can stand a row above the objection it answers
   // (assignGrounds). `seg` counts the headings and prose objections between
   // tables, which a ground never crosses.
-  let rowAt = 0, seg = 0;
+  // `tbl` counts the drawn tables, so a paragraph above the first objection
+  // is never taken from another table (a boxed caption's).
+  let rowAt = 0, seg = 0, tbl = 0;
   const cells = [], tabled = [];
   const start = (n, page, mode, fresh) => {
     // The party's own numbering, in its order: the next few numbers, or a
@@ -310,7 +317,7 @@ function readLines(lines, bare) {
     else if (lastN ? !(n > lastN && n <= lastN + 5) : !fresh && n > 5) return false;
     lastN = n;
     cur = { id: set > 1 ? `${set}:${n}` : String(n), n, set, page, mode, material: "", grounds: "", source };
-    if (mode === "table") { cur.row = rowAt; cur.matEnd = rowAt; cur.seg = seg; tabled.push(cur); } else seg += 1;
+    if (mode === "table") { cur.row = rowAt; cur.matEnd = rowAt; cur.seg = seg; cur.tbl = tbl; tabled.push(cur); } else seg += 1;
     out.push(cur);
     field = "material";
     return true;
@@ -329,7 +336,7 @@ function readLines(lines, bare) {
       if (m && start(parseInt(m[1], 10), page, "table", fresh)) mat = m[2] || "";
     }
     fresh = false;
-    if (grdCol >= 0) cells.push({ row: rowAt, seg, text: (rowCells[grdCol] || "").trim() });
+    if (grdCol >= 0) cells.push({ row: rowAt, seg, tbl, text: (rowCells[grdCol] || "").trim() });
     if (cur && cur.mode === "table" && mat) { add("material", mat); cur.matEnd = rowAt; }
     rowAt += 1;
   };
@@ -344,13 +351,13 @@ function readLines(lines, bare) {
     if (RULE_RE.test(text)) {
       if (table && table.pending) settleHeader(page);
       if (/[┴└┘]/.test(text) && !/[┼├┤]/.test(text)) table = null; // its last rule
-      else if (!table || /[┬┌┐]/.test(text)) table = { pending: [] }; // its first: a header may follow
+      else if (!table || /[┬┌┐]/.test(text)) { table = { pending: [] }; tbl += 1; } // its first: a header may follow
       cells.push({ row: rowAt, seg, rule: true });
       continue;
     }
     if (BAR_RE.test(text)) {
       const cells = text.split(BAR_RE).map((c) => c.trim());
-      if (!table) table = { pending: [] };
+      if (!table) { table = { pending: [] }; tbl += 1; }
       if (table.pending) {
         table.pending.push({ cells, page });
         if (table.pending.length > 4) settleHeader(page);
