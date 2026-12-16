@@ -14,7 +14,10 @@ In addition to citation linking, the viewer supports:
   **Show another PDF on the right** (the folder); and **Close** (×). The
   button in either toolbar closes it too: in the right-hand viewer it closes
   that PDF, in the left-hand one the PDF beside it. A PDF on the right with
-  unsaved changes is asked about before it closes. In the app the split
+  unsaved changes is asked about before it closes. A page too wide for its
+  half is moved over by itself so that what is cut off is the blank margin
+  left of the line numbers, not the numbers or the words (scroll sideways to
+  see the margin; your place is then kept). In the app the split
   belongs to its tab: switching tabs or going Home hides it, coming back
   shows it, closing the tab closes it, and a tab moved to a new window
   arrives alone. In PDF mode it stays while ‹ › change the PDF on the left,
