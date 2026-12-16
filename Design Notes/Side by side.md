@@ -91,7 +91,7 @@ left margin was in. In a split (`inkLeft.split`, set by
 `INK_PAD` (8px) inside the room's left edge, or until its right edge is in
 (the scroll's end), whichever comes first. So the left margin is cut only as
 far as the right side needs, and never past the numbers; a half too narrow
-for numbers and words both keeps the numbers and loses the right.
+for numbers and words both is zoomed out (below).
 
 - **The ink's left** is the document's, not the page's, so the view does not
   move sideways from page to page: the least left edge of the margin numbers
@@ -103,6 +103,19 @@ for numbers and words both keeps the numbers and loses the right.
   again where the start moved), so a scan's is known once it is recognized.
   An exhibit behind a pleading whose text starts left of the pleading's
   numbers is cut there; the reader scrolls.
+- **Too narrow for both: zoomed out** (`fitInk`, `inkFit`). The owner, the
+  same day, of a half too narrow for the numbers and the whole line: "zoom
+  out in that case." The ink's right is the rightmost text over the same
+  pages. Where the ink (left to right, `INK_PAD` each side) is wider than the
+  half, the view is zoomed to fit it, standing at the start; the reader's
+  zoom is kept in `inkFit.base` and the view is the lesser of it and the fit,
+  asked again when the half's width changes (the frame's `resize`), when the
+  ink moves by more than 3 points (a rebuild at another zoom measures it a
+  point apart, which must not undo a reader's zoom), and when the split opens
+  or closes, so a wider half and a closed split go back to the reader's zoom.
+  The fit is never written to `localStorage` (`setZoom`'s `fit`); any zoom
+  the reader makes clears `base` and stands until the half next changes
+  width. Fit width and fit page are left alone.
 - **The reader's own place wins.** A sideways scroll to anywhere but the
   start is held as before (`takeSideways`), the far left included, so a
   reader who went back to look at the margin is not moved again by the

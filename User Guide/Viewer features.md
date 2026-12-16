@@ -17,7 +17,9 @@ In addition to citation linking, the viewer supports:
   unsaved changes is asked about before it closes. A page too wide for its
   half is moved over by itself so that what is cut off is the blank margin
   left of the line numbers, not the numbers or the words (scroll sideways to
-  see the margin; your place is then kept). In the app the split
+  see the margin; your place is then kept). A half too narrow for the numbers
+  and the whole line is zoomed out until they fit, and back to your zoom when
+  the half is wider again or side by side closes. In the app the split
   belongs to its tab: switching tabs or going Home hides it, coming back
   shows it, closing the tab closes it, and a tab moved to a new window
   arrives alone. In PDF mode it stays while ‹ › change the PDF on the left,

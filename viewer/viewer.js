@@ -2396,12 +2396,14 @@ if (splitToggleEl) splitToggleEl.addEventListener("click", toggleSideBySide);
 // The host says whether the split is open, and whether this is its second side.
 // Side by side a page wider than its half stands with its blank left margin
 // out, not its words (inkLeft, by the sideways hold).
+// A half too narrow for the numbers and the whole line is zoomed out to fit
+// them (fitInkSoon).
 const inkLeft = { split: false, numbered: new Map(), text: new Map() };
 window.__pdfViewerSplitShown = (on, second) => {
   if (inkLeft.split !== !!on) {
     inkLeft.split = !!on;
     // The viewer may be told before the hold below it has been set up.
-    try { holdSideways(); } catch { /* held when the pages land */ }
+    try { holdSideways(); fitInkSoon(); } catch { /* held when the pages land */ }
   }
   if (!splitToggleEl) return;
   splitToggleEl.setAttribute("aria-pressed", String(!!on));
@@ -3896,7 +3898,7 @@ function capturePageReference(pageNumber, textLayerDiv) {
   // margin numbers' left edge on pleading paper (whatever is printed left of
   // them, a firm's name up the margin or a watermark, is not counted), else
   // the leftmost text.
-  let textLeft = Infinity;
+  let textLeft = Infinity, textRight = -Infinity;
   const pagePts = (px) => px / (currentScale || 1);
   const paraCandidates = [];
   // Printed page-number candidates from the top and bottom margins. Each records
@@ -3908,6 +3910,8 @@ function capturePageReference(pageNumber, textLayerDiv) {
     const left = s.offsetLeft;
     const yFrac = s.offsetTop / H;
     if (t && left >= 0 && left < textLeft) textLeft = left;
+    // The right end as drawn (PDF.js stretches a span to its glyphs' width).
+    if (t) { const r = left + s.getBoundingClientRect().width; if (r > textRight) textRight = r; }
 
     const pm = t.match(/^(\d{1,3})[.)](?:\s|$)/);
     if (pm && left > lineColRight + 4 && left <= W * 0.5) {
@@ -3923,9 +3927,10 @@ function capturePageReference(pageNumber, textLayerDiv) {
   }
 
   pageStructures.set(pageNumber, { lineRows, paraCandidates, pageNumCands });
+  const right = Number.isFinite(textRight) ? pagePts(textRight) : null;
   noteInkLeft(pageNumber,
-    lineSpans.length ? pagePts(Math.min(...lineSpans.map((c) => c.left))) : null,
-    Number.isFinite(textLeft) ? pagePts(textLeft) : null);
+    lineSpans.length && right != null ? { left: pagePts(Math.min(...lineSpans.map((c) => c.left))), right } : null,
+    Number.isFinite(textLeft) ? { left: pagePts(textLeft), right } : null);
 }
 
 // Pull a page number out of a margin token. Accepts a bare integer, "Page N",
@@ -4473,20 +4478,68 @@ function sidewaysMax() {
  * pages' own units). 0 outside a split and until a page's text has landed.
  */
 const INK_PAD = 8;
+/** The document's ink, in page units: { left, right }, or null until a page's text is in. */
+function inkSpan() {
+  const from = inkLeft.numbered.size ? inkLeft.numbered : inkLeft.text;
+  if (!from.size) return null;
+  let left = Infinity, right = -Infinity;
+  for (const v of from.values()) { left = Math.min(left, v.left); right = Math.max(right, v.right); }
+  return right > left ? { left, right } : null;
+}
 function sidewaysStart() {
   if (!inkLeft.split) return 0;
-  const from = inkLeft.numbered.size ? inkLeft.numbered : inkLeft.text;
-  if (!from.size) return 0;
-  const left = Math.min(...from.values()) * currentScale - INK_PAD;
+  const ink = inkSpan();
+  if (!ink) return 0;
+  const left = ink.left * currentScale - INK_PAD;
   return Math.max(0, Math.min(sidewaysMax(), Math.round(left)));
 }
 /** A page's ink as its text landed: the start is held again where it moved. */
 function noteInkLeft(pn, numbered, text) {
   const was = sidewaysStart();
+  // A page rebuilt at another zoom measures its ink a point or so apart (the
+  // layer's pixels), which is no reason to fit again over the reader's zoom.
+  const before = inkSpan();
   if (numbered == null) inkLeft.numbered.delete(pn); else inkLeft.numbered.set(pn, numbered);
   if (text == null) inkLeft.text.delete(pn); else inkLeft.text.set(pn, text);
   if (inkLeft.split && sideways.edge === "start" && sidewaysStart() !== was) holdSideways();
+  const after = inkSpan();
+  const moved = !before !== !after || (after && (Math.abs(after.left - before.left) > 3 || Math.abs(after.right - before.right) > 3));
+  if (inkLeft.split && moved) fitInkSoon();
 }
+/**
+ * Side by side, a half too narrow for the margin numbers and the whole line
+ * is zoomed out until they fit, INK_PAD inside each side (the owner,
+ * 2026-12-16: "zoom out in that case"). The zoom the reader chose is kept in
+ * inkFit.base and is what is remembered (localStorage is not written for the
+ * fit); the view is the lesser of it and the fit, asked again whenever the
+ * half's width changes, a document's ink is known, or the split opens or
+ * closes, so a wider half zooms back in as far as the reader's own zoom and
+ * a closed split puts that zoom back. A zoom the reader makes meanwhile is
+ * theirs (setZoom clears base) and stands until the half next changes width.
+ * A fit mode already fits the whole page and is left alone.
+ */
+const inkFit = { base: null, timer: 0 };
+function fitInkSoon() {
+  clearTimeout(inkFit.timer);
+  inkFit.timer = setTimeout(fitInk, 120);
+}
+function fitInk() {
+  if (!pdfDoc || zoomMode || sideways.presenting || document.body.classList.contains("presenting")) return;
+  const base = inkFit.base ?? currentScale;
+  let want = base;
+  const ink = inkLeft.split ? inkSpan() : null;
+  if (ink) {
+    const room = availableSize().w - 2 * INK_PAD;
+    const fit = Math.floor((room / (ink.right - ink.left)) * 1000) / 1000;
+    if (fit > 0) want = Math.max(ZOOM_MIN, Math.min(base, fit));
+  }
+  if (Math.abs(want - currentScale) < 0.005) return;
+  inkFit.base = want < base - 0.0005 ? base : null;
+  // A fit is made to show the numbers to the lines' end, so it stands there.
+  if (ink && sidewaysHeld()) sideways.edge = "start";
+  setZoom(want, { fit: true });
+}
+window.addEventListener("resize", () => { if (inkLeft.split || inkFit.base != null) fitInkSoon(); });
 /** The view at scrollX `left` taken as the one to hold. */
 function takeSideways(left, room, col) {
   sideways.mid = (room.mid + left - window.scrollX - col.left) / currentScale;
@@ -4636,9 +4689,13 @@ function syncZoomLabel() {
   }
 }
 
-function setZoom(newScale, { mode = null } = {}) {
+function setZoom(newScale, { mode = null, fit = false } = {}) {
   zoomMode = mode;
-  try { localStorage.setItem("pdfViewerZoom", mode || String(newScale)); } catch { /* ok */ }
+  // The side by side fit (fitInk) is not the reader's zoom and is not remembered.
+  if (!fit) {
+    inkFit.base = null;
+    try { localStorage.setItem("pdfViewerZoom", mode || String(newScale)); } catch { /* ok */ }
+  }
   const next = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(newScale * 1000) / 1000));
   if (!pdfDoc) { currentScale = next; pendingZoomMode = mode; syncZoomLabel(); return; }
   if (Math.abs(next - currentScale) < 0.001 && pagesEl.children.length) { syncZoomLabel(); return; }
