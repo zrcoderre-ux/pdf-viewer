@@ -462,7 +462,12 @@
       let n;
       while ((n = tw.nextNode())) {
         if (n.nodeType === Node.TEXT_NODE) { if (acceptText(n)) addTextNode(n); }
-        else if (n.shadowRoot) walkRoot(n.shadowRoot);
+        else {
+          // A <br> breaks the line without a character of its own: lines of a
+          // pasted list set with <br> between them ran together ("... 536DeCastro").
+          if (n.tagName === "BR" && docText && !/\s$/.test(docText)) docText += "\n";
+          if (n.shadowRoot) walkRoot(n.shadowRoot);
+        }
       }
     };
     walkRoot(document.body);

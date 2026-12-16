@@ -128,3 +128,7 @@ node holding a line break inside a `pre` is now kept, and where the lines are
 block-level elements with no "\n" at all (`codeLineOf`), one is put between
 them in the scanned text. Test: `test-claude-code-block-cites.mjs`, which
 loads the extension into Chromium over a stand-in claude.ai page.
+
+A `<br>` between lines adds no character either, so a list set that way ran
+together the same way ("... 536DeCastro"); the walk now puts a line break in
+the scanned text at each `<br>`. Same test.
