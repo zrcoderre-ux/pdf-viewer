@@ -216,6 +216,7 @@ test-page-plan.mjs                   Node-runnable: the page-plan writer keeps t
 test-page-rotation.mjs               Node-runnable page-rotation geometry + scope tests, text layers turned in both pages
 test-rotate-range.mjs                Browser: the rotate tool's Pages… range, and the reader kept on their page through a rotate
 test-citation-memory.mjs             Node-runnable per-URL citation-memory tests (stubbed DOM)
+test-claude-code-block-cites.mjs      Browser test: a list in a claude.ai code block links case by case
 test-section-lists.mjs               Node-runnable chained section-list tests (and / or / & connectors)
 test-lead-in-names.mjs               Node-runnable party names opening with State / California / Court, writ real-party short names
 test-sentence-openers.mjs            Node-runnable sentence-opening words (Discussing, Citing, However,) kept out of case names

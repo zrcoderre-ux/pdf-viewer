@@ -119,3 +119,12 @@ On claude.ai, `content/claude-citations.js` skipped everything inside `pre`
 and `code`, so a list Claude put in a code block was never linked. Code is no
 longer skipped, and a `pre` is one block whatever spans its highlighter
 splits it into.
+
+Still only some of a boxed list linked on claude.ai after that. A code block's
+highlighter sets each line in a span of its own, with the "\n" in a blank text
+node between them, and `acceptText` skipped every blank node, so the lines
+ran together ("... 697RND Contractors, Inc. v.") and 5 of 17 linked. A blank
+node holding a line break inside a `pre` is now kept, and where the lines are
+block-level elements with no "\n" at all (`codeLineOf`), one is put between
+them in the scanned text. Test: `test-claude-code-block-cites.mjs`, which
+loads the extension into Chromium over a stand-in claude.ai page.
