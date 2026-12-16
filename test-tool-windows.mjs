@@ -124,10 +124,11 @@ try {
   };
 
   console.log("1. the Tools menu");
-  check("the bar has no button for a tool", await page.locator("#toolbar #obj-btn, #toolbar #ss-btn, #toolbar #shot-btn").count(), 0);
+  check("the bar has no button for a tool", await page.locator("#toolbar #obj-btn, #toolbar #ss-btn").count(), 0);
+  check("Screenshot is on the bar, after Print", await page.evaluate(() => document.getElementById("print-btn").nextElementSibling.id), "shot-btn");
   check("the menu is shut", await page.locator("#tools-menu").isHidden(), true);
   await page.locator("#tools-menu-btn").click();
-  check("it lists what the folder has something for", await page.locator("#tools-menu button:visible").allTextContents(), ["⚖ Objections", "🏛 Judicial notice", "🧾 Attorney fees", "📌 Notes", "📷 Screenshot"]);
+  check("it lists what the folder has something for", await page.locator("#tools-menu button:visible").allTextContents(), ["⚖ Objections", "🏛 Judicial notice", "🧾 Attorney fees", "📌 Notes"]);
   check("the first is held, for the keyboard", await page.evaluate(() => document.activeElement.id), "obj-btn");
   await page.keyboard.press("Escape");
   check("Esc shuts it", [await page.locator("#tools-menu").isHidden(), await page.locator("#tools-menu-btn").getAttribute("aria-expanded")], [true, "false"]);

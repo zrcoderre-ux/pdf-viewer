@@ -99,3 +99,11 @@ with the "Open case tools in their own window" box, above the app's own under
   the page (fail open). The desktop app has no such rule.
 
 `test-strip-tools-screen.mjs`.
+
+## Screenshot back on the bar (2026-12-16)
+
+The owner: "Move screenshot next to print out of tools." 📷 Screenshot is on
+the reader's toolbar again, right after 🖨 Print, and is no longer in the
+reader's Tools menu or the strip's "This case" section (`__textReaderTools`
+lists `TOOL_BTN_IDS` alone). Unlike Print it stays on the bar in PDF mode,
+where it was reachable through Tools before.

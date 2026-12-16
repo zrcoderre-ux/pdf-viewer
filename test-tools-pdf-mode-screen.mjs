@@ -139,8 +139,9 @@ try {
   };
   await shown(MOTION.replace(/\.txt$/, ".pdf"));
   await page.click("#tools-menu-btn");
-  const offered = await page.evaluate(() => ["ss-btn", "obj-btn", "notes-btn", "shot-btn"].filter((id) => { const b = document.getElementById(id); return !b.hidden && getComputedStyle(b).display !== "none"; }));
-  check("Fact table, Objections, Notes and Screenshot are in the menu", offered, ["ss-btn", "obj-btn", "notes-btn", "shot-btn"]);
+  const offered = await page.evaluate(() => ["ss-btn", "obj-btn", "notes-btn"].filter((id) => { const b = document.getElementById(id); return !b.hidden && getComputedStyle(b).display !== "none"; }));
+  check("Fact table, Objections and Notes are in the menu", offered, ["ss-btn", "obj-btn", "notes-btn"]);
+  check("Screenshot stays on the bar in PDF mode", await page.evaluate(() => getComputedStyle(document.getElementById("shot-btn")).display !== "none"), true);
   check("the menu stands above the PDF", await page.evaluate(() => { const r = document.getElementById("ss-btn").getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === document.getElementById("ss-btn"); }), true);
 
   console.log("3. a fact goes to its PDF page");
