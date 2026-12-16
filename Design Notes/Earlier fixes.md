@@ -86,3 +86,15 @@ site — read the comments there for the why, not just the what.
    "Local 12 (AFL)") still crosses. The same fix went into workup-search's
    `_ends_citation` and the Word macro's `CaseNameLeftEdge`. Tests in
    `test-cite-after-short-name.mjs`.
+
+## Section lists across a subdivision tail, and ranges (2026-12-16)
+
+Only the first section was linked in "(Code Civ. Proc., §§ 430.20, subds.
+(a), (b), 431.30, subd. (d).)" and in "(Civ. Code, §§ 4900–4955)". The chain
+behind a California cite (`chainSections` in `viewer/citation-linker.js`, now
+the one loop for a code-named cite and a carried-over bare one) steps across a
+Style Manual subdivision tail (`SUBD_TAIL_RE`) and links the far end of a
+range (`RANGE_SEC_RE`). A range is read only under a plural marker and only
+for a number that could be a section (three digits, a decimal or a letter).
+The tail itself and the sections inside a range are not linked. PDF-Linker's
+`find_statute_citations` has the same change. Tests: `test-section-lists.mjs`.
