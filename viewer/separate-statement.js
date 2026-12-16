@@ -178,6 +178,115 @@ const foldHead = (cells) => cells.map((c) => c.replace(/\s+/g, " ").trim().toLow
  * some other table.
  */
 export function parseStatement(pages) {
+  return parseTableStatement(pages) || parseLabelledStatement(pages);
+}
+
+// ── A statement typed as running text ──────────────────────────────────────
+//
+// The owner (2026-12-16), of a case whose statements had no Fact table: not
+// every statement is a ruled grid. Many are typed fact after fact, each part
+// behind a label of its own, and PDF-Linker writes those as plain lines:
+//
+//    5  UNDISPUTED MATERIAL FACT NO. 1:
+//    6  Harrowgate contracted to renovate the Property on March 3, 2025.
+//    7  SUPPORTING EVIDENCE: Wrenfield Decl., ¶ 4.
+//    8  PLAINTIFF'S RESPONSE AND SUPPORTING EVIDENCE:
+//    9  Undisputed.
+//
+// parseLabelledStatement reads those labels: a fact's ("[Undisputed]
+// [Material] Fact No. N", "UMF N", "Additional Material Fact No. N", a party's
+// name before any of them), "[Supporting] Evidence", "Response" and "Reply"
+// (a party's name before either). A line between them belongs to the part the
+// last label opened. After a response, a line opening with the next number
+// ("2. …") starts the next fact, for statements that number their facts bare.
+// An "Issue No. N" heading ends the fact before it and starts none. A line
+// every page repeats (the running title, the case number) and a bare page
+// number are set aside. It is a statement only where two facts carry a
+// response or evidence label: a brief whose line opens "UMF No. 4" is none.
+
+const GUTTER_RE = /^\s*\d{1,2}(?:\s{2,}|$)/;
+// A party's name before a label ends in a possessive: "Moving Party's",
+// "Defendant Acme Corp.'s", "Plaintiffs'". Anything else before it ("Plaintiff
+// disputes Fact No. 3") is a sentence, not a label.
+const PARTY_LEAD = "(?:(?:the\\s+)?(?:[A-Za-z.&,-]+\\s+){0,4}?[A-Za-z.&-]+(?:['’]s|s['’])\\s+)?";
+const FACT_LABEL_RE = new RegExp("^" + PARTY_LEAD + "(additional\\s+)?(?:(?:undisputed|disputed)\\s+)?(?:material\\s+)?facts?\\s*(?:no\\.?|number|#)\\s*(\\d{1,4})\\b\\s*[:.)\\-–—]?\\s*(.*)$", "i");
+const FACT_ABBREV_RE = /^(?:(?:moving|opposing)\s+party'?s\s+)?((?:[PD]?A|PA|DA)MF|[PD]?UMF|SSUF|UF|AF)\s*(?:no\.?|#)?\s*(\d{1,4})\b\s*[:.)\-–—]?\s*(.*)$/i;
+const EVIDENCE_LINE_RE = new RegExp("^" + PARTY_LEAD + "(?:supporting\\s+)?evidence(?:\\s+in\\s+support(?:\\s+thereof)?)?\\s*(?::\\s*(.*)|$)", "i");
+const RESPONSE_LINE_RE = new RegExp("^" + PARTY_LEAD + "respon[sc]e(?:\\s+(?:and|&)\\s+(?:supporting\\s+)?evidence)?(?:\\s+to\\s+[^:]{0,60})?\\s*(?::\\s*(.*)|$)", "i");
+const REPLY_LINE_RE = new RegExp("^" + PARTY_LEAD + "reply(?:\\s+(?:and|&)\\s+(?:supporting\\s+)?evidence)?(?:\\s+to\\s+[^:]{0,60})?\\s*(?::\\s*(.*)|$)", "i");
+const ISSUE_LINE_RE = /^(?:issue|cause\s+of\s+action|claim)\s+(?:no\.?\s*)?(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten)\b/i;
+const ADDITIONAL_HEAD_RE = /^(?=.*\bADDITIONAL\b)(?=.*\bFACTS?\b)[^a-z]*$/;
+const PAGE_NUMBER_RE = /^[-–—\s]*(?:page\s+)?\d{1,4}(?:\s+of\s+\d{1,4})?[-–—\s]*$/i;
+const BARE_FACT_RE = /^(\d{1,4})\s*[.)]\s+(\S.*)$/;
+const lineText = (l) => String(l || "").replace(GUTTER_RE, "").replace(/\s+/g, " ").trim();
+const foldRun = (t) => t.toLowerCase().replace(/\d+/g, "#");
+
+/** The statement in `pages` typed as labelled running text (above), or null: the shape parseStatement returns. */
+export function parseLabelledStatement(pages) {
+  const list = pages || [];
+  // What every page repeats: a running title or footer, not a part of a fact.
+  const onPages = new Map();
+  for (const p of list) {
+    const seen = new Set();
+    for (const l of (p && p.lines) || []) { const t = lineText(l); if (t) seen.add(foldRun(t)); }
+    for (const t of seen) onPages.set(t, (onPages.get(t) || 0) + 1);
+  }
+  const running = (t) => list.length >= 3 && (onPages.get(foldRun(t)) || 0) >= Math.max(3, Math.ceil(list.length / 2));
+  const sections = [];
+  const rows = [];
+  let row = null, field = null, sec = -1, lastN = null, labelled = 0;
+  const newSection = () => { sections.push({ header: null, roles: new Set(["fact"]) }); sec = sections.length - 1; lastN = null; };
+  const put = (f, text) => {
+    if (!row || !text) return;
+    const had = row[f];
+    row[f] = !had ? text : /[A-Za-z]-$/.test(had) && /^[a-z]/.test(text) ? had.slice(0, -1) + text : had + " " + text;
+  };
+  const close = () => { if (row && (row.evidence || row.response || row.reply)) labelled++; row = null; field = null; };
+  const open = (n, additional, text, pi) => {
+    close();
+    if (sec < 0 || (additional && !sections[sec].additional) || (lastN != null && n === 1 && lastN > 1)) {
+      newSection();
+      sections[sec].additional = !!additional;
+    }
+    row = { n, section: sec, page: pi, fact: "", evidence: "", response: "", reply: "" };
+    rows.push(row);
+    lastN = n;
+    field = "fact";
+    put("fact", text);
+  };
+  list.forEach((p, pi) => {
+    for (const raw of (p && p.lines) || []) {
+      const t = lineText(raw);
+      if (!t || PAGE_NUMBER_RE.test(t) || running(t) || /^\|/.test(t)) continue;
+      let m;
+      if ((m = FACT_LABEL_RE.exec(t))) { open(Number(m[2]), !!m[1], m[3], pi); continue; }
+      if ((m = FACT_ABBREV_RE.exec(t))) { open(Number(m[2]), /A/i.test(m[1].replace(/^[PD]/i, "").charAt(0)), m[3], pi); continue; }
+      if (ISSUE_LINE_RE.test(t)) { close(); continue; }
+      if (ADDITIONAL_HEAD_RE.test(t) && /[A-Z]{3}/.test(t)) { close(); newSection(); sections[sec].additional = true; continue; }
+      if (!row) continue;
+      if ((m = EVIDENCE_LINE_RE.exec(t)) && field !== "response" && field !== "reply") { field = "evidence"; sections[sec].roles.add("evidence"); put("evidence", m[1] || ""); continue; }
+      if ((m = REPLY_LINE_RE.exec(t))) { field = "reply"; sections[sec].roles.add("reply"); put("reply", m[1] || ""); continue; }
+      if ((m = RESPONSE_LINE_RE.exec(t))) { field = "response"; sections[sec].roles.add("response"); put("response", m[1] || ""); continue; }
+      if ((field === "response" || field === "reply") && (m = BARE_FACT_RE.exec(t)) && Number(m[1]) === (lastN || 0) + 1) { open(Number(m[1]), false, m[2], pi); continue; }
+      put(field, t);
+    }
+  });
+  close();
+  if (rows.length < 2 || labelled < 2 || labelled * 2 < rows.length) return null;
+  const hasResponse = sections.some((s) => s.roles.has("response"));
+  const hasReply = sections.some((s) => s.roles.has("reply"));
+  const out = rows.map((r, i) => {
+    // No "Evidence" label: the fact's evidence is cut from it as a cell's is.
+    const cut = r.evidence ? { fact: r.fact, evidence: r.evidence } : splitEvidence(r.fact);
+    const answered = sections[r.section].roles.has("response");
+    return { id: i, n: r.n, section: r.section, page: r.page, fact: cut.fact, evidence: cut.evidence, response: r.response, reply: r.reply, status: answered ? responseStatus(r.response) : null };
+  });
+  const ORDER = ["number", "fact", "evidence", "response", "reply"];
+  return { sections: sections.map((s) => ({ header: null, roles: ORDER.filter((x) => x === "number" || s.roles.has(x)) })), rows: out, hasResponse, hasReply };
+}
+
+/** A statement's ruled grid, as PDF-Linker folds it into lines of cells (top of the file), or null. */
+function parseTableStatement(pages) {
   const sections = [];
   const rows = [];
   let sec = -1, last = null, lastN = null;
