@@ -22320,9 +22320,43 @@ function syncToolsMenu() {
   const set = (el, hidden) => { if (el.hidden !== hidden) el.hidden = hidden; };
   set($("tools-menu-none"), shown.length > 0);
   set($("tools-menu-count"), !shown.some((b) => b.id === "dupe-btn" || b.classList.contains("attention")));
+  // The app's strip carries this menu too (ONE TOOLS MENU): told of a change.
+  try { if (shellTools()) window.top.__appReaderToolsChanged(window); } catch { /* another origin above */ }
 }
-/** Where a tool shown over the page hangs: under the Tools button. */
-const toolAnchor = () => toolsMenuBtn.getBoundingClientRect();
+// ── ONE TOOLS MENU: inside the app, the strip's Tools holds these ───────────
+//
+// The owner (2026-12-16): "There are now two separate buttons that say
+// Tools" — the app's strip had one (Text blocks, Motion guide, Leftover check,
+// PDF from images) and the reader another, a row below it. Inside the app
+// the reader's button is hidden (body.shell-tools) and the strip's menu lists
+// this reader's tools under "This case" (pwa/app-web.js, "The strip's Tools
+// menu"), read off the buttons here by __textReaderTools and pressed through
+// __textReaderToolPress: the same buttons, so what each offers and does is
+// decided here alone. The reader opened on its own (a browser tab, no app
+// above it) keeps its own button.
+function shellTools() {
+  try { return window.top !== window && typeof window.top.__appReaderToolsChanged === "function"; } catch { return false; }
+}
+if (shellTools()) document.body.classList.add("shell-tools");
+/** The tools this reader offers now, in the menu's order: [{ id, label, title, attention }]. */
+window.__textReaderTools = () => [...TOOL_BTN_IDS, "shot-btn"].map($).filter((b) => b && !b.hidden).map((b) => ({
+  id: b.id, label: b.textContent.trim(), title: b.title || "", attention: b.id === "dupe-btn" || b.classList.contains("attention"),
+}));
+/** A tool's button pressed from the app's menu; false where it is not offered. */
+window.__textReaderToolPress = (id) => {
+  const b = [...TOOL_BTN_IDS, "shot-btn"].includes(id) ? $(id) : null;
+  if (!b || b.hidden) return false;
+  b.click();
+  return true;
+};
+/** "Open tools in their own window", read (no argument) or set. */
+window.__textReaderToolWindows = (on) => {
+  const own = $("tools-own-window");
+  if (on === true || on === false) { if (own) { own.checked = on; own.dispatchEvent(new Event("change")); } }
+  return own ? own.checked : toolWindowsOn();
+};
+/** Where a tool shown over the page hangs: under the Tools button (inside the app, where it is hidden, under the toolbar). */
+const toolAnchor = () => (document.body.classList.contains("shell-tools") ? $("toolbar") : toolsMenuBtn).getBoundingClientRect();
 if (toolsMenuBtn && toolsMenu) {
   toolsMenuBtn.addEventListener("click", () => { if (toolsMenu.hidden) openToolsMenu(); else closeToolsMenu(); });
   // After the tool's own handler has run: the menu goes, the tool stays.

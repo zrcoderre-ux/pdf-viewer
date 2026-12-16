@@ -1456,6 +1456,9 @@ body.editing .page-body.free .line.rl .rb { cursor: col-resize; }
    with its scroll and its overlays measured at no size. */
 #pdf-mode iframe[hidden] { display: block; visibility: hidden; pointer-events: none; }
 body.pdf-mode #toolbar > :not(#pdf-mode-btn):not(#pm-controls):not(#tools-menu-btn):not(.spacer) { display: none; }
+/* Inside the app the strip's Tools menu holds the case tools (text-reader.js,
+   "ONE TOOLS MENU"): no second Tools button a row below it. */
+body.shell-tools #tools-menu-btn, body.shell-tools #tools-menu { display: none !important; }
 /* Every tool works in PDF mode (the owner, 2026-12-16): the Tools menu and a
    tool shown over the page stand above the PDF's frame, which sits over the
    text at z-index 45. (Notes already stood at 60.) */
