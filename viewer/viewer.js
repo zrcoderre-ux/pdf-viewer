@@ -2034,6 +2034,8 @@ function resetForNewDocument() {
   // New document → in one column it opens at its left edge (scrollX 0),
   // where a pleading's line numbers are.
   Object.assign(sideways, { mid: 0, edge: "start" });
+  inkLeft.numbered.clear();
+  inkLeft.text.clear();
   // Clear stashed bytes from any prior PDF. If the new load fails, the
   // Download button has nothing stale to save.
   pdfBytes = null;
@@ -2392,7 +2394,15 @@ async function toggleSideBySide() {
 }
 if (splitToggleEl) splitToggleEl.addEventListener("click", toggleSideBySide);
 // The host says whether the split is open, and whether this is its second side.
+// Side by side a page wider than its half stands with its blank left margin
+// out, not its words (inkLeft, by the sideways hold).
+const inkLeft = { split: false, numbered: new Map(), text: new Map() };
 window.__pdfViewerSplitShown = (on, second) => {
+  if (inkLeft.split !== !!on) {
+    inkLeft.split = !!on;
+    // The viewer may be told before the hold below it has been set up.
+    try { holdSideways(); } catch { /* held when the pages land */ }
+  }
   if (!splitToggleEl) return;
   splitToggleEl.setAttribute("aria-pressed", String(!!on));
   splitToggleEl.title = !on ? "Side by side — open a second PDF beside this one"
@@ -3882,6 +3892,12 @@ function capturePageReference(pageNumber, textLayerDiv) {
   const lineColRight = lineSpans.length
     ? Math.max(...lineSpans.map((c) => c.left + (c.s.offsetWidth || 0)))
     : 0;
+  // Where the page's ink starts, for the sideways hold side by side: the
+  // margin numbers' left edge on pleading paper (whatever is printed left of
+  // them, a firm's name up the margin or a watermark, is not counted), else
+  // the leftmost text.
+  let textLeft = Infinity;
+  const pagePts = (px) => px / (currentScale || 1);
   const paraCandidates = [];
   // Printed page-number candidates from the top and bottom margins. Each records
   // its number, band, and x-fraction; finalizeReferenceStructure finds the slot
@@ -3891,6 +3907,7 @@ function capturePageReference(pageNumber, textLayerDiv) {
     const t = (s.textContent || "").trim();
     const left = s.offsetLeft;
     const yFrac = s.offsetTop / H;
+    if (t && left >= 0 && left < textLeft) textLeft = left;
 
     const pm = t.match(/^(\d{1,3})[.)](?:\s|$)/);
     if (pm && left > lineColRight + 4 && left <= W * 0.5) {
@@ -3906,6 +3923,9 @@ function capturePageReference(pageNumber, textLayerDiv) {
   }
 
   pageStructures.set(pageNumber, { lineRows, paraCandidates, pageNumCands });
+  noteInkLeft(pageNumber,
+    lineSpans.length ? pagePts(Math.min(...lineSpans.map((c) => c.left))) : null,
+    Number.isFinite(textLeft) ? pagePts(textLeft) : null);
 }
 
 // Pull a page number out of a margin token. Accepts a bare integer, "Page N",
@@ -4441,10 +4461,38 @@ function sidewaysMax() {
   const s = document.scrollingElement || document.documentElement;
   return Math.max(0, s.scrollWidth - s.clientWidth);
 }
+/**
+ * Side by side, where the "start" edge is: each viewer has half the window,
+ * and a page wider than its half at scrollX 0 has its words cut off at the
+ * right while the blank margin left of a pleading's line numbers is shown.
+ * So the page is moved over until its ink starts at the room's left edge
+ * (INK_PAD short of it), or until its right edge is in, whichever comes
+ * first: what is cut is the left margin, never the numbers. The ink's left
+ * is the document's: the least over its pages with margin numbers, or over
+ * every page where none has them (inkLeft, from capturePageReference; in the
+ * pages' own units). 0 outside a split and until a page's text has landed.
+ */
+const INK_PAD = 8;
+function sidewaysStart() {
+  if (!inkLeft.split) return 0;
+  const from = inkLeft.numbered.size ? inkLeft.numbered : inkLeft.text;
+  if (!from.size) return 0;
+  const left = Math.min(...from.values()) * currentScale - INK_PAD;
+  return Math.max(0, Math.min(sidewaysMax(), Math.round(left)));
+}
+/** A page's ink as its text landed: the start is held again where it moved. */
+function noteInkLeft(pn, numbered, text) {
+  const was = sidewaysStart();
+  if (numbered == null) inkLeft.numbered.delete(pn); else inkLeft.numbered.set(pn, numbered);
+  if (text == null) inkLeft.text.delete(pn); else inkLeft.text.set(pn, text);
+  if (inkLeft.split && sideways.edge === "start" && sidewaysStart() !== was) holdSideways();
+}
 /** The view at scrollX `left` taken as the one to hold. */
 function takeSideways(left, room, col) {
   sideways.mid = (room.mid + left - window.scrollX - col.left) / currentScale;
-  sideways.edge = left <= 1 ? "start" : left >= sidewaysMax() - 1 ? "end" : null;
+  const start = sidewaysStart();
+  // Left of the start is the reader's own look at the margin, and is kept.
+  sideways.edge = Math.abs(left - start) <= 1 ? "start" : left >= sidewaysMax() - 1 ? "end" : null;
 }
 /** Put the remembered part of the column back in the middle of the room, or at its edge. */
 function holdSideways() {
@@ -4456,7 +4504,7 @@ function holdSideways() {
   sideways.sig = sidewaysSig(room, col);
   if (col.width > room.width + 1) {
     const max = sidewaysMax();
-    const want = sideways.edge === "start" ? 0 : sideways.edge === "end" ? max
+    const want = sideways.edge === "start" ? sidewaysStart() : sideways.edge === "end" ? max
       : Math.max(0, Math.min(max, Math.round(window.scrollX + col.left + sideways.mid * currentScale - room.mid)));
     // Sideways only: the vertical place is the reader's, and auto-scroll
     // tells its own writes from the reader's by it.

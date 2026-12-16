@@ -74,6 +74,43 @@ pointer is not lost to one. Double-click halves. The fraction is kept in
 `localStorage` (`pdfSplitAt`), between 0.2 and 0.8. Each viewer refits on its
 own resize, as it does for a window.
 
+## Where a page stands sideways (`sidewaysStart` in `viewer.js`)
+
+The owner, 2026-12-16: "side by side in pdf mode should automatically adjust
+the positioning so that no words are cut off, moving the pdf over such that
+it is the white margin, to the left of the pleading numbers that is cut off
+(any watermark or letters in that margin can be cut off, but not the margin
+numbers themselves)."
+
+Each viewer has half the window, so at a zoom that is not a fit the page is
+wider than its room, and at scrollX 0 (where a new document stands, edge
+"start" of the sideways hold) the words at the right were out while the blank
+left margin was in. In a split (`inkLeft.split`, set by
+`__pdfViewerSplitShown`, so both sides and every host) the "start" edge is
+`sidewaysStart()` instead of 0: the page is moved over until its ink is
+`INK_PAD` (8px) inside the room's left edge, or until its right edge is in
+(the scroll's end), whichever comes first. So the left margin is cut only as
+far as the right side needs, and never past the numbers; a half too narrow
+for numbers and words both keeps the numbers and loses the right.
+
+- **The ink's left** is the document's, not the page's, so the view does not
+  move sideways from page to page: the least left edge of the margin numbers
+  over the pages that have them (`detectLineNumberSpans`, already read by
+  `capturePageReference`; a firm's name up the margin or a watermark left of
+  them is not counted), or, where no page has them, of every page's text.
+  Kept in page units in `inkLeft.numbered` / `inkLeft.text`, emptied at a new
+  document, filled as each page's text lands (`noteInkLeft`, which holds
+  again where the start moved), so a scan's is known once it is recognized.
+  An exhibit behind a pleading whose text starts left of the pleading's
+  numbers is cut there; the reader scrolls.
+- **The reader's own place wins.** A sideways scroll to anywhere but the
+  start is held as before (`takeSideways`), the far left included, so a
+  reader who went back to look at the margin is not moved again by the
+  divider. Outside a split the start is 0, as it was. A fit zoom never has a
+  page wider than its room.
+
+The test is `test-split-margin.mjs`.
+
 ## The card
 
 `begin()` opens the split at once with the card (`.pdf-split-pick`) where the
