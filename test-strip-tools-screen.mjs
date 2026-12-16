@@ -119,7 +119,7 @@ try {
   await shell.click("#strip-tools");
   check("a case section", await sectionShown(shell), true);
   const got = await items(shell);
-  check("the case tools first, then the app's", [got.includes("▦ Fact table"), got.includes("⚖ Objections"), got.includes("📷 Screenshot"), got.slice(-4)], [true, true, true, ["Text blocks", "Motion guide", "Leftover check", "PDF from images"]]);
+  check("the case tools first, then the app's", [got.includes("▦ Fact table"), got.includes("⚖ Objections"), !got.includes("📷 Screenshot"), got.slice(-4)], [true, true, true, ["Text blocks", "Motion guide", "Leftover check", "PDF from images"]]);
   check("…headed apart", await shell.evaluate(() => [...document.querySelectorAll("#strip-tools-menu .stm-head")].filter((h) => !h.hidden).map((h) => h.textContent)), ["This case", "PDF+"]);
   check("the own-window box follows the reader's", await shell.evaluate(() => document.getElementById("strip-tools-own").checked), false);
 

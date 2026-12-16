@@ -22339,12 +22339,12 @@ function shellTools() {
 }
 if (shellTools()) document.body.classList.add("shell-tools");
 /** The tools this reader offers now, in the menu's order: [{ id, label, title, attention }]. */
-window.__textReaderTools = () => [...TOOL_BTN_IDS, "shot-btn"].map($).filter((b) => b && !b.hidden).map((b) => ({
+window.__textReaderTools = () => TOOL_BTN_IDS.map($).filter((b) => b && !b.hidden).map((b) => ({
   id: b.id, label: b.textContent.trim(), title: b.title || "", attention: b.id === "dupe-btn" || b.classList.contains("attention"),
 }));
 /** A tool's button pressed from the app's menu; false where it is not offered. */
 window.__textReaderToolPress = (id) => {
-  const b = [...TOOL_BTN_IDS, "shot-btn"].includes(id) ? $(id) : null;
+  const b = TOOL_BTN_IDS.includes(id) ? $(id) : null;
   if (!b || b.hidden) return false;
   b.click();
   return true;
