@@ -793,11 +793,13 @@ body.dragging.has-tabs:not(.home-open) #tab-views::after {
 /* The bar holds the title and the settings, the opening buttons now in the strip. */
 .home-app .home-top h1 { flex: 1; }
 
-/* The Folders list only while a hearing marked done is still in Downloads
-   (app-web.js, showFoldersList); the foot stays. */
-.home-tree.folders-idle > .recent-head,
-.home-tree.folders-idle > .tree-list,
-.home-tree.folders-idle > .tree-hint { display: none; }
+/* The Folders sidebar only while a hearing marked done is still in Downloads
+   (app-web.js, showFoldersList); otherwise its foot stands under the
+   hearings, in a row, its help opening in place. */
+.home-app.no-folders > .home-tree { display: none; }
+.home-main > .home-foot { margin-top: 32px; padding: 14px 0 0; max-width: var(--work-max, 1560px); flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 10px 28px; }
+.home-main > .home-foot .home-more[open] { flex: 1 0 100%; }
+.home-main > .home-foot .home-more[open] .home-more-body { position: static; width: auto; max-width: 900px; max-height: none; box-shadow: none; margin-top: 8px; }
 
 /* The sidebar's foot (app-web.js, footAbout): PDF+'s version, updates and
    app files, and how Home works, at the bottom left. */

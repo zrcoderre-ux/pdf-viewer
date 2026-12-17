@@ -1437,15 +1437,20 @@ async function browserPart() {
     check("…one marked done and still in Downloads: marked, to be filed", await roeRowB.evaluate((r) => [r.classList.contains("in-downloads"), !!r.querySelector(".ci-dl-chip")]), [true, true]);
     check("…one not in Downloads is not", await janeRowB.evaluate((r) => r.classList.contains("in-downloads")), false);
     // The owner (2026-12-17): the Folders list only "when there is a tentative marked done that is still in downloads".
-    const foldersUp = () => shell.evaluate(() => { const t = document.getElementById("folder-tree"); return [!t.classList.contains("folders-idle"), !!document.getElementById("tree-list").getClientRects().length, !!document.getElementById("home-foot").getClientRects().length]; });
-    check("a done case still in Downloads: the Folders list is up", await foldersUp(), [true, true, true]);
+    // …and with none, the whole sidebar goes, its foot moved under the hearings (the owner, same day).
+    const foldersUp = () => shell.evaluate(() => { const t = document.getElementById("folder-tree"), f = document.getElementById("home-foot"); return [!!t.getClientRects().length, !!f.getClientRects().length && !!f.querySelector(".home-more"), f.parentElement === t ? "sidebar" : f.parentElement.className]; });
+    check("a done case still in Downloads: the Folders sidebar is up, its foot in it", await foldersUp(), [true, true, "sidebar"]);
     await pick(roeRowB);
     await roeRowB.locator(".ci-done").click();
-    await shell.waitForFunction(() => document.getElementById("folder-tree").classList.contains("folders-idle"), null, { timeout: 10000 });
-    check("…none: the Folders list goes, the sidebar's foot stays", await foldersUp(), [false, false, true]);
+    await shell.waitForFunction(() => document.querySelector(".home-app").classList.contains("no-folders"), null, { timeout: 10000 });
+    check("…none: the sidebar goes, its foot under the hearings", await foldersUp(), [false, true, "home-main"]);
+    await shell.click("#home-foot .home-more summary");
+    check("…where the help opens in place, in the page", await shell.evaluate(() => { const b = document.querySelector("#home-foot .home-more-body").getBoundingClientRect(), h = document.getElementById("hearings").getBoundingClientRect(); return [getComputedStyle(document.querySelector("#home-foot .home-more-body")).position, b.top >= h.bottom]; }), ["static", true]);
+    await shell.click("#home-foot .home-more summary");
+    if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home without the Folders sidebar.png"), fullPage: true });
     await roeRowB.locator(".ci-done").click();
-    await shell.waitForFunction(() => !document.getElementById("folder-tree").classList.contains("folders-idle") && [...document.querySelectorAll("#hearing-list .hearing-row")].some((r) => r.textContent.includes("23STCV04444") && r.querySelector(".ci-dl-chip")), null, { timeout: 10000 });
-    check("…marked done again: back", await foldersUp(), [true, true, true]);
+    await shell.waitForFunction(() => !document.querySelector(".home-app").classList.contains("no-folders") && [...document.querySelectorAll("#hearing-list .hearing-row")].some((r) => r.textContent.includes("23STCV04444") && r.querySelector(".ci-dl-chip")), null, { timeout: 10000 });
+    check("…marked done again: back, the foot with it", await foldersUp(), [true, true, "sidebar"]);
     // The ruling it asks for again, put by: later steps count the ones open.
     await shell.click('#hearing-list .hearing-ruling:not([hidden]) .note-btns .link-btn:text-is("Cancel")');
     await shell.keyboard.press("Escape");
