@@ -790,11 +790,16 @@ fileInput.addEventListener("change", () => {
 });
 
 // Drag and drop anywhere on the shell.
+const dragHasFiles = (e) => !!e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files");
 ["dragenter", "dragover"].forEach((ev) =>
   document.addEventListener(ev, (e) => {
     e.preventDefault();
     // A case folder dragged from Home onto the Folders list is no file drop.
     if (caseDrag) { if (e.dataTransfer) e.dataTransfer.dropEffect = "none"; return; }
+    // Only files from outside the app open as tabs. A row dragged to put
+    // PDFs or pages in order is no file, and must not raise "Drop to open
+    // in a new tab" over the document (owner, 2026-12-17).
+    if (!dragHasFiles(e)) return;
     document.body.classList.add("dragging");
   })
 );

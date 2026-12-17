@@ -5686,7 +5686,12 @@ function markDocAlertsNow() {
 }
 
 // Drag and drop.
-["dragenter", "dragover"].forEach((ev) => document.addEventListener(ev, (e) => { e.preventDefault(); document.body.classList.add("dragging"); }));
+// Only a drag carrying files marks the page: a row dragged to put documents
+// or pages in order is no file to open (owner, 2026-12-17).
+["dragenter", "dragover"].forEach((ev) => document.addEventListener(ev, (e) => {
+  if (!e.dataTransfer || ![...(e.dataTransfer.types || [])].includes("Files")) return;
+  e.preventDefault(); document.body.classList.add("dragging");
+}));
 ["dragleave", "drop"].forEach((ev) => document.addEventListener(ev, (e) => { e.preventDefault(); if (ev === "dragleave" && e.relatedTarget) return; document.body.classList.remove("dragging"); }));
 document.addEventListener("drop", (e) => {
   const dt = e.dataTransfer;
