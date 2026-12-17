@@ -1664,6 +1664,7 @@ async function renderCaseFoldersNow() {
   rowsShown = [...shown, ...hv.matched];
   showDownloadsLink(dl, dlState);
   renderTree(dl, dlState);
+  showFoldersList(hv.items);
   try { await renderHearings(sheet, hv, dlState, now, line); } catch (e) { console.warn(e); }
   // Hidden where every folder is on a hearing's row; listed as before where no sheet is linked.
   section.hidden = !shown.length && sheet.state !== "none";
@@ -4875,6 +4876,22 @@ async function treeIndex() {
 }
 
 /** Draw the folders list: each root, and under each folder opened its own folders. */
+// The Folders list is there only while it has work: a hearing on the list
+// marked done whose case folder is still in Downloads, the row that carries
+// the "still in Downloads" marker and is dragged onto a folder to file it
+// (the owner, 2026-12-17: "I don't need the folders there all the time, they
+// should only be there when there is a tentative marked done that is still in
+// downloads"). The sidebar itself stays, for PDF+'s version, updates and how
+// Home works at its foot; a drag or a move under way keeps the list up.
+function foldersWanted(items) {
+  return (items || []).some((it) => it.inDl && it.hg && it.hg.mark === "done");
+}
+function showFoldersList(items) {
+  const panel = document.getElementById("folder-tree");
+  if (!panel) return;
+  const busy = !!caseDrag || !!(moveBar && !moveBar.hidden);
+  panel.classList.toggle("folders-idle", !busy && !foldersWanted(items));
+}
 async function renderTree(dl, dlState, underDrag = false) {
   if (treeBusy) { treeAgain = true; return; }
   treeBusy = true;
