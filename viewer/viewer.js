@@ -2048,7 +2048,7 @@ function resetForNewDocument() {
   pageRotation.resetDocument();
   exitFormMode();
   thumbDataUrlCache.clear();
-  if (panelBookmarksEl) { panelBookmarksEl.innerHTML = ""; delete panelBookmarksEl.dataset.loaded; }
+  if (panelBookmarksEl) { panelBookmarksEl.innerHTML = ""; delete panelBookmarksEl.dataset.loaded; bookmarksFit = null; }
   if (tabBookmarksEl)   tabBookmarksEl.hidden = true;
   switchTab("pages");
   // Drop any cached footer result from a previously-loaded PDF in this
@@ -5871,6 +5871,49 @@ const THUMB_SCALE = 0.15;
 const PANELS = { pages: panelPagesEl, bookmarks: panelBookmarksEl, comments: panelCommentsEl, attachments: panelAttachmentsEl };
 const PANEL_TITLES = { pages: "Pages", bookmarks: "Bookmarks", comments: "Comments", attachments: "Attachments" };
 let activePanel = "pages";
+// Each panel keeps its own width (the owner, 2026-12-17: "way to much of the
+// bookmark panel is empty space", the Bookmarks list of short exhibit names
+// standing at the width the Pages panel had been dragged to). A panel the
+// reader has dragged keeps that width (`panelWidths`, saved by panel); one
+// never dragged takes the width saved before panels had their own
+// (`thumbPanelWidth`), except Bookmarks, which fits its longest title
+// (`bookmarksFit`, within BOOKMARKS_FIT_MIN..MAX; a longer one ends in "…" and
+// shows whole on hover). A double-click on the edge gives the open panel its
+// own width back.
+const panelWidths = {};
+let legacyPanelWidth = null;
+let bookmarksFit = null;
+const BOOKMARKS_FIT_MIN = 180, BOOKMARKS_FIT_MAX = 360;
+const PANEL_DEFAULT_WIDTH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--thumb-panel-width")) || 232;
+function panelWidthFor(name) {
+  if (panelWidths[name]) return panelWidths[name];
+  if (name === "bookmarks") return bookmarksFit || PANEL_DEFAULT_WIDTH;
+  return legacyPanelWidth || PANEL_DEFAULT_WIDTH;
+}
+// The width the bookmarks' longest title needs, measured on the open panel
+// with every title at its natural width; null where the panel shows nothing
+// to measure (closed, or a document with no bookmarks).
+function measureBookmarksFit() {
+  const items = panelBookmarksEl.querySelectorAll(".bookmark-item");
+  const box = thumbnailPanelEl.getBoundingClientRect();
+  if (!items.length || !box.width) return null;
+  panelBookmarksEl.classList.add("measuring");
+  let right = 0;
+  for (const b of items) right = Math.max(right, b.getBoundingClientRect().right);
+  panelBookmarksEl.classList.remove("measuring");
+  const pad = parseFloat(getComputedStyle(panelBookmarksEl).paddingRight) || 0;
+  // Room for a scroll bar the list may need, whether or not it has one now.
+  const need = Math.ceil(right - box.left + pad + 14);
+  return Math.max(BOOKMARKS_FIT_MIN, Math.min(BOOKMARKS_FIT_MAX, need));
+}
+// Puts the open panel at its width; a fit mode follows the change.
+function applyPanelWidth() {
+  if (activePanel === "bookmarks" && !panelWidths.bookmarks && bookmarksFit == null && panelBookmarksEl.dataset.loaded
+      && thumbnailPanelEl.classList.contains("open")) bookmarksFit = measureBookmarksFit();
+  const before = getComputedStyle(document.documentElement).getPropertyValue("--thumb-panel-width").trim();
+  const w = setThumbPanelWidth(panelWidthFor(activePanel));
+  if (before !== `${w}px` && document.body.classList.contains("thumbs-open")) refitSoon();
+}
 
 let thumbsRendered = false;
 const thumbObserver = new IntersectionObserver((entries) => {
@@ -6023,6 +6066,8 @@ async function loadBookmarks() {
   panelBookmarksEl.innerHTML = "";
   if (!outline || !outline.length) { panelEmpty(panelBookmarksEl, "bookmark", "This document has no bookmarks."); return; }
   buildBookmarkTree(outline, panelBookmarksEl);
+  bookmarksFit = null;
+  if (activePanel === "bookmarks") applyPanelWidth();
 }
 
 // Kept for the code that still speaks in the old tab names.
@@ -6037,6 +6082,7 @@ function showPanel(name, { open = true } = {}) {
   for (const b of document.querySelectorAll("#side-rail .rail-btn")) b.setAttribute("aria-pressed", String(open && b.dataset.panel === activePanel));
   if (tabPagesEl) tabPagesEl.classList.toggle("active", activePanel === "pages");
   if (tabBookmarksEl) tabBookmarksEl.classList.toggle("active", activePanel === "bookmarks");
+  if (open) applyPanelWidth();
 }
 
 async function openPanel(name) {
@@ -6970,7 +7016,8 @@ if (formSaveEl)   formSaveEl.addEventListener("click", () => saveFilledForm(fals
 if (formFlattenEl) formFlattenEl.addEventListener("click", () => saveFilledForm(true));
 if (formCancelEl) formCancelEl.addEventListener("click", exitFormMode);
 
-// Drag the Pages / Bookmarks column's left edge to resize it.
+// Drag the panel's left edge to resize it; each panel keeps its own width
+// (panelWidths, by activePanel).
 // --thumb-panel-width drives both the panel and the content offset; persist it
 // across sessions.
 //
@@ -6988,8 +7035,13 @@ function setThumbPanelWidth(px) {
   document.documentElement.style.setProperty("--thumb-panel-width", `${w}px`);
   return w;
 }
-chrome.storage.local.get({ thumbPanelWidth: null }, ({ thumbPanelWidth }) => {
-  if (thumbPanelWidth) setThumbPanelWidth(thumbPanelWidth);
+chrome.storage.local.get({ thumbPanelWidth: null, panelWidths: null }, ({ thumbPanelWidth, panelWidths: saved }) => {
+  if (thumbPanelWidth) legacyPanelWidth = thumbPanelWidth;
+  if (saved && typeof saved === "object") {
+    for (const k of Object.keys(PANELS)) if (Number(saved[k]) > 0) panelWidths[k] = Number(saved[k]);
+  }
+  setThumbPanelWidth(panelWidthFor(activePanel));
+  if (thumbnailPanelEl.classList.contains("open")) applyPanelWidth();
 });
 if (thumbResizeEl) {
   thumbResizeEl.addEventListener("pointerdown", (e) => {
@@ -7024,13 +7076,21 @@ if (thumbResizeEl) {
       thumbResizeEl.removeEventListener("pointermove", onMove);
       thumbResizeEl.removeEventListener("pointerup", onUp);
       thumbResizeEl.removeEventListener("lostpointercapture", onEnd);
-      if (w != null) chrome.storage.local.set({ thumbPanelWidth: w });
+      if (w != null) { panelWidths[activePanel] = w; chrome.storage.local.set({ panelWidths: { ...panelWidths } }); }
       if (fitting && w != null && zoomMode && pdfDoc) refitSoon();
       else if (fitting) document.body.classList.remove("refitting");
     };
     thumbResizeEl.addEventListener("pointermove", onMove);
     thumbResizeEl.addEventListener("pointerup", onUp);
     thumbResizeEl.addEventListener("lostpointercapture", onEnd);
+  });
+  // A double-click gives the open panel its own width back (Bookmarks: fitted
+  // to its titles again).
+  thumbResizeEl.addEventListener("dblclick", () => {
+    delete panelWidths[activePanel];
+    if (activePanel === "bookmarks") bookmarksFit = null;
+    chrome.storage.local.set({ panelWidths: { ...panelWidths } });
+    applyPanelWidth();
   });
 }
 

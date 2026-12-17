@@ -772,6 +772,8 @@ body.thumbs-open #thumb-resize { display: block; }
   text-overflow: ellipsis;
 }
 .bookmark-item:hover { background: var(--c-hover); }
+/* measureBookmarksFit: each title at its natural width for a moment. */
+#panel-bookmarks.measuring .bookmark-item { width: max-content; max-width: none; }
 .bookmark-children { padding-left: 12px; border-left: 1px solid var(--c-border); margin-left: 10px; }
 .panel-empty {
   padding: 28px 18px;
