@@ -4876,21 +4876,34 @@ async function treeIndex() {
 }
 
 /** Draw the folders list: each root, and under each folder opened its own folders. */
-// The Folders list is there only while it has work: a hearing on the list
+// The Folders sidebar is there only while it has work: a hearing on the list
 // marked done whose case folder is still in Downloads, the row that carries
 // the "still in Downloads" marker and is dragged onto a folder to file it
 // (the owner, 2026-12-17: "I don't need the folders there all the time, they
 // should only be there when there is a tentative marked done that is still in
-// downloads"). The sidebar itself stays, for PDF+'s version, updates and how
-// Home works at its foot; a drag or a move under way keeps the list up.
+// downloads"). Otherwise the whole sidebar goes, and its foot (PDF+'s version,
+// updates and how Home works) moves under the hearings (the owner, same day,
+// "yes" to that). A drag or a move under way keeps the sidebar up.
 function foldersWanted(items) {
   return (items || []).some((it) => it.inDl && it.hg && it.hg.mark === "done");
 }
 function showFoldersList(items) {
   const panel = document.getElementById("folder-tree");
-  if (!panel) return;
+  const app = panel && panel.closest(".home-app");
+  const main = app && app.querySelector(".home-main");
+  if (!panel || !app || !main) return;
   const busy = !!caseDrag || !!(moveBar && !moveBar.hidden);
-  panel.classList.toggle("folders-idle", !busy && !foldersWanted(items));
+  const idle = !busy && !foldersWanted(items);
+  app.classList.toggle("no-folders", idle);
+  const foot = document.getElementById("home-foot");
+  if (foot) {
+    const home = idle ? main : panel;
+    if (foot.parentElement !== home) {
+      const help = foot.querySelector(".home-more");
+      if (help) help.open = false;
+      home.appendChild(foot);
+    }
+  }
 }
 async function renderTree(dl, dlState, underDrag = false) {
   if (treeBusy) { treeAgain = true; return; }
