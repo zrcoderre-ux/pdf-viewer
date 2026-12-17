@@ -97,6 +97,13 @@ downloaded**. If you know the folder is somewhere (you moved it, say), click
 the row and pick it: Home keeps that folder as the hearing's from then on. Use
 **eCourt** to open the case in eCourt.
 
+Where one of your workups in Workup Search names the case number, the row
+also has a **Workup** button (with the count when there are several), right
+after eCourt. It opens Workup Search in your browser, searched for the case,
+starting Workup Search first if it is not running. PDF+ asks Workup Search,
+or its index file when it is not running, so the button shows either way. A
+case window's strip has the same button. Only the desktop app shows it.
+
 An **Order Template Input** sheet in Downloads more than two days old does not
 count toward Files in Downloads: it is most likely from an earlier motion in
 the same case.

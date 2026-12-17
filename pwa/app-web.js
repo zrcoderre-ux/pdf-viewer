@@ -96,6 +96,7 @@ async function updateCaseStrip(force = false) {
   const seq = ++caseStripSeq;
   caseStripDir = dir;
   const out = [];
+  let stripHg = null;
   try {
     if (!caseLib) caseLib = await import("./viewer/case-folders.js");
     if (!hearingLib) hearingLib = await import("./viewer/hearing-sheet.js");
@@ -126,6 +127,7 @@ async function updateCaseStrip(force = false) {
       out.push(asStrip(b, "external", "eCourt"));
     }
     if (hg && listing && showClaudeButton()) out.push(asStrip(claudeButton(hg, r), "message", "Claude run"));
+    stripHg = hg;
     if (listing && canOpenWord() && caseLib.wordDocs(listing).length) {
       const box = wordButton(r);
       const n = caseLib.wordDocs(listing).length;
@@ -137,6 +139,15 @@ async function updateCaseStrip(force = false) {
   caseStrip.textContent = "";
   for (const x of out) caseStrip.appendChild(x);
   caseStrip.hidden = !out.length;
+  // Workup Search, where a workup names the case (added once that is known).
+  if (stripHg) addWorkupButton(stripHg, caseStrip, (wb, n) => {
+    if (seq !== caseStripSeq) return;
+    wb.classList.add("strip-btn", "text");
+    wb.innerHTML = `${icon("file-text", { size: 16 })}<span>${n > 1 ? `Workup (${n})` : "Workup"}</span>`;
+    const after = caseStrip.querySelector(".case-strip-ecourt");
+    if (after) after.after(wb); else caseStrip.prepend(wb);
+    caseStrip.hidden = false;
+  });
 }
 window.addEventListener("focus", () => updateCaseStrip(true));
 function showHome(on) {
@@ -3702,6 +3713,55 @@ function ecourtButton(hg) {
   b.addEventListener("click", (e) => { e.stopPropagation(); openEcourt(hg); });
   return b;
 }
+// ---- Workup Search: a button where a workup names the case ------------------
+// The owner (2026-12-17): "where there exists a workup search tentative for
+// that case add a button for it in PDF+ on that case hearing page". PDF+'s
+// desktop program asks Workup Search (or its index file) how many workups
+// carry the case number (desktop/main.js, "Workup Search"); the button shows
+// only where that is one or more, and opens Workup Search searched for the
+// case. Not in the web app, which cannot reach Workup Search.
+const WORKUP_TTL_MS = 10 * 60 * 1000;
+const workupSeen = new Map(); // case number -> { at, count, ask }
+function workupCan() { return !!(window.pdfplusNative && typeof window.pdfplusNative.workupCount === "function"); }
+/** How many workups carry `num` (null: not known), asked at most every ten minutes. */
+function workupCountOf(num) {
+  const key = String(num || "").trim().toUpperCase();
+  if (!key || !workupCan()) return Promise.resolve(null);
+  const now = Date.now();
+  const seen = workupSeen.get(key);
+  if (seen && now - seen.at < WORKUP_TTL_MS) return seen.ask;
+  const ask = window.pdfplusNative.workupCount(key)
+    .then((r) => (r && r.ok && typeof r.count === "number" ? r.count : null))
+    .catch(() => null);
+  workupSeen.set(key, { at: now, ask });
+  return ask;
+}
+/**
+ * Workup Search's button for a hearing, put into `slot` (an element already
+ * on the page) once the count says a workup names the case; `make` styles it
+ * for where it stands.
+ */
+function addWorkupButton(hg, slot, make) {
+  const num = hg && hg.caseNumber;
+  if (!num || !slot || !workupCan()) return;
+  workupCountOf(num).then((n) => {
+    if (!n || !slot.isConnected || slot.querySelector(".ci-workup")) return;
+    const b = document.createElement("button");
+    b.className = "ci-workup";
+    b.title = `Workup Search: ${n === 1 ? "a workup names" : n + " workups name"} ${num}. Opens Workup Search searched for it (started first if it is not running).`;
+    b.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      b.disabled = true;
+      try {
+        const r = await window.pdfplusNative.workupOpen(num);
+        if (!r || !r.ok) shellToast((r && r.error) || "Workup Search did not open.", 7000);
+      } catch (err) { shellToast(String((err && err.message) || err), 6000); }
+      finally { b.disabled = false; }
+    });
+    make(b, n);
+  });
+}
+
 function openEcourt(hg) {
   const url = hearingLib.ecourtUrlOf(hg);
   if (!url) return;
@@ -4583,6 +4643,14 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       open.addEventListener("click", (e) => { e.stopPropagation(); openIt(); });
       bar.appendChild(open);
       add(hearingLib.ecourtUrlOf(hg) ? ecourtButton(hg) : null);
+      // Workup Search, where a workup names the case: right after eCourt,
+      // once the count comes back (addWorkupButton).
+      addWorkupButton(hg, bar, (wb, n) => {
+        iconise(wb, "file-text", n > 1 ? `Workup (${n})` : "Workup");
+        labelTools(wb);
+        const after = bar.querySelector(".ci-ecourt") || bar.querySelector(".ht-open");
+        if (after) after.after(wb); else bar.appendChild(wb);
+      });
       const editable = sheet.state === "ok" || sheet.state === "error";
       if (editable) { add(doneButton(hg)); add(calendarButton(hg)); }
       // No Add note and no Ruling button here (the owner, 2026-12-14: the

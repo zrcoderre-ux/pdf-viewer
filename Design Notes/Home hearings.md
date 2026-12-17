@@ -1524,3 +1524,27 @@ The owner: "The hide claude runs button should also hide the run status."
 
 Tests: `test-hearing-sheet.mjs` part 14g (no column, no run in a row, no
 pill; still so at the next look; back on Show).
+
+## Workup Search's button (`addWorkupButton`; desktop/main.js, "Workup Search")
+
+The owner (2026-12-17): "where there exists a workup search tentative for that
+case add a button for it in PDF+ on that case hearing page". A hearing's tools
+(and a case window's strip) get a **Workup** button, right after eCourt, where
+one or more workups in the owner's Workup Search (repo `workup-search`: app.py
+on localhost:54321, its index in `%USERPROFILE%\WorkupSearch\workups_index.db`)
+carry the case number; `Workup (n)` where there are several. The page has no
+network, so the count is asked of the desktop program (`pdfplus:workup-count`):
+the server's own `/search` where it answers `/ping` (as E-Court Suite's
+Workups button counts), else the index file read-only through `node:sqlite`
+(the case number in a document's text or file name, the Summaries folder left
+out, as app.py leaves it out). Checked: Electron 45's Node opens it. A count is
+asked once a case per ten minutes (`workupSeen`). The click
+(`pdfplus:workup-open`) opens `http://localhost:54321/?q=<case>` in the
+default browser, starting `pythonw app.py` from `%USERPROFILE%\Apps\Workup
+Search` first if the server is not answering (never `Workup Search.bat`, which
+kills every pythonw.exe, PDF-Linker's run included). Only the case number goes,
+and only to localhost. The web app has no button. Reading "tentative" as any
+workup that names the case: Workup Search indexes the workups, and nothing
+there marks a document as a tentative.
+
+Test: `test-workup-button.mjs`.

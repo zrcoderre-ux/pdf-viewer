@@ -15,17 +15,17 @@
   --side-rail-width: 44px;          /* the panels' rail, right */
   /* The shell's and the PDF viewer's palette (pwa/app-web.css, viewer.css),
      so a reader tab reads as the same product as Home and a PDF tab. */
-  --chrome: #1c1f24;
-  --chrome-2: #16181c;
-  --canvas: #2a2d33;
-  --btn: #2b3037;
-  --btn-border: #3a4049;
-  --btn-hover: #353b44;
-  --text: #e7e9ec;
-  --text-muted: #aab1bb;
-  --border: #0f1114;
-  --inset: #121418;
-  --accent: #3f6fc9;
+  --chrome: #131e2a;
+  --chrome-2: #0f1822;
+  --canvas: #1d2a39;
+  --btn: #1e2d3d;
+  --btn-border: #2a4058;
+  --btn-hover: #263a4f;
+  --text: #d8e7f4;
+  --text-muted: #9dbfdb;
+  --border: #0a121b;
+  --inset: #0d1620;
+  --accent: #2a74c4;
   /* The two "attention" text colours, as TOKENS rather than as one hex used
      everywhere. They were a fixed amber and a fixed salmon, picked against the
      dark chrome and then worn unchanged on the light one — where pale amber on
@@ -48,17 +48,17 @@
   --gutter-w: 2.6em;         /* the numbered margin */
 }
 :root[data-theme="light"] {
-  --chrome: #f8f9fb;
+  --chrome: #f8fafb;
   --chrome-2: #ffffff;
-  --canvas: #d5d9df;
+  --canvas: #d3dfea;
   --btn: #ffffff;
-  --btn-border: #d3d8de;
-  --btn-hover: #f2f4f7;
-  --text: #1b1f24;
-  --text-muted: #555e69;
-  --border: #e1e4e8;
+  --btn-border: #c9d6e4;
+  --btn-hover: #f0f4f8;
+  --text: #1c2b3a;
+  --text-muted: #3d5166;
+  --border: #dde6ef;
   --inset: #ffffff;
-  --accent: #2b59b5;
+  --accent: #185fa5;
   /* Dark amber and dark rust: the same two signals, legible on a light bar —
      7.8:1 and 7.5:1 against it, where the amber they replace was 1.3:1. */
   --note: #6f4200;
