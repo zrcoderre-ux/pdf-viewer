@@ -73,7 +73,7 @@ const CSS = `
 }
 .pdf-split-second { display: block !important; z-index: 1; visibility: visible; pointer-events: auto; }
 .pdf-split-pick { z-index: 3; display: flex; align-items: flex-start; justify-content: center; overflow: auto;
-  padding: 72px 20px 20px; background: #16181c; color: #e6e8eb; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  padding: 72px 20px 20px; background: #16181c; color: #e6e8eb; font: 13px/1.4 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
 .pdf-split-pick[hidden] { display: none !important; }
 .pdf-split-card { width: min(440px, 100%); background: #1f2329; border: 1px solid #343a43; border-radius: 12px;
   padding: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
@@ -101,7 +101,7 @@ const CSS = `
 .pdf-split-tools button:hover { background: rgba(255,255,255,.12); }
 .pdf-split-tools button[aria-pressed="true"] { background: #2563eb; color: #fff; }
 .pdf-split-compare { position: absolute; z-index: 5; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(780px, calc(100% - 32px));
-  display: flex; flex-direction: column; gap: 6px; color: #e6e8eb; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; pointer-events: none; }
+  display: flex; flex-direction: column; gap: 6px; color: #e6e8eb; font: 13px/1.4 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; pointer-events: none; }
 .pdf-split-compare > * { pointer-events: auto; }
 .pdf-split-cmp-bar, .pdf-split-cmp-panel { background: #1f2329; border: 1px solid #3a414b; border-radius: 10px; box-shadow: 0 6px 22px rgba(0,0,0,.4); }
 .pdf-split-cmp-bar { display: flex; align-items: center; gap: 6px; padding: 5px 6px; min-height: 32px; }

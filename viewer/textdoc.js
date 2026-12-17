@@ -4267,6 +4267,7 @@ export const FONT_PRESETS = [
   { id: "times", label: "Times New Roman", css: "'Times New Roman', Times, serif" },
   { id: "charter", label: "Charter / Book serif", css: "Charter, 'Bitstream Charter', 'Iowan Old Style', Georgia, serif" },
   { id: "palatino", label: "Palatino", css: "Palatino, 'Palatino Linotype', 'Book Antiqua', serif" },
+  { id: "plex", label: "IBM Plex Sans", css: "'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" },
   { id: "system", label: "System sans", css: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" },
   { id: "arial", label: "Arial", css: "Arial, Helvetica, sans-serif" },
   { id: "verdana", label: "Verdana", css: "Verdana, Geneva, sans-serif" },

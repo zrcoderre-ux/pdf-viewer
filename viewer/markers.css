@@ -23,7 +23,7 @@
 .find:hover .never, .find:focus-within .never { visibility: visible; }
 .find .never:hover { color: var(--c-text); border-color: var(--c-border-strong); }
 .find.copied { border-left-color: var(--c-ok); }
-#p-custom { width: 100%; font: 13px ui-monospace, Consolas, monospace; resize: vertical; }
+#p-custom { width: 100%; font: 13px "IBM Plex Mono", ui-monospace, Consolas, monospace; resize: vertical; }
 .ignore { display: flex; flex-wrap: wrap; gap: 6px; }
 .ignore .chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 3px 1px 8px; border: 1px solid var(--c-border-strong); border-radius: 999px; background: var(--c-card); }
 .ignore .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

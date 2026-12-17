@@ -54,7 +54,7 @@ html, body {
   height: 100%;
   background: var(--c-page);
   color: var(--c-text);
-  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font: 13px/1.45 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -418,7 +418,7 @@ body.case-dragging .tree-node:not(.leaf):not(.tree-more) { outline: 1px dashed v
 .sl-actions button { padding: 4px 12px; border: 1px solid var(--c-border); border-radius: 6px; background: transparent; color: inherit; font-size: 13px; cursor: pointer; }
 .sl-actions button:hover, .sl-actions button:focus-visible { background: var(--c-accent-soft); color: var(--c-accent); border-color: var(--c-accent); }
 .sl-note { margin: 8px 14px 0; font-size: 12px; color: var(--c-text-3); }
-.sl-text { flex: 1; margin: 8px 0 0; padding: 10px 14px; overflow: auto; font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre; border-top: 1px solid var(--c-border); }
+.sl-text { flex: 1; margin: 8px 0 0; padding: 10px 14px; overflow: auto; font: 12px/1.45 "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre; border-top: 1px solid var(--c-border); }
 .ci-line { flex: none; display: inline-flex; align-items: center; gap: 2px; margin-right: 10px; }
 .ci-line-add { padding: 4px 10px; border: 1px solid var(--c-border); border-radius: 999px; background: transparent; color: var(--c-text-3); font-size: 12px; cursor: pointer; white-space: nowrap; opacity: 0.55; }
 .case-row:hover .ci-line-add, .ci-line-add:focus-visible { opacity: 1; }
@@ -711,7 +711,7 @@ body.dragging.has-tabs:not(.home-open) #tab-views::after {
 
 /* The case number in its own column; the details under the name. */
 .home-app .hearing-item .ri-name { display: flex; align-items: baseline; min-width: 0; overflow: hidden; }
-.home-app .ci-num { flex: none; width: var(--num-w); color: var(--c-text-2); font-family: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", monospace; font-size: 0.9em; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.home-app .ci-num { flex: none; width: var(--num-w); color: var(--c-text-2); font-family: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, "SF Mono", monospace; font-size: 0.9em; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
 .home-app .ci-case { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-app .hearing-item .ci-done-mark { align-self: center; margin: 0 6px 0 0; }
 .home-app .hearing-item .ci-where { padding-left: var(--num-w); }

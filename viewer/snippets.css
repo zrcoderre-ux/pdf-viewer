@@ -20,7 +20,7 @@
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { background: var(--c-page); color: var(--c-text); font: 13.5px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+body { background: var(--c-page); color: var(--c-text); font: 13.5px/1.45 "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
 .view { display: flex; flex-direction: column; height: 100%; }
 .view[hidden] { display: none; }
 .top { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--c-border); }
@@ -42,7 +42,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--c-accent); 
 .list .item:hover { background: var(--c-card-hover); }
 .list .item.on { border-left-color: var(--c-accent); background: var(--c-accent-soft); }
 .list .item .n { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.list .item .a { flex: none; font: 11.5px ui-monospace, Consolas, monospace; color: var(--c-text-3); }
+.list .item .a { flex: none; font: 11.5px "IBM Plex Mono", ui-monospace, Consolas, monospace; color: var(--c-text-3); }
 .list .nothing { padding: 14px 12px; color: var(--c-text-3); }
 .detail { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow: auto; padding: 10px 14px 12px; gap: 10px; }
 .empty { color: var(--c-text-2); padding: 20px 4px; }
@@ -80,5 +80,5 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--c-accent); 
 .hint { margin: 0; color: var(--c-text-2); font-size: 12.5px; }
 .hint.warn { color: var(--c-warn); }
 #p-native .hint { margin: 0 0 6px 24px; }
-code, kbd { font: 12px ui-monospace, Consolas, monospace; background: var(--c-card); border: 1px solid var(--c-border); border-radius: var(--r-xs); padding: 0 4px; }
+code, kbd { font: 12px "IBM Plex Mono", ui-monospace, Consolas, monospace; background: var(--c-card); border: 1px solid var(--c-border); border-radius: var(--r-xs); padding: 0 4px; }
 .parties { margin: 0 0 8px; color: var(--c-text-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
