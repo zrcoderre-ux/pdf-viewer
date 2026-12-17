@@ -231,6 +231,10 @@ try {
   watch(win);
   await win.waitForLoadState("load");
   check("Home says PDF+", await win.evaluate(() => document.querySelector(".home-hero h1").textContent), "PDF+");
+  check("…in IBM Plex Sans, bundled and allowed by the CSP", await win.evaluate(async () => {
+    await document.fonts.load('13px "IBM Plex Sans"'); await document.fonts.load('13px "IBM Plex Mono"');
+    return [document.fonts.check('13px "IBM Plex Sans"'), document.fonts.check('13px "IBM Plex Mono"'), getComputedStyle(document.body).fontFamily.startsWith('"IBM Plex Sans"')];
+  }), [true, true, true]);
   truthy("the PDF opened in a tab", await until(async () => (await tabLabels(win)).length === 1));
   let viewer = await activeFrame(win);
   truthy("…in the viewer", /\/viewer\/viewer\.html$/.test(viewer.url()));

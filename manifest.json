@@ -58,6 +58,7 @@
         "viewer/viewer.html",
         "viewer/viewer.js",
         "viewer/viewer.css",
+        "viewer/fonts/*",
         "viewer/split.html",
         "viewer/split.js",
         "viewer/split-view.js",

@@ -41,3 +41,15 @@ rather than picking its own colour or shape.
   all but vanished on the navy. The state colours did not move.
   Light mode's sidebar is navy too (`#1c2b3a`), as Workup Search's is (the
   owner, 2026-12-17: "yes"): the dark tokens restated on `.home-tree` alone.
+- **IBM Plex, bundled** (the owner, 2026-12-17, picking option 3 of six
+  mockups: "go with 3"). The interface is IBM Plex Sans and case numbers and
+  code are IBM Plex Mono, in place of the system fonts (Segoe UI and Cascadia
+  Mono on Windows). The files are in `viewer/fonts` (Latin subset, woff2, OFL
+  1.1 in `OFL.txt`) with `viewer/fonts/plex.css`, which every viewer page and
+  `pwa/index.html` link before their own stylesheet; the desktop app has no
+  network, so nothing is fetched. Every stack keeps the old system fonts
+  behind Plex, so a page or a script-injected panel that lacks `plex.css` (a
+  panel on a web page, the Chrome extension's popup) still looks as before.
+  The text reader's document font is the reader's own setting and did not
+  change; Plex was added to its font list. The others mocked up were Inter,
+  Source Sans 3, Atkinson Hyperlegible Next and Public Sans.

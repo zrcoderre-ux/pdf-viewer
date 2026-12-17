@@ -58,7 +58,7 @@
 .yn button.on { background: var(--c-accent-strong); border-color: var(--c-accent-strong); color: #fff; font-weight: 600; }
 .row2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
 .row2 select { width: 100%; }
-.form label.grow textarea#e-text { font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre; overflow: auto; tab-size: 2; }
+.form label.grow textarea#e-text { font: 13px/1.5 "IBM Plex Mono", ui-monospace, Consolas, monospace; white-space: pre; overflow: auto; tab-size: 2; }
 .form label.grow > span { line-height: 1.7; }
 .chip.skill { color: var(--c-ok); }
 .form p.line { display: flex; align-items: center; gap: 8px; margin: 0; }
