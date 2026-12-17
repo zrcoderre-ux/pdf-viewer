@@ -34,7 +34,11 @@ export function isRuleRow(cells) {
 }
 
 const HEADER_WORD_RE = /\bfacts?\b|\bevidence\b|\brespon[sd]|\breply\b|\bundisputed\b|\bdisputed\b|\bissues?\b|^(?:no\.?|#|number)$/i;
-const NUMBER_HEAD_RE = /^(?:no\.?|#|number|(?:umf|uf|amf|ssuf|fact|issue)\s*(?:no\.?|#|number)?)$/i;
+// A number column's heading: "No.", "#", "UMF", "Fact No.", "Undisputed
+// Material Fact No.". A bare "Fact" or "Facts" heads the facts themselves
+// (owner, 2026-12-17: a statement headed "No. | Fact | Supporting Evidence"
+// showed every fact blank, its fact column read as a second number column).
+const NUMBER_HEAD_RE = /^(?:no\.?|#|number|(?:umf|uf|amf|pamf|damf|ssuf|issue)\s*(?:no\.?|#|number)?|(?:(?:the\s+)?(?:moving\s+party'?s\s+|opposing\s+party'?s\s+)?(?:(?:additional|undisputed|disputed)\s+)?(?:material\s+)?facts?)\s*(?:no\.?|#|number))$/i;
 const LEAD_NUMBER_RE = /^(\d{1,4})\s*[.):]\s*/;
 const BARE_NUMBER_RE = /^(\d{1,4})\s*[.):]?$/;
 
@@ -66,9 +70,14 @@ export function columnRoles(header, width) {
   const roles = header.map((h) => {
     const t = h.replace(/\s+/g, " ").trim();
     if (NUMBER_HEAD_RE.test(t)) return "number";
-    if (/\breply\b/i.test(t)) return "reply";
-    if (/respon[sd]/i.test(t)) return "response";
-    if (/\bfacts?\b|\bissues?\b|\bundisputed\b/i.test(t)) return "fact";
+    // Where two headings were read into one cell ("Moving Party's Undisputed
+    // Material Opposing Party's Response and Fact and Supporting Evidence",
+    // the owner's 2026-12-17 statement), the one it opens with is the
+    // column's: that cell holds the facts, its response column empty.
+    const at = (re) => { const m = re.exec(t); return m ? m.index : Infinity; };
+    const first = [["reply", at(/\breply\b/i)], ["response", at(/respon[sd]/i)], ["fact", at(/\bfacts?\b|\bissues?\b|\bundisputed\b/i)]]
+      .reduce((a, b) => (b[1] < a[1] ? b : a));
+    if (first[1] < Infinity) return first[0];
     if (/\bevidence\b/i.test(t)) return "evidence";
     return "other";
   });
@@ -85,7 +94,7 @@ export function columnRoles(header, width) {
 // first record cite that opens a sentence or a parenthetical. The shapes are
 // PDF-Linker's sources (`_xr_sources`): a declaration or deposition by
 // surname, either way round, and an exhibit.
-const EVIDENCE_LABEL_RE = /(?:^|[\s(])((?:supporting\s+)?evidence\s*:\s*)/i;
+const EVIDENCE_LABEL_RE = /(?:^|[\s(])((?:supporting\s+)?evidence(?:\s+in\s+support(?:\s+thereof)?)?\s*:\s*)/i;
 const CITE_START_RE = new RegExp(
   "(?:[A-Z][A-Za-z'’-]+\\s+(?:(?:Supp(?:l|lemental)?\\.?|Reply|Further)\\s+)?(?:Declaration|Decl\\.?|Dec\\.|Deposition|Depo\\.?|Dep\\.)(?![A-Za-z])"
   + "|(?:Declaration|Decl\\.|Deposition|Depo\\.)\\s+of\\s+[A-Z]"
@@ -140,7 +149,9 @@ const A_QUALIFIER_RE = /\bbut\b|\bexcept\b|\bhowever\b|\bimmaterial\b|\birreleva
  * "unclear".
  */
 export function responseStatus(text) {
-  const s = String(text || "").replace(LEAD_NUMBER_RE, "").replace(/^[\s"“(]+/, "").replace(/^(?:this|the)\s+fact\s+is\s+/i, "");
+  const s = String(text || "").replace(LEAD_NUMBER_RE, "").replace(/^[\s"“(]+/, "")
+    .replace(/^(?:[A-Za-z.'’-]+\s+){0,4}?(?:response|reply)\s*:\s*/i, "") // "Response: DISPUTED IN PART."
+    .replace(/^(?:this|the)\s+fact\s+is\s+/i, "");
   if (!s) return "none";
   const lead = s.slice(0, 80);
   if (/^partially\s+disputed|^partly\s+disputed|^disputed\s+in\s+part|^undisputed\s+in\s+part|^admitted\s+in\s+part|^denied\s+in\s+part/i.test(lead)) return "partial";
@@ -316,10 +327,19 @@ function parseTableStatement(pages) {
       const cell = (role) => { const i = roles.indexOf(role); return i >= 0 ? cells[i] : ""; };
       // The row's number: its own column's, else the one its fact opens with.
       let n = null, fact = cell("fact");
-      const numCol = roles.indexOf("number");
+      // The number column: the one headed so, else an unheaded one holding a
+      // bare number ("|  | Undisputed Material Facts | …" over "| 1. | …").
+      let numCol = roles.indexOf("number");
+      if (numCol < 0) numCol = roles.findIndex((r, i) => r === "other" && BARE_NUMBER_RE.test(cells[i]));
       if (numCol >= 0) {
         const m = BARE_NUMBER_RE.exec(cells[numCol]);
         if (m) n = Number(m[1]);
+        else {
+          // The fact's opening words slid into the number's cell ("42 Monarch
+          // Overland's current"): taken where the number is the next one.
+          const w = /^(\d{1,4})\s*[.):]?\s+(\S.*)$/.exec(cells[numCol]);
+          if (w && lastN != null && Number(w[1]) === lastN + 1) { n = lastN + 1; fact = join(w[2], fact); if (roles.includes("fact")) cells[roles.indexOf("fact")] = fact; }
+        }
       } else {
         const m = LEAD_NUMBER_RE.exec(fact);
         // "3." inside a fact's own list is under the count; the next fact is
@@ -338,6 +358,7 @@ function parseTableStatement(pages) {
         last.evidenceCell = join(last.evidenceCell, cell("evidence"));
         last.response = join(last.response, cell("response"));
         last.reply = join(last.reply, cell("reply"));
+        last.cells = last.cells.map((c, i) => join(c, cells[i]));
         continue;
       }
       if (n != null && lastN != null && n === 1 && lastN > 1 && numCol < 0 && last && last.section === sec) {
@@ -346,12 +367,20 @@ function parseTableStatement(pages) {
         sec = sections.length - 1;
       }
       if (n != null && numCol < 0) fact = fact.replace(LEAD_NUMBER_RE, "");
-      last = { n, section: sec, page: pi, factCell: fact, evidenceCell: cell("evidence"), response: cell("response"), reply: cell("reply") };
+      last = { n, section: sec, page: pi, factCell: fact, evidenceCell: cell("evidence"), response: cell("response"), reply: cell("reply"), cells: cells.slice(), numCol };
       rows.push(last);
       if (n != null) lastN = n;
     }
   });
   if (rows.filter((r) => r.n != null).length < 2) return null;
+  sections.forEach((s, si) => { const fixed = factColumnFix(s, rows.filter((r) => r.section === si)); if (fixed) s.roles = fixed; });
+  for (const r of rows) {
+    const roles = sections[r.section].roles;
+    if (!roles.fixed) continue;
+    const cell = (role) => { const i = roles.indexOf(role); return i >= 0 ? r.cells[i] || "" : ""; };
+    r.factCell = r.n != null ? cell("fact").replace(LEAD_NUMBER_RE, "") : cell("fact");
+    r.evidenceCell = cell("evidence"); r.response = cell("response"); r.reply = cell("reply");
+  }
   const hasResponse = sections.some((s) => s.roles.includes("response"));
   const hasReply = sections.some((s) => s.roles.includes("reply"));
   const strip = (r, text) => {
@@ -367,6 +396,43 @@ function parseTableStatement(pages) {
     return { id: i, n: r.n, section: r.section, page: r.page, fact: cut.fact, evidence: cut.evidence, response, reply, status: answered ? responseStatus(response) : null };
   });
   return { sections: sections.map((s) => ({ header: s.header, roles: s.roles })), rows: out, hasResponse, hasReply };
+}
+
+/**
+ * A section's roles mended where its fact column holds nothing but numbers
+ * (owner, 2026-12-17: "all the facts in Defendant's separate statement are
+ * blank"), or null where it needs none. The facts are then in the first
+ * column after that one that is no evidence, response or reply; with no
+ * header naming them, the columns after the number are read by count as
+ * rule 3.1350(h) lays them out. A section whose facts are mostly there is
+ * left as its header has it.
+ */
+function factColumnFix(sec, rows) {
+  const roles = sec.roles;
+  const numbered = rows.filter((r) => r.n != null);
+  if (!numbered.length) return null;
+  const fi = roles.indexOf("fact");
+  const blank = numbered.filter((r) => !(fi >= 0 ? String(r.cells[fi] || "").replace(LEAD_NUMBER_RE, "").trim() : "")).length;
+  if (blank * 2 <= numbered.length) return null;
+  const said = (i) => numbered.filter((r) => String(r.cells[i] || "").replace(LEAD_NUMBER_RE, "").trim().length > 3).length * 2 > numbered.length;
+  const nums = new Set(numbered.map((r) => r.numCol).filter((i) => i >= 0));
+  const out = roles.slice();
+  if (fi >= 0 && !said(fi)) { out[fi] = "number"; nums.add(fi); }
+  const from = Math.max(fi, ...nums) + 1;
+  if (!sec.header) {
+    // The column after the facts is their evidence where its cells open
+    // with a cite and not with a response's word.
+    const cites = (i) => numbered.filter((r) => { const c = String(r.cells[i] || "").replace(LEAD_NUMBER_RE, "").replace(/^[\s(]*(?:see,?\s+)?/i, ""); CITE_START_RE.lastIndex = 0; const m = CITE_START_RE.exec(c); return m && m.index === 0 && responseStatus(c) === "unclear"; }).length * 2 > numbered.length;
+    const base = from + 1 < out.length && cites(from + 1) ? ["fact", "evidence", "response", "reply"] : ["fact", "response", "reply"];
+    for (let i = from, k = 0; i < out.length; i++, k++) out[i] = base[k] || "other";
+  } else {
+    const at = out.findIndex((r, i) => i >= from && (r === "other" || r === "number") && said(i));
+    if (at < 0) return null;
+    out[at] = "fact";
+  }
+  if (!out.includes("fact") || !said(out.indexOf("fact"))) return null;
+  out.fixed = true;
+  return out;
 }
 
 /** How many rows stand under each filter: { all, disputed, undisputed, other }. */
