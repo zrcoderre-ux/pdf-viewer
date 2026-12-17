@@ -16004,6 +16004,7 @@ function showKeepMenu(target, x, y) {
   const c = by === "case" ? TD.keptControl(keeps, t.real) : "";
   const master = by === "master";
   $("keep-menu-lead").textContent = master ? "Kept by the master workbook:"
+    : t.phrase ? "Keep these words together:"
     : t.here ? "Kept where it stands:" : t.leak ? "Standing unfaked:" : "Wrongly faked?";
   $("keep-menu-value").textContent = t.real;
   $("keep-menu-fake").textContent = t.fake || "its pseudonym";
@@ -16012,6 +16013,13 @@ function showKeepMenu(target, x, y) {
   $("keep-menu-sub").childNodes[2].nodeValue = master ? " — take it off the Master Keep to fake it."
     : t.here ? " still stands for it." : t.leak ? (isSettled(t.real) ? " on the next save — you said to fake it." : " once you say to fake it — until then the save leaves it as it stands.") : " until PDF-Linker re-runs.";
   if (master) $("keep-menu-fake").textContent = "its KEEP sheet says so";
+  // A phrase keep (the selection pop-up's Keep phrase…): the words are kept
+  // where they stand together, and a word of them faked on its own stays so.
+  if (t.phrase && !master) {
+    $("keep-menu-sub").childNodes[0].nodeValue = "Kept as one phrase; ";
+    $("keep-menu-fake").textContent = "a word of it faked on its own";
+    $("keep-menu-sub").childNodes[2].nodeValue = " stays faked there. PDF-Linker puts the phrase back on its next run.";
+  }
   // A value the key holds an instruction for has no pseudonym to be written as.
   const told = !master && !t.here && t.leak && !t.fake ? keyInstruction(t.real) : "";
   if (told) {
@@ -16026,12 +16034,12 @@ function showKeepMenu(target, x, y) {
   // "fake it" fakes it: it was the one answer a right click could not give.
   $("keep-menu-fake-it").hidden = !t.leak || isSettled(t.real) || !t.fake;
   $("keep-menu-fake-it").textContent = `Fake it — write \u201c${t.fake}\u201d on the next save`;
-  $("keep-menu-here").hidden = !!t.here || !!c || master;
+  $("keep-menu-here").hidden = !!t.here || !!c || master || !!t.phrase;
   $("keep-menu-no").hidden = c === "no" || master;
   $("keep-menu-never").hidden = c === "never" || master;
   $("keep-menu-undo").hidden = (!c && !t.here) || master;
   $("keep-menu-unmaster").hidden = !master;
-  $("keep-menu-undo").textContent = t.here && !c ? "Fake it here after all" : "It is a pseudonym after all";
+  $("keep-menu-undo").textContent = t.phrase ? "Stop keeping the phrase" : t.here && !c ? "Fake it here after all" : "It is a pseudonym after all";
   keepMenu.hidden = false;
   keepMenu.style.left = Math.max(4, Math.min(window.innerWidth - keepMenu.offsetWidth - 4, x)) + "px";
   keepMenu.style.top = Math.max(4, Math.min(window.innerHeight - keepMenu.offsetHeight - 4, y)) + "px";
@@ -17044,6 +17052,19 @@ function showFlagPop() {
       ? `\u201c${phrase}\u201d is already flagged as one phrase`
       : `\u201c${phrase}\u201d is one name: fake the words whole, together (PDF-Linker's phrase)`;
   }
+  // …or whether they go together as words NOT to fake: "Santa Monica" where
+  // the key fakes "Monica", a party's given name. The keep is on the whole
+  // phrase (`no:`/`never:` with the words), and PDF-Linker keeps it as a span
+  // while the word stays faked wherever it stands on its own. The Keep… above
+  // is about the faked word alone; keeping it would unfake the party.
+  $("flag-pop-keep-phrase").hidden = !phrase;
+  if (phrase) {
+    const c = TD.keptControl(keeps, phrase);
+    $("flag-pop-keep-phrase").title = c
+      ? `\u201c${phrase}\u201d is kept as one phrase (${c})`
+      : `Keep \u201c${phrase}\u201d as it stands, words and all; a word of it faked elsewhere stays faked there`;
+    $("flag-pop-keep-phrase").onclick = (e) => { e.preventDefault(); flagPop.hidden = true; showKeepMenu({ real: phrase, fake: "", leak: false, phrase: true }, e.clientX, e.clientY); };
+  }
   // A name in a cited decision's name: the Flag stands, under the question
   // (citedIn says why it is one), and the switch's release waits for it.
   if (!flagPopBtn.disabled && citedIn(s)) {
@@ -17062,6 +17083,7 @@ $("flag-pop-keep").addEventListener("mousedown", (e) => e.preventDefault());
 $("flag-pop-master").addEventListener("mousedown", (e) => e.preventDefault());
 $("flag-pop-row").addEventListener("mousedown", (e) => e.preventDefault());
 $("flag-pop-phrase").addEventListener("mousedown", (e) => e.preventDefault());
+$("flag-pop-keep-phrase").addEventListener("mousedown", (e) => e.preventDefault());
 $("flag-pop-phrase").addEventListener("click", phraseSelection);
 flagPopBtn.addEventListener("click", () => flagSelection({ asked: true }));
 
