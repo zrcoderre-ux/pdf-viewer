@@ -800,6 +800,12 @@ body.dragging.has-tabs:not(.home-open) #tab-views::after {
 .home-main > .home-foot { margin-top: 32px; padding: 14px 0 0; max-width: var(--work-max, 1560px); flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 10px 28px; }
 .home-main > .home-foot .home-more[open] { flex: 1 0 100%; }
 .home-main > .home-foot .home-more[open] .home-more-body { position: static; width: auto; max-width: 900px; max-height: none; box-shadow: none; margin-top: 8px; }
+/* With no sidebar, the work area stands in the middle of the window (the
+   owner, 2026-12-17: "Now it is too left centered"), the foot with it. */
+.home-app.no-folders > .home-main { padding-left: 72px; }
+.home-app.no-folders .home-inner, .home-app.no-folders .home-main > .home-foot { margin-left: auto; margin-right: auto; }
+@media (max-width: 1300px) { .home-app.no-folders > .home-main { padding-left: 32px; } }
+@media (max-width: 960px) { .home-app.no-folders > .home-main { padding-left: 16px; } }
 
 /* The sidebar's foot (app-web.js, footAbout): PDF+'s version, updates and
    app files, and how Home works, at the bottom left. */

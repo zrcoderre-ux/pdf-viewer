@@ -1444,6 +1444,13 @@ async function browserPart() {
     await roeRowB.locator(".ci-done").click();
     await shell.waitForFunction(() => document.querySelector(".home-app").classList.contains("no-folders"), null, { timeout: 10000 });
     check("…none: the sidebar goes, its foot under the hearings", await foldersUp(), [false, true, "home-main"]);
+    // The owner (2026-12-17): "Now it is too left centered".
+    const margins = () => shell.evaluate(() => { const h = document.getElementById("hearings").getBoundingClientRect(), f = document.getElementById("home-foot").getBoundingClientRect(); const sb = window.innerWidth - document.documentElement.clientWidth; return [Math.abs(h.left - (window.innerWidth - sb - h.right)) <= 2, Math.abs(f.left - h.left) <= 2]; });
+    check("…the hearings centred in the window, the foot under them", await margins(), [true, true]);
+    const vp = shell.viewportSize();
+    await shell.setViewportSize({ width: 2560, height: 1400 }); await shell.waitForTimeout(300);
+    check("…on a wide monitor too", await margins(), [true, true]);
+    await shell.setViewportSize(vp); await shell.waitForTimeout(300);
     await shell.click("#home-foot .home-more summary");
     check("…where the help opens in place, in the page", await shell.evaluate(() => { const b = document.querySelector("#home-foot .home-more-body").getBoundingClientRect(), h = document.getElementById("hearings").getBoundingClientRect(); return [getComputedStyle(document.querySelector("#home-foot .home-more-body")).position, b.top >= h.bottom]; }), ["static", true]);
     await shell.click("#home-foot .home-more summary");
