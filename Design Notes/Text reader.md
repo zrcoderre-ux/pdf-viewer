@@ -1736,6 +1736,20 @@ Three gaps were left by that change, found by a review of it, and closed:
   answered alike on every one. It is asked only of a cell that is a keep, so
   a key of thousands of pseudonyms never reaches it.
 
+**Keep phrase…** (owner, 2026-12-16: "when I highlight multiple words while
+one of them is already faked or flagged it doesn't let me add a keep for the
+phrase"). Where the selection is several words and the Phrase button is
+offered (`phraseIn`: a word of it faked or flagged), the selection pop-up also
+offers Keep phrase…, which opens the keep menu on the whole selection's real
+text (`showKeepMenu` with a `phrase` target: no here-only and no fake-it, its
+own wording) and keeps it in this case (`no`) or every case (`never`) like any
+keep. The pop-up's Keep… stays about the faked word alone, and keeping that
+unfakes the party wherever it stands: "Santa Monica" kept whole while the key
+fakes "Monica" is the phrase keep. PDF-Linker keeps a multi-word keep as a
+span and leaves its words ordinary words elsewhere, so the party is still
+faked (pdf-linker `test_phrase_keep_around_faked_word.py`); the reader marks
+no `.pn` kept for it (`test-keep-phrase.mjs`).
+
 **Taking a value off the Master Keep** (`withdrawMaster`): a value the master
 workbook (`Master Leaks.xlsx`, its KEEP sheet) keeps is left alone in every
 case, so the reader does not mark it, the walk does not stop on it and the save
