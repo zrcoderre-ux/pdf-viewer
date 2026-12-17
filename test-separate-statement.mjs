@@ -229,5 +229,61 @@ console.log("8. a statement typed as running text, each part behind its label");
   ])]).rows.map((r) => r.n), [1, 2]);
 }
 
+console.log("9. a number column beside the facts never leaves them blank");
+{
+  // The owner (2026-12-17): "all the facts in Defendant's separate statement are blank".
+  const grid = (head, rule = "| --- | --- | --- |") => SS.parseStatement([{ lines: [
+    ...(head ? [head, rule] : []),
+    " 4  | 1. | Ostrava signed the lease on May 2, 2024. | Quellin Decl., ¶ 4. |",
+    " 6  | 2. | Ostrava stopped paying rent in June 2025. | Quellin Decl., ¶ 5; Ex. B. |",
+    " 8  | 3. | Defendant served a three-day notice. | Ex. C. |",
+  ] }]);
+  const facts = (st) => st && st.rows.map((r) => [r.n, r.fact, r.evidence]);
+  const want = [[1, "Ostrava signed the lease on May 2, 2024.", "Quellin Decl., ¶ 4."], [2, "Ostrava stopped paying rent in June 2025.", "Quellin Decl., ¶ 5; Ex. B."], [3, "Defendant served a three-day notice.", "Ex. C."]];
+  check("a column headed Fact is the facts", SS.columnRoles(["No.", "Fact", "Supporting Evidence"]), ["number", "fact", "evidence"]);
+  check("Undisputed Material Fact No. heads the numbers", [SS.isHeaderRow(["Undisputed Material Fact No.", "Undisputed Material Fact", "Supporting Evidence"]), SS.columnRoles(["Undisputed Material Fact No.", "Undisputed Material Fact", "Supporting Evidence"])], [true, ["number", "fact", "evidence"]]);
+  check("No. | Fact | Supporting Evidence", facts(grid("| No. | Fact | Supporting Evidence |")), want);
+  check("# | Fact | Evidence", facts(grid("| # | Fact | Evidence |")), want);
+  check("Undisputed Material Fact No. | Undisputed Material Fact | Supporting Evidence", facts(grid("| Undisputed Material Fact No. | Undisputed Material Fact | Supporting Evidence |")), want);
+  check("a number column with no heading", facts(grid("|  | Moving Party's Undisputed Material Facts | Supporting Evidence |")), want);
+  check("Issue | Facts | Evidence", facts(grid("| Issue | Facts | Evidence |")), want);
+  const bare = grid(null);
+  check("no header at all: number, fact, evidence", [facts(bare), bare.hasResponse], [want, false]);
+  const answered = SS.parseStatement([{ lines: [
+    "| 1. | Ostrava signed the lease. | Undisputed. |",
+    "| 2. | Ostrava stopped paying rent. | Disputed. Ostrava Decl., ¶ 3. |",
+  ] }]);
+  check("no header, a number column and a response", answered.rows.map((r) => [r.n, r.fact, r.status]), [[1, "Ostrava signed the lease.", "undisputed"], [2, "Ostrava stopped paying rent.", "disputed"]]);
+}
+
+console.log("10. the owner's statements of 2026-12-17 (invented words, their shapes)");
+{
+  // The moving party's: two headings read into one cell, the response column empty.
+  const moving = SS.parseStatement([{ lines: [
+    " 1  | | No. | Moving Party’s Undisputed Material Opposing Party’s Response and Fact and Supporting Evidence Supporting Evidence | |",
+    "    | --- | --- | --- | --- |",
+    " 3  | | 1  | Ostrava alleges a fall on April 4, 2022. Evidence in Support: Complaint, ¶8, RJN Ex. 1. | |",
+    "26  | | 2  | Tarrow Holdings did not occupy the property after June 3, 2021.                | |",
+    " 2  | |     | Evidence in Support: Quellin Decl., ¶¶ 3-6.                                  | |",
+    "    | --- | --- | --- | --- |",
+    " 5  | | 3   | Tarrow Holdings ran no business there. Evidence in Support: Quellin Decl., ¶ 7. | |",
+  ] }]);
+  check("two headings in one cell: the one it opens with", SS.columnRoles(["", "No.", "Moving Party’s Undisputed Material Opposing Party’s Response and Fact and Supporting Evidence Supporting Evidence", ""]), ["other", "number", "fact", "other"]);
+  check("the response heading that names the facts is the response", SS.columnRoles(["Opposing Party's Response to Undisputed Material Facts"]), ["response"]);
+  check("the moving party's facts, none blank, run over a page", moving.rows.map((r) => [r.n, r.fact, r.evidence]), [
+    [1, "Ostrava alleges a fall on April 4, 2022.", "Complaint, ¶8, RJN Ex. 1."],
+    [2, "Tarrow Holdings did not occupy the property after June 3, 2021.", "Quellin Decl., ¶¶ 3-6."],
+    [3, "Tarrow Holdings ran no business there.", "Quellin Decl., ¶ 7."]]);
+  check("an empty response column is no response", moving.hasResponse, false);
+  check("a response behind its label", ["Response: DISPUTED IN PART. Defendants do not dispute …", "Response: DISPUTED.", "Defendants' Response: UNDISPUTED."].map(SS.responseStatus), ["partial", "disputed", "undisputed"]);
+  const slid = SS.parseStatement([{ lines: [
+    "| | No. | Opposing Party's Additional Facts | Response |",
+    "| | 41 | Quellin opines the trench was unguarded. | Response: DISPUTED. |",
+    "| | 42 Tarrow Holdings’ current | counsel’s name appears on the filing. | Response: DISPUTED IN PART. |",
+    "| | 43 | Quellin did not draft his declaration. | Response: UNDISPUTED. |",
+  ] }]);
+  check("a fact's words slid into the number's cell", slid.rows.map((r) => [r.n, r.fact]), [[41, "Quellin opines the trench was unguarded."], [42, "Tarrow Holdings’ current counsel’s name appears on the filing."], [43, "Quellin did not draft his declaration."]]);
+}
+
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);
