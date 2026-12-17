@@ -200,6 +200,35 @@ async function run() {
     await pa.waitForTimeout(400);
     near("…and the other way", await left.evaluate(() => Math.round(window.scrollY)), 100, 6);
 
+    console.log("   swap sides");
+    await pa.click(".pdf-split-tools button[aria-pressed]");   // scroll together off again
+    await left.evaluate(() => { window.__notReloaded = 1; window.scrollTo(0, 300); });
+    await right.evaluate(() => { window.__notReloaded = 1; });
+    await pa.waitForTimeout(200);
+    const xOf = (s) => pa.evaluate((q) => Math.round(document.querySelector(q).getBoundingClientRect().left), s);
+    // A wider left first, so the swap is seen to keep each PDF's width.
+    await pa.mouse.move(bar.x, bar.y);
+    await pa.mouse.down();
+    await pa.mouse.move(840, bar.y, { steps: 6 });
+    await pa.mouse.up();
+    const wideL = await widthOf(pa, "#stage > iframe:not(.pdf-split-second)");
+    const wideR = await widthOf(pa, "iframe.pdf-split-second");
+    await pa.click('.pdf-split-tools button[aria-label^="Swap sides"]');
+    await pa.waitForTimeout(300);
+    check("the PDF that was on the right is now on the left", await xOf("iframe.pdf-split-second"), 0);
+    near("…and the one that was on the left is on the right", await xOf("#stage > iframe:not(.pdf-split-second)"), wideR + 6, 2);
+    near("each keeps its width", await widthOf(pa, "#stage > iframe:not(.pdf-split-second)"), wideL, 2);
+    near("…the other too", await widthOf(pa, "iframe.pdf-split-second"), wideR, 2);
+    check("neither viewer was reloaded", [await left.evaluate(() => window.__notReloaded), await right.evaluate(() => window.__notReloaded)], [1, 1]);
+    near("…the moved one still where it was read", await left.evaluate(() => Math.round(window.scrollY)), 300, 4);
+    check("the folder button now offers the left", await pa.evaluate(() => document.querySelector('.pdf-split-tools button[aria-label^="Show another PDF"]').title), "Show another PDF on the left");
+    check("…and the second viewer's own button says so", await right.evaluate(() => /show another PDF on the left, or close/.test(document.getElementById("split-toggle").title)), true);
+    await pa.click('.pdf-split-tools button[aria-label^="Swap sides"]');
+    await pa.waitForTimeout(300);
+    check("swapped again, back as they were", [await xOf("#stage > iframe:not(.pdf-split-second)"), await widthOf(pa, "#stage > iframe:not(.pdf-split-second)") - wideL], [0, 0]);
+    await pa.mouse.dblclick(wideL + 3, bar.y);
+    await left.evaluate(() => window.scrollTo(0, 0));
+
     console.log("   switched from a viewer's own button, without closing");
     await right.click("#split-toggle");
     await pa.waitForSelector(".pdf-split-pick:not([hidden])", { timeout: 5000 });
@@ -314,6 +343,14 @@ async function run() {
     near("› changes the left, which keeps half the window", await widthOf(rp, '#pdf-mode iframe[title="B Letter.pdf"]'), half, 2);
     check("…and the PDF beside stays", await rp.evaluate(() => !!document.querySelector("#pdf-mode iframe.pdf-split-second") && !document.querySelector(".pdf-split-second").classList.contains("pdf-split-away")), true);
     check("…the new left viewer's button pressed too", await fb.evaluate(() => document.getElementById("split-toggle").getAttribute("aria-pressed")), "true");
+    await rp.click('.pdf-split-tools button[aria-label^="Swap sides"]');
+    await rp.waitForTimeout(300);
+    const pmX = (q) => rp.evaluate((s) => Math.round(document.querySelector(s).getBoundingClientRect().left - document.getElementById("pdf-mode").getBoundingClientRect().left), q);
+    check("swapped in PDF mode: the PDF beside on the left", await pmX("#pdf-mode iframe.pdf-split-second"), 0);
+    near("…the folder's PDF on the right", await pmX('#pdf-mode iframe[title="B Letter.pdf"]'), half + 6, 2);
+    await rp.click('.pdf-split-tools button[aria-label^="Swap sides"]');
+    await rp.waitForTimeout(300);
+    check("…and back", await pmX('#pdf-mode iframe[title="B Letter.pdf"]'), 0);
     await beside.press("body", "Control+Shift+M");
     await rp.waitForFunction(() => !document.body.classList.contains("pdf-mode"), null, { timeout: 10000 });
     truthy("Ctrl+Shift+M from the PDF beside goes back to the text", true);
