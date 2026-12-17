@@ -39,3 +39,5 @@ rather than picking its own colour or shape.
   `viewer/text-reader.css`. Every other hearing row keeps its wash
   (`--c-row-alt`), now blue and a little stronger than the grey one, which
   all but vanished on the navy. The state colours did not move.
+  Light mode's sidebar is navy too (`#1c2b3a`), as Workup Search's is (the
+  owner, 2026-12-17: "yes"): the dark tokens restated on `.home-tree` alone.
