@@ -1428,3 +1428,25 @@ body { font-variant-numeric: tabular-nums; }
 :root[data-theme="light"] #shell-toast { background: #1c2b3a; }
 /* Workup Search's button: an icon and its words, as eCourt's beside it. */
 .ci-workup { cursor: pointer; }
+/* Light mode's sidebar in navy, as Workup Search's is (the owner, 2026-12-17:
+   "yes", to making it navy). The dark tokens are restated on the sidebar
+   alone, so everything in it (the folders, the foot's version and update
+   buttons) reads them; the rest of Home stays light. */
+:root[data-theme="light"] .home-app > .home-tree {
+  color-scheme: dark;
+  --c-surface-2: #1c2b3a;
+  --c-card: #253444;
+  --c-card-hover: #2e3f52;
+  --c-tab-hover: rgba(208, 228, 244, 0.09);
+  --c-border: rgba(208, 228, 244, 0.14);
+  --c-border-strong: rgba(208, 228, 244, 0.24);
+  --c-text: #eef5fb;
+  --c-text-2: #c3d8ea;
+  --c-text-3: #93b2cc;
+  --c-accent: #7cbcf5;
+  --c-accent-strong: #378add;
+  --c-accent-soft: rgba(124, 188, 245, 0.18);
+  --c-idle: #93b2cc;
+  color: var(--c-text);
+  border-right-color: #1c2b3a;
+}
