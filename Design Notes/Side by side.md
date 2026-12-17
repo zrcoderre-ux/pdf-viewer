@@ -145,6 +145,28 @@ a second press puts the card away (`cancelCard`). The divider's × still
 closes at once. The left side is not switched here: PDF mode's ‹ › do that,
 and in the app and `split.html` the left is the tab's own PDF.
 
+## Swap sides
+
+The owner, 2026-12-17: "Add a button that flops the right and left
+positionining of the two pdfs open side by side." The divider's ⇄ (`swap()`,
+between Compare and the folder button) moves only where each frame stands:
+`pdf-split-flip` on `scope`, the second frame, the divider and the card puts
+the host's frames right of the divider and the second viewer (and its card)
+left of it. Nothing is reloaded or reparented (a moved iframe reloads), so
+each side keeps its page, zoom, sideways place (`sidewaysStart`, `inkFit`),
+tools, Find and unsaved changes; `at` becomes `1 - at`, so each keeps its
+width too and neither refits. `--pdf-split-at` is still the divider's place
+from the left, so the drag and the saved fraction are unchanged. The words
+that name a side follow it: the folder button's title, the card's "on the
+left now", and the viewers' Side by side title (`__pdfViewerSplitShown`'s
+third argument). Compare goes by the screen, not by which viewer is the
+host's: red on whatever is on the left, green on the right, so a comparison
+on screen is made again on a swap. Every host gets it (PDF mode, the app's
+tab, `split.html`); closing the split forgets the swap. In PDF mode ‹ › still
+change the folder's PDF, on whichever side it now stands. My reading, not
+confirmed: "flop" meant trading the two places, not choosing which PDF the
+card replaces.
+
 ## Scroll together
 
 Off by default. Every attached viewer and the second one report `scroll`;

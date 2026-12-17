@@ -11,7 +11,11 @@ In addition to citation linking, the viewer supports:
   side wider (double-click it for half and half; the width is remembered).
   Its buttons: **Scroll together** (the link), which moves the other side as
   far as the one you scroll, page for page even at different zooms;
-  **Show another PDF on the right** (the folder); and **Close** (×). The
+  **Swap sides** (the two arrows), which trades the two PDFs' places, each
+  keeping its width, page, zoom and unsaved changes (press it again to put
+  them back; a comparison on screen is made again for the new sides);
+  **Show another PDF on the right** (the folder; "on the left" once
+  swapped); and **Close** (×). The
   Side by side button in either toolbar, pressed while the two are open,
   brings the same card back to switch the PDF on the right without closing
   (the one shown is marked "on the right now"); the card's **Close side by
