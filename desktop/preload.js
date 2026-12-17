@@ -78,6 +78,10 @@ contextBridge.exposeInMainWorld("pdfplusNative", {
   chooseSourceFolder: () => ipcRenderer.invoke("pdfplus:source-choose"),
   useBuiltInSource: () => ipcRenderer.invoke("pdfplus:source-builtin"),
   restart: () => ipcRenderer.invoke("pdfplus:restart"),
+  // Workup Search (main.js, "Workup Search"): how many workups name a case
+  // number, and Workup Search opened in the browser searched for it.
+  workupCount: (caseNumber) => ipcRenderer.invoke("pdfplus:workup-count", String(caseNumber || "")),
+  workupOpen: (caseNumber) => ipcRenderer.invoke("pdfplus:workup-open", String(caseNumber || "")),
   // Text blocks (main.js, "Text blocks"): the picker opened, a filled block
   // copied and (from the picker) pasted into the program in front, the
   // picker closed, and its two settings.

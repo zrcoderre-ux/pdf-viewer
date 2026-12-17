@@ -13,29 +13,30 @@
   --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  --c-app: #16181c;          /* top bar, rails */
-  --c-panel: #1c1f24;        /* tools panel, page panel */
-  --c-canvas: #2a2d33;       /* behind the pages */
-  --c-elev: #25292f;         /* menus, dialogs, floating bars */
-  --c-field: #2b3037;        /* inputs, segmented groups */
-  --c-field-hover: #323841;
-  --c-btn: #2b3037;
-  --c-btn-hover: #353b44;
-  --c-border: rgba(255, 255, 255, 0.07);
-  --c-border-strong: rgba(255, 255, 255, 0.13);
-  --c-text: #e7e9ec;
-  --c-text-2: #aab1bb;
-  --c-text-3: #7b838e;
-  --c-hover: rgba(255, 255, 255, 0.06);
-  --c-press: rgba(255, 255, 255, 0.1);
-  --c-accent: #7aa5f0;
-  --c-accent-strong: #3f6fc9;
+  /* Navy and steel blue, after the owner's Workup Search (2026-12-17). */
+  --c-app: #0f1822;          /* top bar, rails */
+  --c-panel: #131e2a;        /* tools panel, page panel */
+  --c-canvas: #1d2a39;       /* behind the pages */
+  --c-elev: #18263a;         /* menus, dialogs, floating bars */
+  --c-field: #1e2d3d;        /* inputs, segmented groups */
+  --c-field-hover: #253749;
+  --c-btn: #1e2d3d;
+  --c-btn-hover: #263a4f;
+  --c-border: rgba(143, 184, 216, 0.12);
+  --c-border-strong: rgba(143, 184, 216, 0.22);
+  --c-text: #d8e7f4;
+  --c-text-2: #9dbfdb;
+  --c-text-3: #6d8fac;
+  --c-hover: rgba(143, 184, 216, 0.08);
+  --c-press: rgba(143, 184, 216, 0.14);
+  --c-accent: #5aaaf0;
+  --c-accent-strong: #2a74c4;
   --c-accent-text: #ffffff;
-  --c-accent-soft: rgba(122, 165, 240, 0.15);
+  --c-accent-soft: rgba(55, 138, 221, 0.17);
   --c-danger: #f26d6d;
   --c-danger-strong: #dc2626;
   --c-success: #4ade80;
-  --c-focus: rgba(122, 165, 240, 0.55);
+  --c-focus: rgba(90, 170, 240, 0.55);
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-2: 0 8px 28px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.4);
   --shadow-page: 0 1px 3px rgba(0, 0, 0, 0.5), 0 6px 18px rgba(0, 0, 0, 0.28);
@@ -53,27 +54,27 @@
 :root[data-theme="light"] {
   color-scheme: light;
   --c-app: #ffffff;
-  --c-panel: #f8f9fb;
-  --c-canvas: #e8eaee;
+  --c-panel: #f8fafb;
+  --c-canvas: #e4ecf3;
   --c-elev: #ffffff;
-  --c-field: #f1f3f6;
-  --c-field-hover: #e8ebf0;
+  --c-field: #f0f4f8;
+  --c-field-hover: #e4ecf3;
   --c-btn: #ffffff;
-  --c-btn-hover: #f2f4f7;
-  --c-border: #e4e7eb;
-  --c-border-strong: #d3d8de;
-  --c-text: #1b1f24;
-  --c-text-2: #555e69;
-  --c-text-3: #8a929c;
-  --c-hover: rgba(16, 24, 40, 0.05);
-  --c-press: rgba(16, 24, 40, 0.09);
-  --c-accent: #2b59b5;
-  --c-accent-strong: #234a99;
-  --c-accent-soft: rgba(43, 89, 181, 0.09);
+  --c-btn-hover: #f0f4f8;
+  --c-border: #dde6ef;
+  --c-border-strong: #c9d6e4;
+  --c-text: #1c2b3a;
+  --c-text-2: #3d5166;
+  --c-text-3: #6a86a0;
+  --c-hover: rgba(28, 43, 58, 0.05);
+  --c-press: rgba(28, 43, 58, 0.09);
+  --c-accent: #185fa5;
+  --c-accent-strong: #154f8a;
+  --c-accent-soft: rgba(24, 95, 165, 0.09);
   --c-danger: #dc2626;
   --c-danger-strong: #b91c1c;
   --c-success: #16a34a;
-  --c-focus: rgba(43, 89, 181, 0.42);
+  --c-focus: rgba(24, 95, 165, 0.42);
   --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.08);
   --shadow-2: 0 10px 30px rgba(16, 24, 40, 0.14), 0 2px 6px rgba(16, 24, 40, 0.08);
   --shadow-page: 0 1px 2px rgba(16, 24, 40, 0.12), 0 4px 14px rgba(16, 24, 40, 0.1);

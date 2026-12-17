@@ -235,6 +235,7 @@ test-ocr-button.mjs                  Browser test (Playwright, Chromium): which 
 test-folder-place.mjs                Node-runnable: where a case folder is for the Claude button (desktop/folder-place.js): the launcher's record, under Downloads or a known folder, a search by name; believed only where its file is there, never two places
 test-folder-move.mjs                 Node-runnable: the move PDF+ itself makes of a case folder (desktop/folder-move.js): renamed whole, a part-moved one filled, never over a file, file by file where Windows refuses, another drive
 test-case-time.mjs                   Node-runnable: the time logged for each case: when a look counts, text mode apart, what a done hearing says
+test-workup-button.mjs               Browser test: Home's Workup button where Workup Search names the case, once a case, the click; none in the web app
 test-workload.mjs                    Node-runnable: Home's weeks ahead: what a done hearing teaches its motion type, what a motion weighs, the weeks, heavy days
 test-roster.mjs                      Node-runnable: the party roster (a caption's sides read by shape, names cased, the roster kept by case number, the blanks it fills)
 test-roster-screen.mjs               Browser test: a case folder's caption read through its key into the roster, the picker's role blanks filled and the parties offered, nothing read without the key

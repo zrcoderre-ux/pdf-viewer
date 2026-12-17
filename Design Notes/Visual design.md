@@ -25,6 +25,17 @@ rather than picking its own colour or shape.
   is the one place for small capitals. Numbers are tabular everywhere.
 - **Selection** is a 3px accent bar and a wash, never a ring; a case folder
   still in Downloads keeps its bar in the warning colour.
-- **One palette across the app.** The accent (`#2b59b5` light, `#7aa5f0` dark,
-  `#3f6fc9` as a fill) is set in all three stylesheets, and the text reader's
+- **One palette across the app.** The accent (`#185fa5` light, `#5aaaf0` dark,
+  `#2a74c4` as a fill) is set in all three stylesheets, and the text reader's
   chrome uses the shell's neutrals instead of its old Chrome-viewer greys.
+- **Navy, after Workup Search** (the owner, 2026-12-17: "I am not satisfied
+  with the current black and grey color scheme for dark mode", take Workup
+  Search's colours "but maintain the alternating color/shading on cases";
+  then "same for light mode"). Dark is navy grounds (`#111a24` page, `#172130`
+  cards, `#0d1620` sidebar) with steel-blue text (`#d8e7f4`, `#9dbfdb`,
+  `#6d8fac`); light is cool blue-grey (`#f0f4f8` page, `#1c2b3a` ink,
+  `#c9d6e4` rules). The tokens are restated in the LAST block of
+  `pwa/app-web.css`, and in the `:root` blocks of `viewer/viewer.css` and
+  `viewer/text-reader.css`. Every other hearing row keeps its wash
+  (`--c-row-alt`), now blue and a little stronger than the grey one, which
+  all but vanished on the navy. The state colours did not move.

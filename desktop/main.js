@@ -711,6 +711,93 @@ function guardContents(contents) {
 
 // ---- The bridge (preload.js) ------------------------------------------------
 
+// ---- Workup Search ---------------------------------------------------------
+// The owner's Workup Search (github.com/zrcoderre-ux/workup-search): app.py
+// serves its page and /search on localhost:54321, over an index it keeps in
+// %USERPROFILE%\WorkupSearch\workups_index.db. E-Court Suite's Workups button
+// uses the same server (its service worker, "Workups button"); this is that
+// button's count and open, for PDF+'s Home.
+const WORKUP_ORIGIN = "http://localhost:54321";
+const WORKUP_SUMMARIES = "Summaries"; // app.py SUMMARIES_FOLDER: never a search hit
+/** A case number, or nothing: only letters and digits go to the server. */
+function workupQuery(q) {
+  const t = String(q || "").trim().toUpperCase();
+  return /^[A-Z0-9]{5,24}$/.test(t) && /\d/.test(t) ? t : "";
+}
+/** GET a JSON answer from the Workup Search server; null when it does not answer. */
+function workupGet(pathAndQuery, ms) {
+  return new Promise((resolve) => {
+    let done = false;
+    const end = (v) => { if (!done) { done = true; resolve(v); } };
+    try {
+      const req = require("node:http").get(WORKUP_ORIGIN + pathAndQuery, { timeout: ms }, (res) => {
+        if (res.statusCode !== 200) { res.resume(); end(null); return; }
+        const parts = [];
+        res.on("data", (c) => parts.push(c));
+        res.on("end", () => { try { end(JSON.parse(Buffer.concat(parts).toString("utf8"))); } catch { end(null); } });
+        res.on("error", () => end(null));
+      });
+      req.on("timeout", () => { req.destroy(); end(null); });
+      req.on("error", () => end(null));
+    } catch { end(null); }
+  });
+}
+/** The index file app.py keeps (config.example.py's DATABASE_FILE). */
+function workupDbPath() {
+  return path.join(require("node:os").homedir(), "WorkupSearch", "workups_index.db");
+}
+/**
+ * How many workups carry the case number: the server's own search where it
+ * is running (as E-Court Suite counts), else the index file read directly
+ * (read-only; the case number in a workup's text or its file name), so the
+ * button shows without Workup Search open. { ok, count, from }.
+ */
+async function workupCount(query) {
+  const ping = await workupGet("/ping", 1200);
+  if (ping && ping.ui) {
+    const hits = await workupGet("/search?folder=all&q=" + encodeURIComponent(query), 5000);
+    if (Array.isArray(hits)) return { ok: true, count: hits.length, from: "server" };
+  }
+  const db = workupDbPath();
+  if (!fs.existsSync(db)) return { ok: false };
+  let conn = null;
+  try {
+    const { DatabaseSync } = require("node:sqlite");
+    conn = new DatabaseSync(db, { readOnly: true });
+    const like = "%" + query + "%";
+    const row = conn.prepare("SELECT COUNT(*) AS n FROM documents WHERE folder != ? AND (UPPER(content) LIKE ? OR UPPER(filename) LIKE ?)").get(WORKUP_SUMMARIES, like, like);
+    return { ok: true, count: Number(row && row.n) || 0, from: "index" };
+  } catch { return { ok: false }; }
+  finally { try { if (conn) conn.close(); } catch { /* closed */ } }
+}
+/** Start app.py with no window (E-Court's native host does the same), and wait for it to answer. */
+async function workupStart() {
+  const dir = path.join(require("node:os").homedir(), "Apps", "Workup Search");
+  const appPy = path.join(dir, "app.py");
+  if (!fs.existsSync(appPy)) return false;
+  try {
+    const child = require("node:child_process").spawn("pythonw", [appPy], { cwd: dir, detached: true, stdio: "ignore", windowsHide: true });
+    child.on("error", () => {});
+    child.unref();
+  } catch { return false; }
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 500));
+    const p = await workupGet("/ping", 1000);
+    if (p && p.ui) return true;
+  }
+  return false;
+}
+/** Open Workup Search in the browser, searched for the case, starting it first if it is not running. */
+async function workupOpen(query) {
+  let p = await workupGet("/ping", 1200);
+  if (!p || !p.ui) {
+    if (!(await workupStart())) return { ok: false, error: "Workup Search is not running and could not be started. Open it from its desktop shortcut, then click again." };
+  }
+  await shell.openExternal(WORKUP_ORIGIN + "/?q=" + encodeURIComponent(query));
+  return { ok: true };
+}
+
 function fromApp(event) {
   const url = event.senderFrame && event.senderFrame.url;
   return isAppUrl(url);
@@ -945,6 +1032,24 @@ function registerUpdateIpc() {
     try { locked = powerMonitor.getSystemIdleState(1) === "locked"; } catch { locked = false; }
     try { const w = BrowserWindow.fromWebContents(event.sender); minimized = !!w && w.isMinimized(); } catch { minimized = false; }
     return { idle, locked, minimized };
+  });
+
+  // Workup Search (the owner's local search over his workup .docx files, a
+  // Python server on localhost:54321; the owner, 2026-12-17: "where there
+  // exists a workup search tentative for that case add a button for it").
+  // The page has no network, so the count and the open are asked here.
+  // Nothing of the case leaves the computer: the case number goes to
+  // localhost alone, or is looked up in the index file on disk.
+  ipcMain.handle("pdfplus:workup-count", async (event, q) => {
+    if (!fromApp(event)) return { ok: false };
+    const query = workupQuery(q);
+    return query ? workupCount(query) : { ok: false };
+  });
+  ipcMain.handle("pdfplus:workup-open", async (event, q) => {
+    if (!fromApp(event)) return { ok: false };
+    const query = workupQuery(q);
+    if (!query) return { ok: false, error: "No case number." };
+    return workupOpen(query);
   });
 
   ipcMain.handle("pdfplus:version", (event) => (fromApp(event) ? app.getVersion() : ""));
