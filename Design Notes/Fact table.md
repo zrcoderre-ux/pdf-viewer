@@ -160,3 +160,38 @@ tries the grid (`parseTableStatement`), then `parseLabelledStatement`:
 
 Written blind, from the common forms: the owner's own statement had not been
 seen when it landed. `test-separate-statement.mjs` (8).
+
+## Blank facts, and a statement drawn with box lines (2026-12-17)
+
+The owner sent the three statements of an MSJ case (pseudonymized exports):
+"all the facts in Defendant's separate statement are blank", and then "yes" to
+a reader for his own opposition statement, which had no table.
+
+- **Blank facts** (PR 174). PDF-Linker had read the moving party's two
+  headings into one cell ("Moving Party's Undisputed Material Opposing
+  Party's Response and Fact and Supporting Evidence"), and `columnRoles`
+  asked for "response" before "fact", so the facts' column was taken as the
+  response and no column held facts. A heading naming more than one column now
+  takes the one it OPENS with. Also: bare "Fact" heads the facts (it matched
+  the number heading); "Undisputed Material Fact No." heads the numbers; an
+  unheaded column of bare numbers is the number column; a section whose fact
+  column holds only numbers takes its facts from the next column
+  (`factColumnFix`); "Evidence in Support:" cuts the evidence; a response
+  behind its label ("Response: DISPUTED IN PART") reads as its word; a fact
+  whose words slid into the number's cell ("42 Monarch …") keeps the number
+  where it is the next one.
+- **Box lines** (`boxGridPages`). Where PDF-Linker reads a grid's ruling as box
+  characters (`│`, `┬ ┼ ┴`) rather than folding its rows, each grid row is
+  rewritten as the pipe line the folded grid would have been, page by page,
+  and `parseTableStatement` reads that; it is tried only after the other two
+  readers find nothing, and only where two `┼` stand. The owner's export was
+  ragged and each raggedness is met: a grid whose number shares the fact's
+  column gets its number column back; a row narrower than its header is filled
+  out on the right; a block with no bars between plain rules is a row where it
+  opens with the next number; other text between two grids (a response run
+  onto a page drawn without bars) goes on in the column the row before ended
+  in; text after the last grid, and before a new header, is dropped; a caption's
+  bars open no grid. On his statement: 37 facts with the responses and 46
+  additional facts, none blank. Known misses: a response glued into the fact
+  cell by the export ("… alleges that Undisputed.") reads as the fact's words,
+  and that row as No response.

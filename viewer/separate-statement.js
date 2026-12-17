@@ -189,7 +189,135 @@ const foldHead = (cells) => cells.map((c) => c.replace(/\s+/g, " ").trim().toLow
  * some other table.
  */
 export function parseStatement(pages) {
-  return parseTableStatement(pages) || parseLabelledStatement(pages);
+  return parseTableStatement(pages) || parseLabelledStatement(pages) || parseTableStatement(boxGridPages(pages));
+}
+
+// ── A statement drawn with box lines ───────────────────────────────────────
+//
+// The owner (2026-12-17), of his own opposition statement, which had no
+// table: "yes" (to a reader for it). Where PDF-Linker reads a grid's ruling
+// as box lines rather than folding its rows, the export draws it:
+//
+//        ──────┬──────────────────────────┬──────────────────
+//     5   No.  │  Moving Party's Undisputed │ Opposing Parties' Response
+//              │  Facts and Evidence        │ and Supporting Evidence
+//        ──────┼──────────────────────────┼──────────────────
+//     6   1.   │ Plaintiff alleges …        │ Undisputed.
+//
+// boxGridPages rewrites each row of such a grid as the line of cells the
+// folded grid would have been ("| 1. | Plaintiff alleges … | Undisputed. |"),
+// page by page, so parseTableStatement reads it as it reads the other. The
+// export of such a statement is ragged, and each raggedness is met here:
+//   - a grid whose number and fact share one column ("4. Monarch …" left of
+//     the bar) gets its number column back, and a row narrower than the
+//     header it stands under is filled out on the right;
+//   - a row the export wrote with no bars at all, between plain rules, is a
+//     row where it opens with the next number ("45. Brimley …"), its text
+//     the fact;
+//   - text between two grids that is no such row (a response run onto a page
+//     drawn without its bars) goes on in the column the row before ended in.
+//     Text after the last grid (the signature, the proof of service) and
+//     before a new header (the lead-in to the additional facts) is dropped.
+// Nothing before the first grid is read: a caption's bars open no grid.
+
+const BOX_RULE_RE = /^[\s─━═┬┼┴┌┐└┘├┤╤╪╧╞╡]+$/;
+const BOX_BAR = /[│┃]/;
+/** The line without its gutter: PDF-Linker writes four columns ("12  ") before the page's text. */
+const unGutter = (l) => { const s = String(l || ""); return /^[ \d]{2}  /.test(s) ? s.slice(4) : /^\s*\d{0,2}\s*$/.test(s) ? "" : s.replace(/^\s{0,4}/, ""); };
+const joinWrap = (a, b) => (!a ? b : !b ? a : /[-–]$/.test(a) ? a + b : a + " " + b);
+
+/** `pages` with every box-drawn grid row written as a folded row of cells; null where none is drawn. */
+export function boxGridPages(pages) {
+  const list = pages || [];
+  let joints = 0;
+  for (const p of list) for (const l of (p && p.lines) || []) if (/┼/.test(l)) joints++;
+  if (joints < 2) return null;
+  let open = false, started = false, width = 0, lastN = null, lastCol = -1, pending = [];
+  let row = null; // { cols: [[line, …], …], page }
+  let bare = null; // lines of a barless block: [text, …]
+  const out = list.map(() => []);
+  const emit = (pi, cells) => {
+    const w = Math.max(width, cells.length);
+    const c = cells.concat(Array(Math.max(0, w - cells.length)).fill(""));
+    out[pi].push("| " + c.map((x) => x.replace(/\|/g, "/").replace(/\s+/g, " ").trim()).join(" | ") + " |");
+  };
+  const flushPending = (pi, header) => {
+    if (!header && pending.length && lastCol >= 0) {
+      const cells = Array(Math.max(width, lastCol + 1)).fill("");
+      cells[lastCol] = pending.join(" ");
+      emit(pi, cells);
+    }
+    pending = [];
+  };
+  const endRow = () => {
+    if (!row) return;
+    const r = row; row = null;
+    let cells = r.cols.map((ls) => ls.reduce(joinWrap, ""));
+    if (!cells.some((c) => c.trim())) return;
+    // A wide first column holds the number with the fact: split them.
+    if (r.wide) {
+      const m = /^\s*(\d{1,4})\s*[.)]\s+(.*)$/.exec(cells[0]);
+      cells = [m ? m[1] + "." : "", m ? m[2] : cells[0], ...cells.slice(1)];
+    }
+    const header = isHeaderRow(cells.map((c) => c.trim()));
+    if (header) width = cells.length;
+    flushPending(r.page, header);
+    const nm = BARE_NUMBER_RE.exec(cells[0].trim());
+    if (nm) lastN = Number(nm[1]);
+    // The column the row ended in: where its last line said something.
+    lastCol = r.lastCol + (r.wide ? 1 : 0);
+    emit(r.page, cells);
+    started = true;
+  };
+  const endBare = (pi) => {
+    if (!bare) return;
+    const text = bare.reduce(joinWrap, "").trim(); bare = null;
+    if (!text) return;
+    const m = /^(\d{1,4})\s*[.)]\s+(\S.*)$/.exec(text);
+    if (m && lastN != null && Number(m[1]) === lastN + 1) {
+      flushPending(pi, false);
+      lastN = Number(m[1]);
+      const cells = [m[1] + ".", m[2]];
+      lastCol = 1;
+      emit(pi, cells);
+    } else if (started) pending.push(text);
+  };
+  list.forEach((p, pi) => {
+    for (const raw of (p && p.lines) || []) {
+      const body = unGutter(raw);
+      const t = body.trim();
+      if (!t) continue;
+      if (BOX_RULE_RE.test(t) && /─/.test(t)) {
+        if (/[┬┼]/.test(t)) {
+          endRow(); endBare(pi);
+          open = true;
+          const parts = body.split(/[┬┼]/);
+          row = { cols: [], page: pi, lastCol: -1, wide: parts[0].replace(/^\s+/, "").length > 9 };
+        } else {
+          // ┴, a page's frame or a barless block's rule: the row ends.
+          endRow(); endBare(pi);
+          if (/[┴┘└]/.test(t)) open = false;
+        }
+        continue;
+      }
+      if (open && BOX_BAR.test(body)) {
+        if (!row) row = { cols: [], page: pi, lastCol: -1, wide: body.split(BOX_BAR)[0].trim().length > 9 || body.split(BOX_BAR)[0].length > 10 };
+        const parts = body.split(BOX_BAR);
+        parts.forEach((x, i) => { const v = x.trim(); if (!row.cols[i]) row.cols[i] = []; if (v) row.cols[i].push(v); });
+        for (let i = parts.length - 1; i >= 0; i--) if (parts[i].trim()) { row.lastCol = i; break; }
+        continue;
+      }
+      // A page's number stands alone after its last rule; inside a block it is the block's (a pin cite's "9" wrapped).
+      if (!started || (!bare && PAGE_NUMBER_RE.test(t))) continue;
+      endRow();
+      open = false;
+      if (!bare) bare = [];
+      bare.push(t);
+    }
+    endRow();
+    endBare(pi);
+  });
+  return list.map((p, pi) => ({ ...p, lines: out[pi] }));
 }
 
 // ── A statement typed as running text ──────────────────────────────────────

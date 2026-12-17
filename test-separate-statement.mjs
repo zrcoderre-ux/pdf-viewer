@@ -285,5 +285,69 @@ console.log("10. the owner's statements of 2026-12-17 (invented words, their sha
   check("a fact's words slid into the number's cell", slid.rows.map((r) => [r.n, r.fact]), [[41, "Quellin opines the trench was unguarded."], [42, "Tarrow Holdings’ current counsel’s name appears on the filing."], [43, "Quellin did not draft his declaration."]]);
 }
 
+console.log("11. a statement drawn with box lines");
+{
+  // The owner (2026-12-17): his opposition statement, drawn with box lines, had no table.
+  const R = (j) => "    ──────" + j + "──────────────────────────────" + j + "──────────────────────";
+  const page1 = [
+    " 1  QUENBY OSTRAVA,                        │ Case No. 24STZV00000",
+    "                Plaintiff,              │ OPPOSITION SEPARATE STATEMENT",
+    "    ────────────────────────────────────────┘",
+    " 3          The parties' facts and responses follow:",
+    R("┬"),
+    " 4   No.  │  Moving Party's Undisputed     │ Opposing Parties' Response and",
+    "          │  Material Facts and Evidence   │ Supporting Evidence",
+    R("┼"),
+    " 5   1.   │ Ostrava alleges a fall on      │ Undisputed.",
+    "          │ April 4, 2022.                 │",
+    R("┼"),
+    " 7   2.   │ Tarrow Holdings left the       │ OBJECTION NO. 3",
+    "          │ property by June 3, 2021.      │ Disputed. Its discovery responses say",
+    " 8        │ Quellin Decl., ¶ 4.            │ July 3, 2021. (PSF 4.) The plans name",
+    R("┴"),
+    "                                   2",
+  ];
+  const page2 = [
+    "    ────────────────────────────────────────────────────",
+    " 1  it as applicant. (PSF 9.)",
+    "    ─────────────────────────────────────┬──────────────",
+    " 2                                      │ • Exhibit 4 to Wakefield Decl.",
+    "    ─────────────────────────────────────┼──────────────",
+    " 3  3. Tarrow Holdings ran no            │ Disputed. Work went on",
+    "       business there after June 2021.   │ into 2022. (PSF 12.)",
+    "       Quellin Decl., ¶ 6.               │",
+    "    ─────────────────────────────────────┴──────────────",
+    " 5       Plaintiffs submit their own facts:",
+    "    ──────┬─────────────────────────────────────────────",
+    " 6   No.  │  Opposing Parties' Undisputed Moving Party's Response",
+    "          │  Material Facts and Supporting Evidence",
+    "    ──────┼─────────────────────────────────────────────",
+    " 7   1.   │ Ostrava inspected the site in June 2021.",
+    "          │ Ostrava Decl., ¶ 3.",
+    "    ──────┴─────────────────────────────────────────────",
+  ];
+  const page3 = [
+    "    ────────────────────────────────────────────────────",
+    "    2. Tarrow Holdings never ended its",
+    " 1     license.",
+    "       Exhibit 1 to Wakefield Decl. – Depo. at 4:2-",
+    "       9",
+    "    ────────────────────────────────────────────────────",
+    " 4  DATED: December 1, 2026         FIRM LLP",
+  ];
+  const st = SS.parseStatement([{ lines: page1 }, { lines: page2 }, { lines: page3 }]);
+  check("two sections: the responses, then the opposing party's own facts", st && st.sections.map((x) => x.roles), [["number", "fact", "response"], ["number", "fact"]]);
+  check("the facts, their numbers and pages", st && st.rows.map((r) => [r.section, r.n, r.page, r.fact]), [
+    [0, 1, 0, "Ostrava alleges a fall on April 4, 2022."],
+    [0, 2, 0, "Tarrow Holdings left the property by June 3, 2021."],
+    [0, 3, 1, "Tarrow Holdings ran no business there after June 2021."],
+    [1, 1, 1, "Ostrava inspected the site in June 2021."],
+    [1, 2, 2, "Tarrow Holdings never ended its license."]]);
+  check("a response run onto a page without its bars, and on into the next grid", st && st.rows[1].response, "OBJECTION NO. 3 Disputed. Its discovery responses say July 3, 2021. (PSF 4.) The plans name it as applicant. (PSF 9.) • Exhibit 4 to Wakefield Decl.");
+  check("the statuses", st && st.rows.map((r) => r.status), ["undisputed", "disputed", "disputed", null, null]);
+  check("evidence cut, a wrap at a hyphen joined", st && st.rows.map((r) => r.evidence), ["", "Quellin Decl., ¶ 4.", "Quellin Decl., ¶ 6.", "Ostrava Decl., ¶ 3.", "Exhibit 1 to Wakefield Decl. – Depo. at 4:2-9"]);
+  check("a caption's bars are no grid", SS.boxGridPages([{ lines: page1.slice(0, 4) }]), null);
+}
+
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);
