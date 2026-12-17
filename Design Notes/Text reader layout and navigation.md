@@ -1420,3 +1420,12 @@ folder (`stateFolder`) in localStorage (`textReader.docOrder`, the last 60
 folders) and applied as the folder is read (`applyOrder`): a name the folder
 no longer has is dropped, a document the order does not name (a new filing)
 goes after the ones it does, in name order.
+
+**A reorder drag is no file drop** (`dragHasFiles` in `pwa/app-web.js`, the
+reader's own `body.dragging`; `test-drop-overlay.mjs`). The owner,
+2026-12-17: "Get rid of drop to open in a new tab for reorganizing the order
+of pdfs." The shell's "Drop to open in a new tab" cover, and the reader's own
+drop mark, came on for any drag over the window, a row of the folder's order
+or a page being moved included. Both now come on only for a drag whose
+DataTransfer carries `Files`, a file from outside the app; a drag of a row
+carries text alone, so the document stays uncovered while it is put in order.
