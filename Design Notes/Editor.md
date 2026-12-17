@@ -99,7 +99,15 @@ that reaches only into the margin gets no sideways scroll. With it:
   drag holds `refitting` meanwhile), or a fit left under the panel would keep a
   bar. A refit on every move started a rebuild at each pause in the drag, and
   the next one read the page in view from a column still filling: in Fit width
-  a 1000-page document dragged with two 300ms pauses landed on page 1-3. The password-locked message and a presentation have no box.
+  a 1000-page document dragged with two 300ms pauses landed on page 1-3. Each panel keeps its own width (owner, 2026-12-17: "way to much of the
+  bookmark panel is empty space", short exhibit names at the width Pages had
+  been dragged to): a drag is saved for the panel it was made on
+  (`panelWidths` in storage), a panel never dragged takes the old shared
+  `thumbPanelWidth`, and Bookmarks never dragged fits its longest title
+  (`measureBookmarksFit`, 180-360px; a longer title ends in "…" and shows
+  whole on hover). A double-click on the edge gives the open panel its own
+  width back. Switching panels refits a fit mode when the width changes
+  (`applyPanelWidth`). Test: `test-panel-widths.mjs`. The password-locked message and a presentation have no box.
 - ← and → ask whether the pages' own right edge is past the window
   (`sidewaysColumn()`), not the window's `scrollWidth`, which counts the box.
   Where it is not, they turn the page. Where it is, they scroll sideways, and
