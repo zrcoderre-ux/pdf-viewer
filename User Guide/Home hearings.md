@@ -26,6 +26,9 @@ Fill a row (or its case name cell) **green** when it is done, and **red** when
 it is off calendar or you otherwise don't have to work on it. Those rows drop
 out of the list. **Show done and off** brings them back, struck through.
 
+A hearing with no case folder says **Not downloaded**. Click that tag to open
+the case in eCourt to download it; the row's buttons need not be opened first.
+
 ## Done, Off calendar and On calendar
 
 Each hearing has a **✓ Done** button. It fills the hearing's **Motion Type**

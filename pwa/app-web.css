@@ -439,6 +439,8 @@ body.case-dragging .tree-node:not(.leaf):not(.tree-more) { outline: 1px dashed v
 .case-item .ci-status.tone-warn { color: #d97706; background: rgba(234, 179, 8, 0.14); }
 @keyframes case-pulse { 50% { opacity: 0.3; } }
 .case-item .ci-status[hidden] { display: none; }
+.case-item .ci-status.ci-status-link { cursor: pointer; }
+.case-item .ci-status.ci-status-link:hover { text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) { .case-item .ci-status.tone-run::before { animation: none; } }
 .case-empty { margin: 0; padding: 12px 14px; color: var(--c-text-3); font-size: 12.5px; }
 /* Home's Hearings list (app-web.js, "Home: hearings"). */

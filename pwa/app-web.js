@@ -4744,6 +4744,18 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     if (hg.mark === "done" && !st) pill.hidden = true;
     if (hg.waiting) pill.classList.add("waiting");
     pill.title = said.title || said.text;
+    // "Not downloaded" opens the case in eCourt at once, to download it,
+    // without the row's buttons opened first (the owner, 2026-12-18).
+    if (!place && !st && !hg.mark && hearingLib.ecourtUrlOf(hg)) {
+      pill.classList.add("ci-status-link");
+      pill.setAttribute("role", "button");
+      pill.tabIndex = 0;
+      pill.title += "\nClick to open the case in eCourt.";
+      const go = (e) => { e.stopPropagation(); e.preventDefault(); openEcourt(hg); };
+      pill.addEventListener("click", go);
+      pill.addEventListener("dblclick", (e) => e.stopPropagation());
+      pill.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") go(e); });
+    }
     const placeSaid = hearingLib.placeText(place, it.older);
     b.title = (folder ? `Case folder: ${folderSaid}\nClick the case for its buttons; double-click to open ${place.name}, the whole case folder.` : "Click the case for its buttons, Find its folder among them; double-click to look for it at once.")
       + `\n${placeSaid.title}` + (st && st.title ? "\n" + st.title : hg.mark ? "\n" + said.title : "") + `\nFrom the hearings sheet: ${hg.sheet}, row ${hg.row}; case number read: ${hg.caseNumber || "none"}.`
