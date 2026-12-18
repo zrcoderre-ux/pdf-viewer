@@ -134,6 +134,10 @@ try {
     if (theme === "dark") {
       console.log("1. the button where a workup names the case");
       check("Globex, two workups", await rowOf("Globex").locator(".ci-workup").allTextContents(), ["Workup (2)"]);
+      // Buttons open only on the cases to work next (the owner's spec,
+      // 2026-12-18); Hooli's open on a click, and its Workup with them.
+      if (!(await rowOf("Hooli").locator(".hearing-tools").count())) await rowOf("Hooli").locator(".ci-case").click();
+      await rowOf("Hooli").locator(".ci-workup").waitFor({ timeout: 10000 }).catch(() => {});
       check("Hooli, one", await rowOf("Hooli").locator(".ci-workup").allTextContents(), ["Workup"]);
       check("Initech, none", await rowOf("Initech").locator(".ci-workup").count(), 0);
       check("Wonka, none", await rowOf("Wonka").locator(".ci-workup").count(), 0);
@@ -146,7 +150,7 @@ try {
       await page.evaluate(() => document.getElementById("hearings-all")?.click());
       await page.waitForTimeout(400);
       const asked = await page.evaluate(() => window.__asked);
-      check("each case asked once", [...new Set(asked)].length === asked.length && asked.length === CASES.length, true);
+      check("no case asked twice", asked.length > 0 && [...new Set(asked)].length === asked.length, true);
       console.log("3. a click opens Workup Search for the case");
       await rowOf("Hooli").locator(".ci-workup").click();
       await page.waitForTimeout(200);

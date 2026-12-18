@@ -53,3 +53,8 @@ rather than picking its own colour or shape.
   The text reader's document font is the reader's own setting and did not
   change; Plex was added to its font list. The others mocked up were Inter,
   Source Sans 3, Atkinson Hyperlegible Next and Public Sans.
+- **The Hearings section's sizes and three colours** (the owner's spec,
+  2026-12-18): the title 20px semibold, content 14px, column headers, tags
+  and second lines 12px; light `--c-text-3` #5f7d98 → #4a6780 (on Home);
+  dark `--c-day-band` #142131 → #22364a; dark tool-button borders #3d5269
+  (`--c-tool-line`). See `Home hearings.md`, "The hearing list reworked".

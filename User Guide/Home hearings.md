@@ -114,34 +114,36 @@ number for the surest match.
 
 ## A case's buttons
 
-Each row shows only what you want to see for every case at a glance: the case
-number and name, the motion as a tag on its own line under the name (shortened
-with "…" only when even that line is too narrow; hover for the whole), the sticky note where there is one, the ✓ when done,
-the Downloads icon, the briefing chips, PDF-Linker's status, the case's place
-in PDF-Linker's line and the Claude run. Every other case is shaded a little
-darker, starting again under each day, so a row is easy to follow across.
+Each hearing is one line under a header: the sticky note, the case number
+(click it to copy it), the case name with at most two tags (more show as
+"+N"; LEAKS and a new filing always show), the motion in full, the Mot, Opp
+and Rep due dates, PDF-Linker's status and the Claude run. In a narrow window
+the header goes and the motion sits under the name again.
 
-**Every case shows its buttons** in a bar under it, with their names:
-**Open case folder** (or **Find its
-folder…** when Home hasn't found it), **eCourt**, **Done**, **Off calendar** or
-**On calendar**, **Claude run**, **Word**, **Log to share**, and **Prioritize**
-or ▲ ▼ ✕ for PDF-Linker's line. Once you mark a case **Done**, its bar closes;
-click it to open the bar again, and click again or press Escape to close it.
-**Double-click** a case to open its folder at once. Only one case is selected
-at a time, and it stays selected when the mouse leaves the list and while Home
-refreshes.
+**Buttons open only on the cases to work next**: the first three cases
+*ready* to finish (briefing settled: the opposition and reply in, or past the
+two court days eCourt may take to post them), starting from the first day
+that has one, every ready case on the last day reached, and the cases
+waiting only on a reply up to that day. With fewer than three ready, cases
+waiting on a reply fill in. The first ready case's **Open case folder** is
+filled in. With a filter on, the rule runs over the hearings listed. Any other
+case opens its buttons on a click; hover over it for a small folder button,
+or double-click it to open its folder.
+
+The bar holds **Open case folder** (or **Find its folder…**), **eCourt**,
+**Claude run**, **Word**, **Log to share**, **Workup**, PDF-Linker's line
+controls and **Take over**, with **Done** and **Off calendar** (or **On
+calendar**) at the right end. Click a case again or press Escape to close its
+bar. Only one case is selected at a time.
 
 **Prioritize** appears only while PDF-Linker is running on the case. Once you
 use it, the case keeps its place in line for 24 hours, through any re-run, so
 you don't have to press it again; ▲ ▼ ✕ change it at any time.
 
 PDF-Linker's status is spelled out at the right of the row ("Finished", with
-when it finished on its hover; "Running — ETA ~4.10PM"): green finished, amber something to answer or a
-run that looks stopped, blue (pulsing) running, grey not run yet. One too long
-for its column ends in "…"; hover over it to read it whole. The status and
-Claude columns are only as wide as their widest row needs, so the case name
-gets the rest. A case name too long for the row wraps onto a second line and
-is cut short after that, so nothing is pushed off the edge.
+when it finished on its hover; "Running — ETA ~4.10PM"): green finished, amber
+something to answer or a run that looks stopped, blue (pulsing) running, grey
+not run yet.
 
 ## The summary and the days
 
@@ -150,9 +152,17 @@ downloaded**, **with briefing not filed**, **with a paper filed late**, **with a
 **Claude runs going**), then **to
 work up**, **downloaded** and **done**. Each count is a button: click it to
 list only those hearings, and click it again (or **to work up**) to list them
-all. Each day's heading says how far off it is and how many hearings it holds
-("Thu, Nov 26 · in 2 days · 2 hearings"); Today and Tomorrow are marked in
-blue.
+all. Each day's band gives its full date, how far off it is, how many are
+done and how many wait on a reply ("Monday, December 21 · in 3 days · 1 of 3
+done · 1 waiting on reply"), and stays at the top while you scroll its day. A
+day with every case done folds to its band; click it to open it. It stays
+open while a case has a new filing, LEAKS, an open note or ruling, or its
+folder still in Downloads. Three or more court days with no hearings show as
+a line ("No hearings listed December 23 to January 8 · 11 court days").
+
+Beside the Hearings title, the goal line says which day you are working on
+and how many cases remain to stay three court days ahead; the goal day's
+band says **Goal**.
 
 A red **LEAKS** tag by the case name means the case folder has a LEAKS.xlsx:
 PDF-Linker flagged values for you to answer in its Fix? column. It shows on
@@ -194,37 +204,42 @@ PDF-Linker launcher is updated to its new place.
 
 ## Opposition and reply status
 
-With E-Court Suite 3.49.29 or later, each hearing shows small **Mot**, **Opp**
-and **Rep** chips, each with its due date underneath ("Due 11/14"), coloured
-as the eCourt case page colours them:
+With E-Court Suite 3.49.29 or later, each hearing shows its **Mot**, **Opp**
+and **Rep** due dates under those headers, marked as the eCourt case page
+colours them:
 
-- green outline ✓ filed on time;
-- solid red ! filed late, solid red ✗ not filed;
-- solid amber ! late for electronic service but timely if personally served
-  (check the proof of service); only where the motion had to be served in
-  2026, since from 2027 the two dates are the same;
-- plain: not due yet; dashed ?: nothing on file yet, but eCourt may not have
-  posted it.
+- "✓ 12/8" green: filed on time;
+- "! 12/8" solid red: filed late; "✗ 12/8" solid red: not filed;
+- "! 12/8" solid amber: late for electronic service but timely if personally
+  served (check the proof of service); only where the motion had to be served
+  in 2026, since from 2027 the two dates are the same;
+- "12/8" plain: not due yet; "? 12/8" dashed: nothing on file yet, but eCourt
+  may not have posted it;
+- "~12/8": worked out by PDF+ from the hearing date; eCourt has not been
+  checked (a note over the list counts these);
+- "–": none expected.
 
-A paper filed late says how late on its chip's hover, in court days ("filed
-12/10, 2 court days late").
+A paper filed late says how late on its hover, in court days ("filed 12/10, 2
+court days late").
 
-A problem is filled in solid so it stands out; a paper in order is only
-outlined. Where every chip on a row is due the same day, the date is said once,
-after the chips.
+**Motions with no briefing expected.** A minor's compromise, and any motion
+whose type holds a phrase listed under **Motions with no briefing expected…**
+in the settings menu ("payment rights", "structured settlement" and "good
+faith" to start), expects no opposition or reply: they show "–" unless one is
+filed, and the case is ready once the motion is in.
 
 A case with more than one motion set the same day (eCourt and Copy All put
-them on one row) shows a line of chips for each, led by the motion's short name
+them on one row) shows a line of dates for each, led by the motion's short name
 ("MSJ", "Demurrer"), and a yellow **⚠ 2 motions** by the case name, as the
 eCourt case page does. A motion to strike set with a demurrer is worked up with
 it, as on the case page. If you split a day's motions onto rows of their own,
 each row shows its own motion.
 
-Hover a chip for its filed date as well and when it was last checked. You do
+Hover a date for its filed date as well and when it was last checked. You do
 not need to open the case: the extension's hourly refresh (below) keeps every
 upcoming hearing up to date, and opening the case in eCourt or its day's agenda
 updates it at once too; Home picks it up within seconds. Where the extension has not looked at a hearing yet, Home works the due dates
-out itself from the hearing date and shows them as plain, dotted chips with no
+out itself from the hearing date and shows them with "~" before each and no
 ✓ or ✗: 16 court days' notice, opposition 9 court
 days and reply 5 court days before the hearing (Code Civ. Proc. § 1005(b)); a
 summary judgment motion on 81, 20 and 11 days (Code Civ. Proc. § 437c), or, in
@@ -390,16 +405,17 @@ On Home, with nothing being typed:
 
 | Key | What it does |
 |---|---|
-| **N** | Holds the next hearing still to work (today or later, not done, not off calendar). It is outlined. Pressed again, the one after. |
-| **J** or **↓**, **K** or **↑** | Holds the hearing below, or above. |
+| **N** | Holds the next case ready to finish (its briefing settled); with none, the next not done. It is outlined. Pressed again, the one after. |
+| **J** or **↓**, **K** or **↑** | Holds the hearing below, or above, past a folded day. |
 | **E** | Opens the held hearing's eCourt page, in a Chrome window, as its eCourt button does. |
 | **O** or **Enter** | Opens the held hearing's case folder, as Open case folder does (or asks for the folder where there is none). |
 | **Esc** | Lets go of the hearing. |
 
-A click on a hearing holds it too. With no hearing held, **E** and **O** take
-the next hearing still to work. Every button works as before. To switch the
-keys off, pick **Turn keyboard shortcuts off** in the settings menu at the
-right of the tab strip; the same item turns them on again.
+A click on a hearing holds it too, and a held case shows its buttons. With no
+hearing held, **E** and **O** take the next case ready to finish. No key marks
+a hearing done or off calendar. To switch the keys off, pick **Turn keyboard
+shortcuts off** in the settings menu at the right of the tab strip; the same
+item turns them on again.
 
 ## Find case
 

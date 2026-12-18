@@ -2039,50 +2039,73 @@ function briefingCell(hg, briefing, now) {
   const multi = list.length > 1;
   if (multi) cell.classList.add("multi");
   const lines = [];
+  // One cell a paper, under the Mot, Opp and Rep column heads (the owner's
+  // spec, 2026-12-18): every date the DUE date, the mark saying what
+  // happened, and a box only round a paper missing or uncertain — "✓ 12/8"
+  // green, "12/8" not due yet, "? 12/8" dashed (not posted yet), "! 12/8" or
+  // "✗ 12/8" solid red, "! 12/8" solid amber (late unless personally served),
+  // "~12/8" worked out by PDF+, "–" none expected. An OSC's chips, and the
+  // chip naming a motion to vacate or an OSC set against it, keep their look
+  // across the three.
+  const span = (cls, kids, title) => {
+    const x = document.createElement("span");
+    x.className = cls;
+    if (title) x.title = title;
+    for (const k of kids) x.appendChild(k);
+    cell.appendChild(x);
+    return x;
+  };
+  const chipEl = (ch, title) => {
+    const chip = document.createElement("span");
+    chip.className = "ci-chip st-" + ch.state;
+    const top = document.createElement("span");
+    top.className = "cc-label";
+    top.textContent = ch.label + (ch.mark ? " " + ch.mark : "");
+    chip.appendChild(top);
+    if (ch.due) {
+      const due = document.createElement("span");
+      due.className = "cc-due";
+      due.textContent = ch.due;
+      chip.appendChild(due);
+      chip.classList.add("has-due");
+    }
+    chip.title = title;
+    return chip;
+  };
   for (const entry of list) {
     const asOf = entry.computed
       ? `Worked out by PDF+ from the hearing date under ${entry.rule}. E-Court Suite has not reported this hearing yet; once it does, its own dates and what is on file show here (Refresh from eCourt, above, asks it now).`
       : `Last updated ${caseLib.whenText(entry.at, now)} by E-Court Suite, which reads it again every few hours on its own (Refresh from eCourt, above, does it now).`;
-    const group = multi ? document.createElement("span") : cell;
+    const stale = !entry.computed && now - entry.at > BRIEFING_STALE_MS;
+    const lead = multi && entry.motionType ? entry.motionType + " — " : "";
     if (multi) {
-      group.className = "ci-brief-group";
       const tag = document.createElement("span");
-      tag.className = "ci-brief-tag";
       tag.textContent = hearingLib.motionTag(entry.motionType);
-      tag.title = entry.motionType || "";
-      group.appendChild(tag);
-      cell.appendChild(group);
+      span("ci-brief-tag" + (stale ? " stale" : ""), [tag], entry.motionType || "");
     }
-    if (!entry.computed && now - entry.at > BRIEFING_STALE_MS) group.classList.add("stale");
     const chips = hearingLib.briefingChips(entry);
-    // Each chip's due date on a line under it, where any chip has one; a chip
-    // without keeps the line blank, so the chips stay one height.
-    // Where every chip is due the same day, the date is said once, after
-    // them (the owner, 2026-11-24).
-    const oneDue = chips.length > 1 && chips[0].due && chips.every((c) => c.due === chips[0].due) ? chips[0].due : "";
-    const dueLine = !oneDue && chips.some((c) => c.due);
-    for (const ch of chips) {
-      const chip = document.createElement("span");
-      chip.className = "ci-chip st-" + ch.state + (dueLine ? " has-due" : "");
-      const top = document.createElement("span");
-      top.className = "cc-label";
-      top.textContent = ch.label + (ch.mark ? " " + ch.mark : "");
-      chip.appendChild(top);
-      if (dueLine) {
-        const due = document.createElement("span");
-        due.className = "cc-due";
-        due.textContent = ch.due || "\u00a0";
-        chip.appendChild(due);
+    if (entry.kind === "osc") {
+      span("ci-brief-wide" + (stale ? " stale" : ""), chips.map((ch) => chipEl(ch, lead + ch.title + "\n" + asOf)));
+    } else {
+      for (const label of ["Mot", "Opp", "Rep"]) {
+        const ch = chips.find((c) => c.label === label);
+        const x = document.createElement("span");
+        if (!ch) {
+          x.className = "bc bc-none";
+          x.textContent = "–";
+          x.title = `${{ Mot: "Motion", Opp: "Opposition", Rep: "Reply" }[label]}: none expected`;
+          cell.appendChild(x);
+          continue;
+        }
+        const due = String(ch.due || "").replace(/^Due\s+/, "");
+        x.className = "bc st-" + ch.state + (ch.computed ? " computed" : "") + (stale ? " stale" : "");
+        // A thin space after the mark: ✓ and ✗ are wide, and the cell is 62px.
+        x.textContent = ch.computed ? `~${due || "?"}` : [ch.mark, due].filter(Boolean).join("\u2009") || "·";
+        x.title = lead + ch.title + "\n" + asOf;
+        cell.appendChild(x);
       }
-      chip.title = (multi && entry.motionType ? entry.motionType + " — " : "") + ch.title + "\n" + asOf;
-      group.appendChild(chip);
-    }
-    if (oneDue) {
-      const due = document.createElement("span");
-      due.className = "cc-due-once";
-      due.textContent = oneDue;
-      due.title = `Every paper above is due ${oneDue.replace(/^Due /, "")}`;
-      group.appendChild(due);
+      const extra = chips.filter((c) => !["Mot", "Opp", "Rep"].includes(c.label));
+      if (extra.length) span("ci-brief-wide", extra.map((ch) => chipEl(ch, lead + ch.title)));
     }
     lines.push((multi && entry.motionType ? entry.motionType + ": " : "") + (entry.text || (entry.computed ? chips.map((c) => `${c.label} ${c.due.toLowerCase()}`).join(", ") : "")) + "\n" + asOf);
   }
@@ -2107,7 +2130,59 @@ const briefShown = (hg, briefing) => {
   return reported.length ? reported : hearingLib.computedBriefingsFor(hg);
 };
 const briefingLate = (hg, briefing) => hearingLib.hasLatePaper(briefingsOf(hg, briefing));
-const briefingMissing = (hg, briefing) => briefingsOf(hg, briefing).some((e) => ["motion", "opp", "reply"].some((k) => e[k] && e[k].note === "Not Filed"));
+// A motion that expects no briefing (hearing-sheet.js, noBriefingExpected) is
+// not counted for an opposition or reply "Not Filed" while none is on file.
+const briefingMissing = (hg, briefing) => briefingsOf(hg, briefing).some((e) => {
+  const quiet = hearingLib.noBriefingExpected(e.motionType) && !(e.opp && e.opp.filed != null);
+  return ["motion", "opp", "reply"].some((k) => (!quiet || k === "motion") && e[k] && e[k].note === "Not Filed");
+});
+
+// ---- Home: motions with no briefing expected ---------------------------------
+//
+// The owner's spec (2026-12-18): a minor's compromise, a transfer of payment
+// rights and a good faith settlement count as ready from the start, and their
+// Opp and Rep show a dash while no opposition is on file. The types beyond a
+// minor's compromise are phrases, one a line, in Home's settings menu
+// ("Motions with no briefing expected…"), kept in localStorage; an empty list
+// is allowed (a minor's compromise still counts). PDF+ only: E-Court Suite's
+// case pages mark these papers their own way.
+function noBriefingPhrases() {
+  let text = null;
+  try { text = localStorage.getItem(hearingLib.NO_BRIEFING_KEY); } catch { text = null; }
+  return hearingLib.parseNoBriefing(text);
+}
+async function editNoBriefing() {
+  if (!hearingLib) hearingLib = await import("./viewer/hearing-sheet.js");
+  if (document.querySelector(".no-briefing-dialog")) return;
+  const dlg = document.createElement("dialog");
+  dlg.className = "no-briefing-dialog";
+  dlg.innerHTML = `<h3 class="sl-title">Motions with no briefing expected</h3>
+    <p class="sl-note">A motion whose type contains one of these phrases counts as ready from the start, and shows a dash for its opposition and reply while none is on file. One phrase a line; capitals, spaces and punctuation are ignored. A minor's compromise always counts, with or without the list. E-Court Suite's own case pages are not changed.</p>
+    <textarea class="nb-text" rows="6" spellcheck="false" aria-label="Phrases, one a line"></textarea>
+    <div class="sl-actions"><button type="button" class="nb-reset">Start again from the three</button><span class="nb-gap"></span><button type="button" class="nb-cancel">Cancel</button><button type="button" class="nb-save mb-go">Save</button></div>`;
+  const ta = dlg.querySelector(".nb-text");
+  ta.value = noBriefingPhrases().join("\n");
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.querySelector(".nb-reset").addEventListener("click", () => { ta.value = hearingLib.NO_BRIEFING_DEFAULT.join("\n"); ta.focus(); });
+  dlg.querySelector(".nb-cancel").addEventListener("click", close);
+  dlg.querySelector(".nb-save").addEventListener("click", () => {
+    const list = hearingLib.parseNoBriefing(ta.value);
+    try { localStorage.setItem(hearingLib.NO_BRIEFING_KEY, list.join("\n")); }
+    catch { shellToast("The list could not be kept: this computer's storage for PDF+ is full.", 6000); return; }
+    close();
+    hearingsShown = "";
+    renderCaseFolders();
+  });
+  dlg.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+  document.body.appendChild(dlg);
+  dlg.showModal();
+  ta.focus();
+}
+document.getElementById("no-briefing-edit")?.addEventListener("click", () => {
+  document.getElementById("home-settings-menu")?.setAttribute("hidden", "");
+  document.getElementById("home-settings")?.setAttribute("aria-expanded", "false");
+  editNoBriefing();
+});
 
 // ---- Home: download the new filing ------------------------------------------
 //
@@ -3304,6 +3379,8 @@ function calendarButton(hg) {
 // note before the case name, opened and closed with a click; which are open
 // is kept across redraws.
 const notesOpen = new Set();
+// The rows whose tags past the first two were shown with a click on "+N", by noteKey.
+const tagsOpen = new Set();
 let noteEditing = ""; // the note being written: the list is not redrawn under it
 const noteKey = (hg) => `${hg.sheet}|${hg.row}|${hg.caseName}`;
 
@@ -3345,6 +3422,9 @@ function saveRuling(hg, words) {
 // the bar above it and pulls the row up; where the page can scroll back by
 // as much, it does (`keepRowPut`), and the row stays under the pointer.
 let selectedHearing = "";
+// The days folded to their band that were opened with a click (by day), kept
+// across redraws: a day every hearing on it is done folds unless opened here.
+const unfoldedDays = new Set();
 // A test turns the open bars off to try the click on every row.
 const pinOff = () => window.__noPin === true;
 function selectHearing(row, key, on) {
@@ -3410,12 +3490,31 @@ function homeKeysOn() {
   try { return localStorage.getItem(HOME_KEYS_OFF) !== "1"; } catch { return true; }
 }
 let heldHearing = "";
-const hearingRows = () => [...document.querySelectorAll("#hearing-list .hearing-row")].filter((r) => r.__hg);
-function holdHearing(row, { scroll = true } = {}) {
+// Every hearing's row, those inside a folded day too (allHearingRows), and
+// the ones shown, which J and K stop on (hearingRows).
+const allHearingRows = () => [...document.querySelectorAll("#hearing-list .hearing-row")].filter((r) => r.__hg);
+const hearingRows = () => allHearingRows().filter((r) => !r.hidden);
+/** Open the folded day `row` stands in, so the row is drawn; resolves to the row as drawn again (or as it was). */
+async function openFoldedDay(row, find) {
+  if (!row || !row.hidden || !row.dataset.fold) return row;
+  unfoldedDays.add(row.dataset.fold);
+  hearingsShown = "";
+  renderCaseFolders();
+  for (let i = 0; i < 80; i++) {
+    const again = find();
+    if (again && !again.hidden) return again;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return find();
+}
+function holdHearing(row, { scroll = true, open = false } = {}) {
   for (const r of document.querySelectorAll("#hearing-list .hearing-row.kb-cursor")) if (r !== row) r.classList.remove("kb-cursor");
   heldHearing = row && homeKeysOn() ? row.__selKey : "";
   if (!heldHearing) { row?.classList.remove("kb-cursor"); return; }
   row.classList.add("kb-cursor");
+  // Held by a key, a closed case opens its buttons, as a click does (the
+  // owner's spec, 2026-12-18).
+  if (open && !row.classList.contains("pinned") && !row.classList.contains("selected")) selectHearing(row, row.__selKey, true);
   if (scroll) row.scrollIntoView({ block: "nearest" });
 }
 document.addEventListener("keydown", (e) => {
@@ -3437,19 +3536,21 @@ document.addEventListener("keydown", (e) => {
   // Enter opens only a hearing that is held: pressed on nothing, it is no one's.
   if (act === "open" && e.key === "Enter" && at < 0) return;
   e.preventDefault();
-  const toWork = () => hearingLib.hearingToWork(rows.map((r) => r.__hg), at, Date.now());
+  // N follows the open rule: the next READY case (hearing-sheet.js,
+  // hearingToWork, off each row's readiness), else the next not done.
+  const toWork = () => hearingLib.hearingToWork(rows.map((r) => ({ date: r.__hg.date, mark: r.__hg.mark, state: r.__ready || "" })), at, Date.now());
   if (act === "work") {
     const i = toWork();
-    if (i < 0) shellToast("No hearing on the list is left to work.", 3000); else holdHearing(rows[i]);
+    if (i < 0) shellToast("No hearing on the list is left to work.", 3000); else holdHearing(rows[i], { open: true });
     return;
   }
   if (act === "down" || act === "up") {
-    holdHearing(rows[at < 0 ? (act === "down" ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, at + (act === "down" ? 1 : -1)))]);
+    holdHearing(rows[at < 0 ? (act === "down" ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, at + (act === "down" ? 1 : -1)))], { open: true });
     return;
   }
   const row = rows[at < 0 ? toWork() : at];
   if (!row) { shellToast("No hearing on the list is left to work.", 3000); return; }
-  holdHearing(row);
+  holdHearing(row, { open: true });
   const hg = row.__hg;
   if (act === "ecourt") {
     if (hearingLib.ecourtUrlOf(hg)) openEcourt(hg);
@@ -3516,7 +3617,7 @@ async function openPlaceFolder(p) {
 /** The hearing's row on Home, shown first where the list hides it; null where Home does not list it at all. */
 async function showHearingRow(hg) {
   const key = noteKey(hg);
-  const find = () => hearingRows().find((r) => r.__selKey === key) || null;
+  const find = () => allHearingRows().find((r) => r.__selKey === key) || null;
   showHome(true);
   let row = find();
   if (!row) {
@@ -3528,6 +3629,9 @@ async function showHearingRow(hg) {
     renderCaseFolders();
     for (let i = 0; i < 80 && !(row = find()); i++) await sleep(50);
   }
+  if (!row) return null;
+  // Inside a day folded to its band: the day opened first.
+  row = await openFoldedDay(row, find);
   if (!row) return null;
   holdHearing(row, { scroll: false });
   row.scrollIntoView({ block: "center" });
@@ -4000,8 +4104,15 @@ function renderWeeksAhead(box, load, listEl) {
       bar.appendChild(fill);
       cell.append(top, mid, sub, bar);
       if (d.count && !d.past) {
-        cell.addEventListener("click", () => {
-          const h = listEl.querySelector(`.hearing-day[data-day="${d.key}"]`);
+        cell.addEventListener("click", async () => {
+          let h = listEl.querySelector(`.hearing-day[data-day="${d.key}"]`);
+          // A day folded to its band is opened before it is scrolled to.
+          if (h && h.classList.contains("folded")) {
+            unfoldedDays.add(h.dataset.fold);
+            hearingsShown = "";
+            renderCaseFolders();
+            for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 50)); h = listEl.querySelector(`.hearing-day[data-day="${d.key}"]`); if (h && !h.classList.contains("folded")) break; }
+          }
           if (h) h.scrollIntoView({ block: "start", behavior: "smooth" });
         });
       } else cell.disabled = true;
@@ -4041,7 +4152,13 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   const rulings = rulingLog();
   // Not redrawn under a note being written; it is once the note is closed.
   if (noteEditing && listEl.contains(document.activeElement)) return;
-  const sig = [load.sig, sheet.state, sheet.name, sheet.error ? 1 : 0, sheet.readAt, hearingsAll, hearingsPast, hv.pastCount, dlState, downloaded, all.length, open.length,
+  // How settled each hearing's briefing is (hearing-sheet.js, readiness): the
+  // open rule, the goal line, N and the day bands all read it.
+  hearingLib.setNoBriefingPhrases(noBriefingPhrases());
+  const readyOf = new Map();
+  for (const it of items) readyOf.set(it, it.hg.mark ? null : hearingLib.readiness(briefShown(it.hg, hv.briefing), now));
+  const sig = [load.sig, hearingLib.noBriefingPhrasesNow().join("|"), [...unfoldedDays].join(","),
+    items.map((it) => { const rd = readyOf.get(it); return rd ? rd.state[0] + (rd.check ? "!" : "") : "-"; }).join(""), sheet.state, sheet.name, sheet.error ? 1 : 0, sheet.readAt, hearingsAll, hearingsPast, hv.pastCount, dlState, downloaded, all.length, open.length,
     (calLog || []).map((e) => e.id + (e.undone ? "u" : "") + (e.cleared ? "c" : "") + (e.resolved ? "r" : "")).join(","), calState.waiting, calState.why, calState.refused.length,
     hv.runs ? hv.runs.key : "", Math.floor(now / 120000),
     (hearingEdits || []).length, editsError ? 1 : 0, hv.briefing ? hv.briefing.key || (hv.briefing.none ? "none" : "") : "",
@@ -4142,6 +4259,27 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     sumEl.appendChild(w);
   }
 
+  // Beside the Hearings title, how far ahead the work is, against a goal of
+  // three court days (the owner's spec, 2026-12-18; hearing-sheet.js,
+  // goalText), over every hearing listed, filter or none; neutral text in
+  // every state. The hours only where Weeks ahead has a logged time for
+  // every motion type in the count.
+  const goalEl = document.getElementById("hearings-goal");
+  if (goalEl) {
+    const today = new Date(now).setHours(0, 0, 0, 0);
+    const rows = items.filter((it) => it.hg.date && it.hg.date >= today).map((it) => ({ date: it.hg.date, mark: it.hg.mark, motion: it.hg.motion, state: readyOf.get(it) ? readyOf.get(it).state : "" }));
+    const hours = (left) => {
+      if (!loadLib || !load.rates) return "";
+      const est = left.map((h) => loadLib.estimate(h.motion || "", load.rates));
+      if (!est.length || !est.every((e) => e.known && e.minutes != null)) return "";
+      const m = est.reduce((a, e) => a + e.minutes, 0);
+      return m >= 90 ? `${Math.round(m / 60)} hours` : m >= 45 ? "1 hour" : `${Math.max(5, Math.round(m / 5) * 5)} minutes`;
+    };
+    const g = rows.length || items.length ? hearingLib.goalText(rows, now, hours) : null;
+    goalEl.hidden = !g;
+    goalEl.textContent = g ? g.text : "";
+    goalEl.title = g ? g.title : "";
+  }
   const calBox = document.getElementById("calendar-changes");
   if (calBox) renderCalendarChanges(calBox, sheet, hv.briefing, now);
   renderWeeksAhead(document.getElementById("weeks-ahead"), load, listEl);
@@ -4196,70 +4334,152 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     listEl.appendChild(p);
     return;
   }
-  // The briefing column takes room only for the chips there are.
-  // Its width: a chip with its due date under it 76px, one whose date is said
-  // once after the chips 58px plus the date's 70px.
-  const chipsWide = (e) => {
-    const cs = hearingLib.briefingChips(e);
-    if (!cs.length) return 0;
-    const once = cs.length > 1 && cs[0].due && cs.every((c) => c.due === cs[0].due);
-    return once ? cs.length * 58 + (cs.length - 1) * 5 + 74 : cs.length * 76 + (cs.length - 1) * 5;
-  };
-  const chipMost = Math.max(0, ...rowItems.map(({ hg }) => Math.max(0, ...briefShown(hg, hv.briefing).map(chipsWide))));
+  // The open rule (the owner's spec, 2026-12-18; hearing-sheet.js,
+  // openHearings): buttons open only on the cases to work next, over the rows
+  // shown (a summary filter's matches only). Only the first ready case's
+  // Open case folder button is filled.
+  const ruleRows = rowItems.map((it) => ({ it, date: it.hg.date, mark: it.hg.mark, state: readyOf.get(it) ? readyOf.get(it).state : "" }));
+  const openSet = hearingLib.openHearings(ruleRows, now);
+  const openIts = new Set([...openSet].map((x) => x.it));
+  const firstReady = ruleRows.find((x) => openSet.has(x) && x.state === "ready");
+  const leadIt = firstReady ? firstReady.it : null;
+  // One line a hearing, under a header naming the columns once: the
+  // briefing's three columns only where any hearing has a briefing to show.
   const dashes = hv.briefing && !hv.briefing.none && rowItems.some(({ hg }) => hg.caseNumber && hg.mark !== "done" && hg.mark !== "off" && !briefShown(hg, hv.briefing).length);
-  // A row with more than one motion set that day leads each line of chips with its tag.
-  const multiBrief = rowItems.some(({ hg }) => briefShown(hg, hv.briefing).length > 1);
-  listEl.classList.toggle("has-multi-brief", !!multiBrief);
-  listEl.classList.toggle("has-brief", chipMost > 0 || !!dashes);
+  const hasBrief = !!dashes || rowItems.some(({ hg }) => briefShown(hg, hv.briefing).length > 0);
+  const hasRuns = !!(hv.runs && runsLib && rowItems.some(({ hg, place }) => runsOfHearing(hg, hv.runs.runs, place ? place.name : "").length));
+  listEl.classList.toggle("has-brief", hasBrief);
   listEl.classList.toggle("has-claude", showClaudeButton());
-  listEl.classList.toggle("has-runs", !!(hv.runs && runsLib && rowItems.some(({ hg, place }) => runsOfHearing(hg, hv.runs.runs, place ? place.name : "").length)));
-  listEl.style.setProperty("--brief-w", (chipMost || 24) + "px");
-  let lastDay = null;
+  listEl.classList.toggle("has-runs", hasRuns);
+  listEl.style.setProperty("--hcols", `24px 118px minmax(180px, 1.25fr) minmax(140px, 1fr)${hasBrief ? " 62px 62px 62px" : ""} minmax(96px, var(--status-w, 230px))${hasRuns ? " minmax(80px, var(--run-w, 150px))" : ""}`);
+  // Dates PDF+ worked out, said once above the list.
+  const calcNote = document.getElementById("hearings-calc") || (() => {
+    const p = document.createElement("p");
+    p.id = "hearings-calc";
+    p.className = "hearings-calc";
+    listEl.before(p);
+    return p;
+  })();
+  const calcCount = rowItems.filter(({ hg }) => !hg.mark && briefShown(hg, hv.briefing).some((e) => e.computed)).length;
+  calcNote.hidden = !calcCount;
+  calcNote.textContent = calcCount ? `~ dates are calculated; eCourt has not been checked for ${calcCount} hearing${calcCount === 1 ? "" : "s"}.` : "";
+  calcNote.title = "Worked out by PDF+ from the hearing date. Until E-Court Suite reports the hearing, what is on file is not known; Refresh from eCourt asks it now.";
+  {
+    const head = document.createElement("div");
+    head.className = "hearing-cols";
+    head.setAttribute("aria-hidden", "true");
+    for (const [t, cls] of [["", "hc-note"], ["Case number", "hc-num"], ["Case", "hc-case"], ["Motion", "hc-motion"], ...(hasBrief ? [["Mot", "hc-b"], ["Opp", "hc-b"], ["Rep", "hc-b"]] : []), ["Status", "hc-status"], ...(hasRuns ? [["Claude", "hc-run"]] : [])]) {
+      const c = document.createElement("span");
+      c.className = cls;
+      c.textContent = t;
+      head.appendChild(c);
+    }
+    listEl.appendChild(head);
+  }
+  let lastDay = null, lastDate = 0;
   // Every other case a shade apart (the owner, 2026-11-24: "a subtle color
   // shift between cases"), starting again under each day.
   let altRow = false;
-  const dayCounts = new Map();
-  for (const { hg } of rowItems) { const k = hg.date || hg.dateText; dayCounts.set(k, (dayCounts.get(k) || 0) + 1); }
   const today0 = new Date(now).setHours(0, 0, 0, 0);
+  // Each day's hearings, for its band: how many, how many done, how many
+  // waiting on a reply; and whether it folds to its band (every hearing on
+  // it done, and none wanting a look: a new filing, LEAKS, a note or ruling
+  // open, a folder still in Downloads to drag to the sidebar). The Done
+  // filter folds nothing.
+  const days = new Map();
+  for (const it of rowItems) {
+    const k = it.hg.date || it.hg.dateText;
+    if (!days.has(k)) days.set(k, { n: 0, done: 0, reply: 0, keep: false });
+    const d = days.get(k);
+    d.n++;
+    if (it.hg.mark === "done") d.done++;
+    const rd = readyOf.get(it);
+    if (rd && rd.state === "reply") d.reply++;
+    const key = noteKey(it.hg);
+    if ((hv.newFiling && hv.newFiling.get(it)) || (it.r && !it.r.locked && caseLib.showsLeaks(it.r.status)) || notesOpen.has(key) || rulingsOpen.has(key) || (it.inDl && it.hg.mark === "done")) d.keep = true;
+  }
+  const dayKeyOf = (k) => String(k);
+  const folds = (k) => { const d = days.get(k); return !!d && hearingFilter !== "done" && d.n > 0 && d.done === d.n && !d.keep && !unfoldedDays.has(dayKeyOf(k)); };
+  const goalAt = hearingLib.goalDay(ruleRows.filter((x) => x.date), now);
   let pastHead = false;
   for (const it of rowItems) {
     const { hg, place, r, controls, inDl } = it;
     // The previous hearings (Show previous) under a heading of their own.
     if (!pastHead && hg.date && hg.date < today0) {
       pastHead = true;
+      lastDate = 0;
       const ph = document.createElement("div");
       ph.className = "hearing-past-head";
       ph.textContent = `Previous hearings · the last ${PAST_DAYS} days, newest first`;
       listEl.appendChild(ph);
     }
     const dayKey = hg.date || hg.dateText;
+    const folded = folds(dayKey);
     if (dayKey !== lastDay) {
       lastDay = dayKey;
       altRow = false;
-      // The day, how far off it is and how many hearings it holds (the owner,
-      // 2026-11-24): "Thu, Nov 26 · in 2 days · 2 hearings"; today and
-      // tomorrow stand out.
+      // Three court days or more with no hearing between two days: one thin
+      // line says so ("listed": an empty stretch can also mean the sheet is
+      // behind), the time of E-Court Suite's last refresh on its hover. Not
+      // while a filter is on.
+      if (!hearingFilter && hg.date && hg.date >= today0 && lastDate && lastDate >= today0) {
+        const gap = hearingLib.courtDayGap(lastDate, hg.date);
+        if (gap.count >= 3) {
+          const g = document.createElement("div");
+          g.className = "hearing-gap";
+          g.textContent = `No hearings listed ${gap.fromText} to ${gap.toText} · ${gap.count} court days`;
+          const rs = hv.briefing && !hv.briefing.none && hv.briefing.refresh ? hv.briefing.refresh : null;
+          g.title = rs ? `E-Court Suite last refreshed the calendar ${caseLib.whenText(rs.at, now)}. An empty stretch can also mean the hearings sheet is behind.` : "E-Court Suite has not reported refreshing the calendar. An empty stretch can also mean the hearings sheet is behind.";
+          listEl.appendChild(g);
+        }
+      }
+      if (hg.date) lastDate = hg.date;
+      // The day in sentence case, how far off, how many done of how many and
+      // how many wait on a reply, each left out where it is nothing (the
+      // owner's spec, 2026-12-18): "Monday, December 21 · in 3 days · 1 of 3
+      // done · 1 waiting on reply"; a day all done folds to its band ("…
+      // today · all 2 done"), and a click, Enter or Space opens it.
+      const d = days.get(dayKey) || { n: 0, done: 0, reply: 0 };
       const head = document.createElement("div");
       head.className = "hearing-day";
+      head.dataset.fold = dayKeyOf(dayKey);
       if (hg.date && timeLib) head.dataset.day = timeLib.dayKey(hg.date);
       const main = document.createElement("span");
       main.className = "hd-day";
-      main.textContent = hg.date ? hearingLib.dayText(hg.date, now) : hg.dateText;
+      main.textContent = hg.date ? hearingLib.dayLongText(hg.date, now) : hg.dateText;
       head.appendChild(main);
-      const rel = hg.date ? hearingLib.daysAwayText(hg.date, now) : "";
-      const n = dayCounts.get(dayKey) || 0;
-      for (const t of [rel, n ? `${n} hearing${n === 1 ? "" : "s"}` : ""]) {
+      const rel = hg.date ? hearingLib.dayRelText(hg.date, now) : "";
+      const count = d.done === d.n && d.n ? `all ${d.n} done` : d.done ? `${d.done} of ${d.n} done` : `${d.n} hearing${d.n === 1 ? "" : "s"}`;
+      for (const t of [rel, count, d.reply ? `${d.reply} waiting on reply` : ""]) {
         if (!t) continue;
         const x = document.createElement("span");
         x.className = "hd-more";
         x.textContent = t;
         head.appendChild(x);
       }
+      if (hg.date && goalAt && hg.date === goalAt) {
+        const g = document.createElement("span");
+        g.className = "hd-goal";
+        g.textContent = "Goal";
+        g.title = `The goal: every case set before this day finished, ${hearingLib.GOAL_COURT_DAYS} court days ahead`;
+        head.appendChild(g);
+      }
       if (hg.date) {
         const off = hearingLib.daysAway(hg.date, now);
         if (off === 0) head.classList.add("today");
         else if (off === 1) head.classList.add("tomorrow");
         head.title = new Date(hg.date).toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+      }
+      const foldable = hearingFilter !== "done" && d.n && d.done === d.n && !d.keep;
+      if (foldable) {
+        head.classList.add("foldable", folded ? "folded" : "unfolded");
+        head.tabIndex = 0;
+        head.setAttribute("role", "button");
+        head.setAttribute("aria-expanded", folded ? "false" : "true");
+        head.title += folded ? "\nEvery hearing on this day is done: click to show them" : "\nClick to fold this day to its line";
+        const flip = () => { const k = dayKeyOf(dayKey); if (unfoldedDays.has(k)) unfoldedDays.delete(k); else unfoldedDays.add(k); hearingsShown = ""; renderCaseFolders(); };
+        head.addEventListener("click", flip);
+        head.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); flip(); } });
       }
       listEl.appendChild(head);
     }
@@ -4274,7 +4494,13 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     b.className = "recent-item case-item hearing-item" + (folder ? " has-folder" : "");
     // No folder or calendar icon in front (the owner, 2026-11-24): the pill
     // says where the case folder stands.
-    b.innerHTML = `<span class="ci-main"><span class="ci-name-line"><span class="ri-name"><span class="ci-num"></span> <span class="ci-title"><span class="ci-case"></span></span></span></span><span class="ci-where"></span></span><span class="ci-status"></span>`;
+    // One line under the column heads (the owner's spec, 2026-12-18): the
+    // note, the case number, the name with its tags (and its second line
+    // where it has something to say), the motion whole, the briefing, the
+    // folder's status and the Claude run.
+    // (`.ri-name` holds the number and the case as one, laid out as two
+    // cells of the grid: it is drawn as its children.)
+    b.innerHTML = `<span class="ci-note-cell"></span><span class="ri-name"><span class="ci-num"></span> <span class="ci-main"><span class="ci-name-line"><span class="ci-who"><span class="ci-title"><span class="ci-case"></span></span></span></span><span class="ci-where"></span></span></span><span class="ci-motion-col"></span><span class="ci-status"></span>`;
     // The briefing, then the status, each in a column of fixed width.
     const statusCol = document.createElement("span");
     statusCol.className = "ci-status-col";
@@ -4291,8 +4517,26 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     const num = hg.caseNumber || "";
     const lead = num ? new RegExp("^\\s*" + num + "(?![A-Za-z0-9])[\\s,:;-]*", "i") : null;
     b.querySelector(".ci-num").textContent = num;
+    // A click on the number copies it, and does nothing else (the owner's
+    // spec, 2026-12-18): not the row's select, open or hold, and a double
+    // click there opens no folder.
+    if (num) {
+      const numEl = b.querySelector(".ci-num");
+      numEl.classList.add("copies");
+      numEl.title = `Copy ${num}`;
+      numEl.setAttribute("role", "button");
+      numEl.setAttribute("aria-label", `Copy case number ${num}`);
+      numEl.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        try { await navigator.clipboard.writeText(num); shellToast(`Copied ${num}.`, 2000); }
+        catch { shellToast("The case number could not be copied.", 4000); }
+      });
+      numEl.addEventListener("dblclick", (e) => { e.stopPropagation(); e.preventDefault(); });
+    }
     b.querySelector(".ci-case").textContent = lead && lead.test(hg.caseName) ? hg.caseName.replace(lead, "") : hg.caseName;
     b.querySelector(".ri-name").title = hg.caseName;
+    b.querySelector(".ci-who").title = hg.caseName;
     if (hg.mark === "done") {
       const tick = document.createElement("span");
       tick.className = "ci-done-mark";
@@ -4314,7 +4558,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       pad.title = has ? `Note: ${hg.note}\n(click to read or change it)` : "Add a note (kept in the sheet's Date column)";
       pad.setAttribute("role", "button");
       pad.setAttribute("aria-label", (has ? "The note on " : "Add a note on ") + hg.caseName);
-      b.querySelector(".ci-name-line").prepend(pad);
+      b.querySelector(".ci-note-cell").appendChild(pad);
       notePad = pad;
       noteEl = document.createElement("div");
       noteEl.className = "hearing-note";
@@ -4356,7 +4600,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
         chip.setAttribute("role", "button");
         chip.setAttribute("aria-label", `${pins.length} page note${pins.length === 1 ? "" : "s"} on ${hg.caseName}`);
         chip.addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); if (noteEl.hidden) pad.click(); });
-        pad.after(chip);
+        b.querySelector(".ci-who").before(chip);
         const box = document.createElement("div");
         box.className = "page-notes";
         const hd = document.createElement("div");
@@ -4540,18 +4784,25 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     }
     // A LEAKS sheet in the case folder: PDF-Linker flagged values to answer.
     if (r && !r.locked && caseLib.showsLeaks(r.status)) b.querySelector(".ci-name-line").appendChild(leaksChip());
-    // The motion as a tag on the name's line (the owner, 2026-11-24), not
-    // grey under it: what is being heard reads with whose case it is.
+    // The motion in a column of its own, whole, wrapping to as many lines
+    // as it needs and never cut (the owner's spec, 2026-12-18); under the
+    // name again in a narrow window.
     if (hg.motion) {
       const tag = document.createElement("span");
       tag.className = "ci-motion";
       tag.textContent = hg.motion;
       tag.title = hg.motion;
-      b.querySelector(".ci-title").appendChild(tag);
+      b.querySelector(".ci-motion-col").appendChild(tag);
     }
-
+    // How settled its briefing is, where that keeps it from counting: a
+    // neutral tag (readiness).
+    {
+      const rd = readyOf.get(it);
+      const tagOf = (text, title) => { const t = document.createElement("span"); t.className = "ci-ready-tag"; t.textContent = text; t.title = title; b.querySelector(".ci-name-line").appendChild(t); };
+      if (rd && rd.state === "reply") tagOf("Waiting on reply", "The opposition is in; the reply is not due yet, or eCourt may not have posted it (it posts filings up to 2 court days late). It does not count toward the cases to finish yet.");
+      else if (rd && rd.check) tagOf("Check eCourt", "Only PDF+'s calculated dates are known for this hearing, and the last paper's posting allowance has run: E-Court Suite has not reported it, so check eCourt by hand (or Refresh from eCourt).");
+    }
     const where = [];
-    if (hg.caseNumber && !hearingLib.caseNumbersIn(hg.caseName).includes(hg.caseNumber)) where.push(hg.caseNumber);
     const moved = movedOf(hg);
     if (moved && moved.from) where.push("Moved from " + hearingLib.shortDate(calLib.dayAt(moved.from), now));
     if (moved && moved.from && !hg.mark && !moved.entry.briefChecked) b.querySelector(".ci-name-line").appendChild(resetChip(hg, moved, now));
@@ -4560,6 +4811,28 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     const folderSaid = folder ? place.name + (r && r.inTree ? ` (in ${r.chain.length > 1 ? r.chain[r.chain.length - 2] : r.root.name})` : "") : "";
     if (st && st.sub) where.push(st.sub);
     b.querySelector(".ci-where").textContent = where.join(" · ");
+    // Two tags at most beside the name, then "+N" with the rest on its hover
+    // (a click shows them); LEAKS and a new filing always show.
+    {
+      const line = b.querySelector(".ci-name-line");
+      const tags = [...line.children].filter((c) => /\b(ci-(rulings|motions|also|newfiling|leaks|reset|ready)-(chip|tag))\b/.test(c.className));
+      const always = (c) => /ci-(leaks|newfiling)-chip/.test(c.className);
+      let room = Math.max(0, 2 - tags.filter(always).length);
+      const extra = [];
+      for (const c of tags) { if (always(c)) continue; if (room > 0) { room--; continue; } extra.push(c); }
+      if (extra.length && !tagsOpen.has(noteKey(hg))) {
+        for (const c of extra) c.hidden = true;
+        const more = document.createElement("span");
+        more.className = "ci-more-tags";
+        more.textContent = `+${extra.length}`;
+        more.title = extra.map((c) => c.textContent.trim() + (c.title ? ": " + c.title.split("\n")[0] : "")).join("\n") + "\n(click to show them)";
+        more.setAttribute("role", "button");
+        more.addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); tagsOpen.add(noteKey(hg)); for (const c of extra) c.hidden = false; more.remove(); });
+        more.addEventListener("dblclick", (e) => e.stopPropagation());
+        line.appendChild(more);
+      }
+    }
+
     // This hearing's ruling, as recorded (Home: ruling history).
     if (ownRuling) {
       const t = document.createElement("span");
@@ -4608,10 +4881,10 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     // A click opens the case's buttons and a second closes them; a double
     // click opens the case folder (the owner: "I could click on the case
     // first to select it, and only then would all the buttons appear").
-    // A hearing not marked done has them open
-    // already (buttonsPinned), and a click leaves them.
+    // The cases to work next have them open already (the open rule,
+    // openHearings), and a click leaves them.
     const selKey = noteKey(hg);
-    const pinned = !pinOff() && hearingLib.buttonsPinned(hg);
+    const pinned = !pinOff() && openIts.has(it);
     b.setAttribute("aria-expanded", pinned || selectedHearing === selKey ? "true" : "false");
     b.addEventListener("click", (e) => {
       // The hearing clicked is the one the keys act on (Home's keyboard shortcuts).
@@ -4619,6 +4892,22 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       if (e.detail >= 2) { if (!pinned) selectHearing(row, selKey, true); openIt(); return; }
       if (!pinned) selectHearing(row, selKey, selectedHearing !== selKey);
     });
+    // A closed row's own way into its folder: a small folder button, shown
+    // on hover or keyboard focus, running the same openIt.
+    if (!pinned) {
+      const fb = document.createElement("span");
+      fb.className = "ci-quick-open";
+      fb.setAttribute("role", "button");
+      fb.tabIndex = 0;
+      fb.innerHTML = icon(folder ? "folder" : "search", { size: 14 });
+      fb.title = folder ? `Open ${place.name}, the whole case folder` : "Find its folder…";
+      fb.setAttribute("aria-label", fb.title);
+      const go = (e) => { e.stopPropagation(); e.preventDefault(); openIt(); };
+      fb.addEventListener("click", go);
+      fb.addEventListener("dblclick", (e) => e.stopPropagation());
+      fb.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") go(e); });
+      b.querySelector(".ci-main").appendChild(fb);
+    }
     row.appendChild(b);
     if (r) caseDraggable(row, r);
     // The buttons in fixed slots, each in the same place on every row, an
@@ -4641,24 +4930,23 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       const bar = document.createElement("div");
       bar.className = "hearing-tools";
       const add = (el, label = true) => { if (!el) return; if (label) labelTools(el); bar.appendChild(el); };
+      // In this order, each in the same place on every row (the owner's spec,
+      // 2026-12-18): Open case folder and eCourt, then Claude run, Word, Log
+      // to share, Workup, the line controls and Take over; Done and Off
+      // calendar at the right end, since they write to the sheet. Open and
+      // Find its folder share one width, as do Off and On calendar; a case
+      // with no eCourt link keeps its slot empty. Only the first ready
+      // case's Open case folder is filled.
       const open = document.createElement("button");
-      open.className = "ht-open";
+      open.className = "ht-open" + (it === leadIt ? " filled" : "");
       open.innerHTML = `${icon(folder ? "folder" : "search", { size: 16 })}<span>${folder ? "Open case folder" : "Find its folder…"}</span>`;
       open.title = folder ? `Open ${place.name}, the whole case folder, in a window of its own (or double-click the case)` : "Pick this case's folder (moved somewhere Home does not look?); Home keeps it as this hearing's";
-      if (homeKeysOn()) open.title += "\nKeyboard: O or Enter, on the hearing held (N holds the next one still to work)";
+      if (homeKeysOn()) open.title += "\nKeyboard: O or Enter, on the hearing held (N holds the next case ready to finish)";
       open.addEventListener("click", (e) => { e.stopPropagation(); openIt(); });
       bar.appendChild(open);
-      add(hearingLib.ecourtUrlOf(hg) ? ecourtButton(hg) : null);
-      // Workup Search, where a workup names the case: right after eCourt,
-      // once the count comes back (addWorkupButton).
-      addWorkupButton(hg, bar, (wb, n) => {
-        iconise(wb, "file-text", n > 1 ? `Workup (${n})` : "Workup");
-        labelTools(wb);
-        const after = bar.querySelector(".ci-ecourt") || bar.querySelector(".ht-open");
-        if (after) after.after(wb); else bar.appendChild(wb);
-      });
+      if (hearingLib.ecourtUrlOf(hg)) add(ecourtButton(hg));
+      else { const gap = document.createElement("span"); gap.className = "ht-slot-empty"; gap.setAttribute("aria-hidden", "true"); bar.appendChild(gap); }
       const editable = sheet.state === "ok" || sheet.state === "error";
-      if (editable) { add(doneButton(hg)); add(calendarButton(hg)); }
       // No Add note and no Ruling button here (the owner, 2026-12-14: the
       // Add note button "seems redundant with the existing note" and "I don't
       // like the Ruling button"): the row's sticky note is the one way to a
@@ -4668,13 +4956,35 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       const own = controls && r && !r.locked;
       if (own && canOpenWord() && caseLib.wordDocs(r.listing).length) add(wordButton(r));
       if (own && caseLib.hasShareLog(r.listing)) add(shareLogButton(r));
+      // Workup Search, where a workup names the case, in its own place once
+      // the count comes back (addWorkupButton): it arrives after the rest is
+      // drawn, so it fills a slot and never pushes Done or Off calendar.
+      const workSlot = document.createElement("span");
+      workSlot.className = "ht-workup-slot";
+      bar.appendChild(workSlot);
+      addWorkupButton(hg, bar, (wb, n) => {
+        iconise(wb, "file-text", n > 1 ? `Workup (${n})` : "Workup");
+        labelTools(wb);
+        if (workSlot.isConnected) workSlot.replaceWith(wb); else bar.appendChild(wb);
+      });
       if (own && r.listing) { const lc = lineControls(r); if (lc.childNodes.length) { if (lc.querySelector(".ci-line-add")) labelTools(lc); bar.appendChild(lc); } }
       if (own && r.status && r.status.state === "stalled") add(takeOverButton(r), false);
+      if (editable) {
+        const end = document.createElement("span");
+        end.className = "ht-end";
+        for (const el of [doneButton(hg), calendarButton(hg)]) { labelTools(el); end.appendChild(el); }
+        bar.appendChild(end);
+      }
       bar.addEventListener("click", (e) => e.stopPropagation());
       return bar;
     };
     if (pinned) { row.classList.add("pinned"); row.appendChild(row.__tools()); }
     else if (selectedHearing === selKey) { row.classList.add("selected"); row.appendChild(row.__tools()); }
+    // A day folded to its band keeps its rows, hidden, so Find case and
+    // Weeks ahead can open the day and reach them (openFoldedDay).
+    row.dataset.fold = dayKeyOf(dayKey);
+    if (folded) row.hidden = true;
+    row.__ready = readyOf.get(it) ? readyOf.get(it).state : "";
     listEl.appendChild(row);
     // The note's panel is in the list only while it is open.
     if (noteEl && !noteEl.hidden) listEl.appendChild(noteEl);
