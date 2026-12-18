@@ -1473,40 +1473,16 @@ on calendar.
 - Not included: hearings E-Court Suite does not work up (conferences, trials,
   ex parte applications, the options page's exclusion terms).
 
-## Ruling history per case (2026-12-13)
+## Ruling history per case (2026-12-13, removed 2026-12-18)
 
-The owner, of "Ruling history per case. Keep your past dispositions in a
-case and show them when it comes back": do it. No model writes or reads a
-ruling: the words are the owner's, typed or picked.
-
-`viewer/rulings.js` holds the rules; `pwa/app-web.js` ("Home: ruling
-history") draws them. A hearing has one ruling: a few words ("Granted in
-part"), filed under its case (`caseKey`: the case number, else the words of
-the name), its day and its motion as the sheet words it (`setRuling`,
-`rulingOf`). It is written in a panel under the row (`.hearing-ruling`, the
-note's shape): ten dispositions that only fill the box (`QUICK`), Enter or
-Save, Remove ruling. The panel opens by itself, once, when a hearing with no
-ruling is marked Done, from the ruling written on the row (`.ci-ruling`, a
-click changes it) and from the case's chip. There is no Ruling button among
-the case's buttons: the owner, 2026-12-14, "I don't like the Ruling button,
-lets cut that" (`.ci-ruling-btn`, gone). So a hearing already marked done
-with no ruling, in a case with no other ruling, takes one only by being
-marked Not done and Done again. The panel opens on Done (`setHearingMark`); it takes no focus then, so Home's keys still
-work, and Cancel or marking the next hearing done shuts it.
-
-A row whose case has rulings on OTHER hearings carries a chip by the name,
-"2 rulings" (`historyChip`, `.ci-rulings-chip`), the rulings on its hover and,
-on a click, listed under the row, the latest hearing first (`othersFor`). A
-hearing's own ruling is on its second line ("Ruling: …", `.ci-ruling`).
-
-The log is `pdfplusRulings` in localStorage, as the time log is: it outlives
-the hearing's row in the sheet, never leaves the computer and is in no case
-folder. A ruling is dropped ten years after it was written (`KEEP_DAYS`). A
-motion renamed in the sheet after its ruling was saved no longer finds it as
-its own; the ruling then shows among the case's others.
-
-Tests: `test-rulings.mjs` (the rules); `test-hearing-sheet.mjs` (asked for on
-Done, the chip, the panel, a ruling saved and removed).
+A hearing's ruling, typed in a panel under its row and kept by case in
+localStorage (`viewer/rulings.js`, `pdfplusRulings`), with a "2 rulings" chip
+on a case that came back. The owner cut the row's Ruling button on
+2026-12-14 ("I don't like the Ruling button, lets cut that") and the whole
+feature on 2026-12-18: "Cut the ruling feature. I don't need it and it just
+makes more work for me." The module, its panel, chip, row text and tests are
+gone, and marking a hearing Done asks for nothing. Rulings already typed stay
+in localStorage, unread. Do not add a ruling record back on Home.
 
 **A hearing's page notes** (the owner, 2026-12-13). The notes pinned to pages
 in the reader are listed under the hearing's own note, with a count beside
@@ -1613,7 +1589,7 @@ end. The bar starts at the case number's left edge.
 **Days.** Bands read "Monday, December 21 · in 3 days · 1 of 3 done · 1
 waiting on reply" (zero parts left out) and stick to the top while their day
 scrolls. A day with every case done folds ("… · all 2 done"), unless a case
-has a new filing, LEAKS, an open note or ruling, or its folder still in
+has a new filing, LEAKS, an open note, or its folder still in
 Downloads; a click, Enter or Space opens it (`unfoldedDays`). Find case,
 Weeks ahead and the keys open a folded day first. With the Done filter on
 nothing folds. Three or more court days with no hearing between two days

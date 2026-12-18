@@ -1351,26 +1351,6 @@ body { font-variant-numeric: tabular-nums; }
 .weeks-ahead .wa-basis { margin: 8px 0 0; color: var(--c-text-3); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 900px) { .weeks-ahead .wa-week { grid-template-columns: repeat(5, minmax(0, 1fr)); } .weeks-ahead .wa-week-name { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; } }
 
-/* Home: ruling history. The panel under a hearing's row (the note's shape),
-   the chip by the name of a case ruled on before, the ruling on the row. */
-.hearing-ruling .ruling-head { margin: 2px 0 6px; color: var(--c-text-2); font-size: 11.5px; font-weight: 600; }
-.hearing-ruling .ruling-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; max-width: 720px; }
-.hearing-ruling .ruling-pick { height: 24px; padding: 0 9px; border-radius: var(--r-xs); border: 1px solid var(--c-border-strong); background: transparent; color: var(--c-text-2); font: inherit; font-size: 12px; cursor: pointer; }
-.hearing-ruling .ruling-pick:hover { background: var(--c-accent-soft); color: var(--c-text); }
-.hearing-ruling .ruling-text { display: block; width: 100%; max-width: 720px; box-sizing: border-box; height: 30px; padding: 0 8px; border: 1px solid var(--c-border-strong); border-radius: var(--r-sm); background: var(--c-bg, transparent); color: var(--c-text); font: inherit; font-size: 13px; }
-.hearing-ruling .ruling-text:focus { outline: 2px solid var(--c-accent); outline-offset: 1px; }
-.hearing-ruling .ruling-others-head { margin-top: 12px; }
-.hearing-ruling .ruling-others { list-style: none; margin: 0; padding: 0; max-width: 720px; }
-.hearing-ruling .ruling-others li { display: grid; grid-template-columns: 92px minmax(80px, 220px) 1fr; gap: 10px; padding: 3px 0; border-top: 1px solid var(--c-border); font-size: 12.5px; }
-.hearing-ruling .ro-day { color: var(--c-text-2); font-variant-numeric: tabular-nums; }
-.hearing-ruling .ro-motion { color: var(--c-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hearing-ruling .ro-ruling { color: var(--c-text); font-weight: 600; }
-.ci-rulings-chip { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 4px; height: 19px; margin-left: 8px; padding: 0 6px; border-radius: var(--r-xs); border: 1px solid var(--c-border-strong); background: transparent; color: var(--c-text-2); font-size: 11px; font-weight: 600; white-space: nowrap; cursor: pointer; }
-.ci-rulings-chip:hover { background: var(--c-accent-soft); color: var(--c-text); }
-.ci-ruling { color: var(--c-text); font-weight: 600; }
-.ci-ruling[role="button"] { cursor: pointer; }
-.ci-ruling[role="button"]:hover { text-decoration: underline; }
-.case-row:has(+ .hearing-ruling:not([hidden])) { border-bottom: none; }
 
 /* The strip's Tools menu (app-web.js): hung from its button's left edge, each
    item its icon and name. */
@@ -1501,7 +1481,7 @@ body { font-variant-numeric: tabular-nums; }
 .home-app #hearings .hearing-tools .ht-open { font-size: 12px; border-color: var(--c-tool-line); }
 .home-app #hearings .hearing-tools .ht-open.filled { border-color: var(--c-accent-strong); }
 .home-app #hearings .hearing-item .ci-where, .home-app #hearings .ci-motion, .home-app #hearings .ci-also-chip,
-.home-app #hearings .ci-motions-chip, .home-app #hearings .ci-newfiling-chip, .home-app #hearings .ci-rulings-chip { font-size: 12px; }
+.home-app #hearings .ci-motions-chip, .home-app #hearings .ci-newfiling-chip { font-size: 12px; }
 .home-app #hearings .ci-num { font-size: 14px; }
 .home-app #hearings .hearing-item .ci-case { font-size: 14px; font-weight: 600; }
 /* The day band: sentence case, the full date, the details after it. */

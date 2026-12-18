@@ -156,7 +156,7 @@ all. Each day's band gives its full date, how far off it is, how many are
 done and how many wait on a reply ("Monday, December 21 · in 3 days · 1 of 3
 done · 1 waiting on reply"), and stays at the top while you scroll its day. A
 day with every case done folds to its band; click it to open it. It stays
-open while a case has a new filing, LEAKS, an open note or ruling, or its
+open while a case has a new filing, LEAKS, an open note, or its
 folder still in Downloads. Three or more court days with no hearings show as
 a line ("No hearings listed December 23 to January 8 · 11 court days").
 
@@ -469,17 +469,3 @@ median of every motion, and its day's figure starts with **~**. Until a done
 hearing has time logged, the days show how many hearings they hold. Done and
 off-calendar hearings add nothing. Click the **Weeks ahead** heading to fold
 the panel away; folded, it still names the heavy days.
-
-## Ruling history
-
-Each hearing can carry its ruling: a few words such as **Granted in part**.
-Marking a hearing **Done** opens a panel under the row where no ruling is
-recorded yet: press one of the dispositions to fill the box (or type your
-own, or add to it), and press Enter. Cancel shuts it, and nothing is kept
-unless you save. To change a ruling, click it where the row says
-**Ruling: …**.
-
-The ruling is kept by case number, on this computer, after the hearing's row
-has left the sheet. When the case is on the list again, a **2 rulings** chip
-by its name says so: hover for the list, or click to see each earlier
-hearing's date, motion and ruling under the row.
