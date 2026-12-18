@@ -464,7 +464,8 @@ export function headerColumns(row) {
  * Date, Motion Type or Case Name cell, else of the row itself.
  * `caseNumber` is the first case number in the case name, the rest of the
  * row, or the link's caseNumber= parameter. A number in the Date cell no
- * date could be reads as NO_DATE, with the number in `dateCell` ("" else). `note` is the words the owner
+ * date could be reads as NO_DATE, with the number in `dateCell` ("" else),
+ * or the date Excel shows for it where the cell is styled as a date. `note` is the words the owner
  * wrote in the row's Date cell, "" for none (dateNote). `part` and `cols`
  * (the sheet's zip part and its columns) are what markHearing writes by.
  */
@@ -518,7 +519,13 @@ export async function readHearings(data, now = Date.now()) {
         // A number no hearing date could be (the owner, 2026-12-18: a day
         // band at the foot of Home read "4785 · all 4 done"): no date, said
         // as such, the cell's own number kept for the band's hover.
-        return { at: 0, text: NO_DATE, cell: String(x.v).trim() };
+        // Excel shows the number as a date where the cell is styled as one
+        // (4785 as 2/5/1913), so the hover names that date, which is what a
+        // search of the sheet finds.
+        const st = styles[x.s];
+        const shown = st && st.date && num >= 1 ? serialToDate(num, date1904) : 0;
+        const cell = shown ? new Date(shown).toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" }) : String(x.v).trim();
+        return { at: 0, text: NO_DATE, cell };
       }
       return { at: textToDate(x.v, now), text: String(x.v).trim() };
     };

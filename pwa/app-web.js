@@ -4555,7 +4555,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
         else if (off === 1) head.classList.add("tomorrow");
         head.title = new Date(hg.date).toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
       } else if (hg.dateCell) {
-        head.title = `The Date cell of row ${hg.row} on the hearings sheet holds ${hg.dateCell}, which is no date. Put the hearing's date there, and these cases go under it.`;
+        head.title = `The Date cell of row ${hg.row} on the hearings sheet's “${hg.sheet}” tab holds ${hg.dateCell}, which is no hearing date. Put the hearing's date there, and these cases go under it.`;
       }
       const foldable = hearingFilter !== "done" && d.n && d.done === d.n && !d.keep;
       if (foldable) {
