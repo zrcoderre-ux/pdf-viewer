@@ -1741,3 +1741,21 @@ opens on a click and is open after a reload; Calendar changes starts folded
 and, folded, still shows a hearing to check but not an added one; the field,
 its wording, its middle on Case folder's, the plain button below 1000px, and
 the Ctrl+K hint gone with the keys.
+
+## An OSC re default judgment is ready only with default entered (2026-12-18)
+
+The owner: "If default is not entered a default judgment is not ready to
+work up", and "if it is answered it can come off calendar". `readiness`
+returns state "default" for an OSC entry whose `osc.state` is "warn" (a
+named defendant's default not entered) or "answered" (E-Court Suite
+3.49.55+: a defendant not in default has an Answer or General Denial on the
+docket on or after the operative complaint; `answered: true`). Such a
+hearing is never opened by the rule, is not counted by Ready to work up, and
+the goal line counts it "waiting on default". Its row carries a neutral tag,
+"Default not entered" or "Answered: can come off calendar"; the briefing
+chip of an answered one reads "Answered" in red. Nothing is marked off
+calendar by itself: the row's Off calendar button does that, since it writes
+the sheet. "note" (only Does left) still counts as entered. An OSC E-Court
+Suite has not reported is left as it was (ready, no dates): whether default
+was entered is not known there.
+

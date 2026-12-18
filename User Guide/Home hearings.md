@@ -127,7 +127,11 @@ the header goes and the motion sits under the name again.
 on the first day that has one, then the next ready cases on later days until
 three are open, and the cases waiting only on a reply up to the last day
 reached. A case is ready when its briefing is settled: the opposition and reply
-are in, or the two court days eCourt may take to post them have passed. With fewer than three ready, cases
+are in, or the two court days eCourt may take to post them have passed. An
+OSC re default judgment is ready only once default is entered: where E-Court
+Suite reports a default not entered, its row says **Default not entered**,
+and where a defendant has answered, **Answered: can come off calendar** (use
+the row's **Off calendar** button). With fewer than three ready, cases
 waiting on a reply fill in. The first ready case's **Open case folder** is
 filled in. With a filter on, the rule runs over the hearings listed. Any other
 case opens its buttons on a click; hover over it for a small folder button,
