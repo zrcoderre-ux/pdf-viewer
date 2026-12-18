@@ -189,6 +189,15 @@ date is passed down to the rows below. The row shows a * after the case name
 (inside the row's button, its click its own); a click opens the note under the
 row and a second closes it, and which are open survives redraws (`notesOpen`).
 
+A NUMBER in the Date cell that no date could be (outside the serials 20000 to
+80000) was shown as it stood: the owner, 2026-12-18, "where the date should go
+it says 4785 and then all 4 done". `readHearings` now reads it as `NO_DATE`
+("No date"), keeps the number in `dateCell`, and passes that down to the rows
+under it with no date of their own, as a date would be, so they stay in one
+band; the band's hover names the row and the number. It is not taken as a
+note, nor given the date above it: what the number stood for is not known, and
+the cases are not moved onto a day they may not belong to.
+
 ## Matched by name where a number cannot decide (2026-11-18)
 
 The owner, on 0.2.88: "The consolidation didn't work ... I am still seeing
