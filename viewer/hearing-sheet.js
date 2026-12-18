@@ -463,10 +463,14 @@ export function headerColumns(row) {
  * `mark` is "done" (green), "off" (red) or "": the fill of the row's
  * Date, Motion Type or Case Name cell, else of the row itself.
  * `caseNumber` is the first case number in the case name, the rest of the
- * row, or the link's caseNumber= parameter. `note` is the words the owner
+ * row, or the link's caseNumber= parameter. A number in the Date cell no
+ * date could be reads as NO_DATE, with the number in `dateCell` ("" else). `note` is the words the owner
  * wrote in the row's Date cell, "" for none (dateNote). `part` and `cols`
  * (the sheet's zip part and its columns) are what markHearing writes by.
  */
+/** What a hearing whose Date cell holds no date reads as (its `dateText`). */
+export const NO_DATE = "No date";
+
 export async function readHearings(data, now = Date.now()) {
   if (data && typeof data.arrayBuffer === "function" && !(data instanceof Uint8Array)) data = new Uint8Array(await data.arrayBuffer());
   const entries = zipEntries(data);
@@ -509,8 +513,12 @@ export async function readHearings(data, now = Date.now()) {
     const dateOf = (x) => {
       if (!x || x.v === "") return { at: 0, text: "" };
       const num = Number(x.v);
-      if (x.t !== "s" && x.t !== "inlineStr" && x.t !== "str" && Number.isFinite(num) && num > 20000 && num < 80000) {
-        return { at: serialToDate(num, date1904), text: "" };
+      if (x.t !== "s" && x.t !== "inlineStr" && x.t !== "str" && Number.isFinite(num)) {
+        if (num > 20000 && num < 80000) return { at: serialToDate(num, date1904), text: "" };
+        // A number no hearing date could be (the owner, 2026-12-18: a day
+        // band at the foot of Home read "4785 · all 4 done"): no date, said
+        // as such, the cell's own number kept for the band's hover.
+        return { at: 0, text: NO_DATE, cell: String(x.v).trim() };
       }
       return { at: textToDate(x.v, now), text: String(x.v).trim() };
     };
@@ -533,15 +541,19 @@ export async function readHearings(data, now = Date.now()) {
       // A note PDF+ wrote beside the row's own date ("11/20/2026 · Check POS",
       // setHearingNote) is that date and that note: the date is still the one
       // the rows below take.
-      const lead = splitNoteLead(d.text);
+      const lead = d.cell != null ? null : splitNoteLead(d.text);
       let note;
-      if (lead) {
+      if (d.cell != null) {
+        // Rows under it with no date of their own stay with it, as under a date.
+        note = "";
+        lastDate = d;
+      } else if (lead) {
         note = lead.note;
         d = { at: textToDate(lead.date, now), text: "" };
         lastDate = d;
       } else {
         note = dateNote(d.text);
-        if (note) { if (!d.at) d = lastDate.at ? lastDate : { at: 0, text: "No date" }; }
+        if (note) { if (!d.at) d = lastDate.at ? lastDate : { at: 0, text: NO_DATE }; }
         else if (!d.at && !d.text) d = lastDate;
         else lastDate = d;
       }
@@ -560,7 +572,7 @@ export async function readHearings(data, now = Date.now()) {
       const caseNumber = caseNumbersIn(caseName)[0] || caseNumbersIn(rest)[0] || caseNumberOfUrl(url);
       hearings.push({
         sheet: sh.name, row: r + 1,
-        date: d.at, dateText: d.at ? "" : d.text,
+        date: d.at, dateText: d.at ? "" : d.text, dateCell: d.cell || "",
         motion: String((motionCell && motionCell.v) || "").replace(/\s+/g, " ").trim(),
         caseName, caseNumber, url,
         submitted: sub.at, submittedText: sub.at ? "" : sub.text,

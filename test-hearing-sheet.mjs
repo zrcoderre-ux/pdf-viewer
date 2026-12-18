@@ -143,6 +143,27 @@ check("row 10: a note naming a date keeps it", [h(10).note, h(10).date], ["Conti
 check("a plain date is no note", [h(3).note, h(7).note], ["", ""]);
 check("dates in words are no note", ["Fri, Nov 20, 2026", "November 20th", "11/20", "TBD", "Check POS 11/20"].map(dateNote), ["", "", "", "TBD", "Check POS 11/20"]);
 
+{
+  // The owner (2026-12-18): a band at the foot of Home read "4785 · all 4
+  // done". A number no date could be is no date, and the rows under it with
+  // none of their own stay with it.
+  const odd = `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+<row r="1">${c("A1", S("Date"), { t: "s" })}${c("B1", S("Case Name"), { t: "s" })}</row>
+<row r="2">${c("A2", 46346, { s: 1 })}${c("B2", S("23STCV04444 Roe v. Umbrella"), { t: "s" })}</row>
+<row r="3">${c("A3", 4785, { s: 2 })}${c("B3", S("Jane Doe v. Initech Corp."), { t: "s", s: 2 })}</row>
+<row r="4">${c("B4", S("BC654321 Smith v. Wayne"), { t: "s", s: 2 })}</row></sheetData></worksheet>`;
+  const b = await makeZip([
+    { name: "xl/workbook.xml", data: workbook.replace(/<sheet name="Old"[^>]*\/>/, "") },
+    { name: "xl/_rels/workbook.xml.rels", data: wbRels },
+    { name: "xl/sharedStrings.xml", data: `<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${si}</sst>` },
+    { name: "xl/styles.xml", data: styles },
+    { name: "xl/worksheets/sheet1.xml", data: odd },
+  ]);
+  const hs = (await readHearings(b, NOW)).hearings;
+  check("a number no date could be: No date, the number kept, no note", hs.map((x) => [x.row, x.date, x.dateText, x.dateCell, x.note]),
+    [[2, day(2026, 11, 20), "", "", ""], [3, 0, "No date", "4785", ""], [4, 0, "No date", "4785", ""]]);
+}
+
 console.log("4b. Done, Off calendar and On calendar, written into the sheet");
 /** Each cell's mark in a row of sheet 1, by column letter: { A: "done" | "off" | "", … }. */
 async function cellMarks(b, rowN) {
