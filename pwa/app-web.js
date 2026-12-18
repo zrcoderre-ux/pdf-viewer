@@ -2348,10 +2348,65 @@ document.getElementById("briefing-refresh")?.addEventListener("click", () => {
 // #home-updates, at the top of Home's work area, moved there from wherever an
 // older shim put them (#home-foot, or the end of Home's main column). How
 // Home's lists work stays in the foot (#home-foot), which opens it as a panel.
+//
+// Then (same day) the line it made at the top cost the hearing list 50px:
+// Check for updates is a compact strip button (#strip-updates, on Home) that
+// presses the shim's own .pa-check, the version on its hover and what the
+// check says in a toast; #home-updates takes no room until the shim's
+// release card opens (.card), or App files… in the Tools menu shows the app
+// files row (.files). The shim's box is never taken apart: it finds its
+// parts inside itself.
 function footAbout() {
   const top = document.getElementById("home-updates");
   const box = document.querySelector(".pdfplus-about");
   if (top && box && box.parentElement !== top) top.appendChild(box);
+  syncUpdates();
+}
+let updatesObserved = null, updatesSaid = "";
+function syncUpdates() {
+  const top = document.getElementById("home-updates");
+  const btn = document.getElementById("strip-updates");
+  const files = document.getElementById("app-files");
+  const box = top && top.querySelector(".pdfplus-about");
+  if (btn) btn.hidden = !box;
+  if (files) files.hidden = !(box && box.querySelector(".pa-source"));
+  if (!box) { if (top) top.classList.remove("card", "files"); return; }
+  if (updatesObserved !== box) {
+    updatesObserved = box;
+    new MutationObserver(syncUpdates).observe(box, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "disabled"] });
+  }
+  const check = box.querySelector(".pa-check");
+  const version = (box.querySelector(".pa-version")?.textContent || "PDF+").trim();
+  const said = (box.querySelector(".pa-status")?.textContent || "").trim();
+  if (btn) {
+    btn.disabled = !!(check && check.disabled);
+    btn.title = `${version}. Check for updates: asks GitHub for the newest PDF+ release. Nothing else is sent, and nothing is asked until you click.`;
+    btn.querySelector("span").textContent = said === "Checking…" ? "Checking…" : "Check for updates";
+  }
+  if (said !== updatesSaid) { updatesSaid = said; if (said && said !== "Checking…") shellToast(said, 6000); }
+  const card = box.querySelector(".pa-update");
+  top.classList.toggle("card", !!card && !card.hidden);
+}
+document.getElementById("strip-updates")?.addEventListener("click", () => {
+  document.querySelector("#home-updates .pdfplus-about .pa-check")?.click();
+});
+document.getElementById("app-files")?.addEventListener("click", () => {
+  const top = document.getElementById("home-updates");
+  if (!top) return;
+  top.classList.toggle("files");
+  if (top.classList.contains("files")) top.scrollIntoView({ block: "nearest" });
+});
+{
+  const top = document.getElementById("home-updates");
+  if (top && !top.querySelector(".hu-close")) {
+    const x = document.createElement("button");
+    x.type = "button";
+    x.className = "link-btn hu-close";
+    x.textContent = "Close";
+    x.title = "Put the app files away (App files… in the Tools menu brings them back)";
+    x.addEventListener("click", () => top.classList.remove("files"));
+    top.appendChild(x);
+  }
 }
 {
   footAbout();

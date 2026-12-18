@@ -37,7 +37,8 @@ programs, with separate settings, saved signatures and Recent lists.
 
 ## Updating it
 
-Home shows PDF+'s version and a **Check for updates** button. Nothing is
+Home's tab strip has a **Check for updates** button (PDF+'s version is on its
+hover; App files are under **Tools**, **App files…**). Nothing is
 asked of GitHub until you click it. When a newer release exists, Home shows
 its version and what changed, and **Download and install** fetches it. The
 installer is checked against the SHA-512 published with the release before

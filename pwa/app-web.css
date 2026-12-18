@@ -830,7 +830,18 @@ body.dragging.has-tabs:not(.home-open) #tab-views::after {
 /* PDF+'s version, Check for updates and app files, in one slim line at the
    top of Home's work area (app-web.js, footAbout; the owner, 2026-12-18); a
    release found opens its card under the line. */
-.home-updates:empty { display: none; }
+/* Taken no room (the owner, 2026-12-18): Check for updates is a strip button
+   (#strip-updates); this box shows only the release card (.card) or the app
+   files row (.files, App files… in the Tools menu). */
+.home-updates:not(.card):not(.files) { display: none; }
+.home-updates { position: relative; }
+.home-updates .pdfplus-about > .pa-row:first-child { display: none; }
+.home-updates:not(.files) .pdfplus-about .pa-source { display: none; }
+.home-updates:not(.files) .hu-close { display: none; }
+.home-updates .hu-close { position: absolute; top: 10px; right: 0; font-size: 12px; }
+body:not(.home-front) #strip-updates { display: none; }
+#strip-updates[hidden] { display: none; }
+@media (max-width: 999px) { #strip-updates span { display: none; } }
 .home-updates { max-width: var(--work-max, 1560px); padding: 10px 0 8px; margin-bottom: 4px; border-bottom: 1px solid var(--c-border); }
 .home-app.no-folders .home-updates { margin-left: auto; margin-right: auto; }
 .home-updates .pdfplus-about { margin-top: 0; font-size: 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 28px; }

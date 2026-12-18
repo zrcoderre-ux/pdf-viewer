@@ -1635,6 +1635,17 @@ browser parts; `test-workup-button.mjs` opens Hooli's buttons with a click.
   card under it. The shim puts it there, and `footAbout` moves it there from
   `#home-foot` or wherever an older shim put it. How Home's lists work stays in
   `#home-foot`.
+- The same day the line cost the hearing list about 50px (the follow-up
+  below), and the owner left the choice to us ("do whichever you think is
+  best"): Check for updates is a compact strip button, `#strip-updates`,
+  shown while Home is in front (icon only below 1000px), which presses the
+  shim's own `.pa-check`; the version is on its hover, and what the check
+  says (`.pa-status`) comes as a toast. `#home-updates` takes no room
+  (`:not(.card):not(.files)`) until the shim's release card opens (`.card`,
+  only the card shown) or **App files…** in the Tools menu (`#app-files`)
+  shows the app files row (`.files`, with a Close). `syncUpdates` watches
+  the shim's box; the box is never taken apart, since the shim finds its
+  parts inside it. desktop/shim.js is unchanged.
 
 ## "Not downloaded" opens eCourt (2026-12-18)
 

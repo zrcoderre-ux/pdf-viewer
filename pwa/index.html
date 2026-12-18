@@ -49,9 +49,15 @@
         <button id="text-blocks" class="link-btn" role="menuitem" title="Text blocks: your standard paragraphs, found by typing, their blanks filled in and put into your draft"><i data-icon="text-area" data-icon-size="16"></i><span>Text blocks</span></button>
         <button id="motion-guide" class="link-btn" role="menuitem" title="Motion guide: the steps for a kind of motion, ticked off for a hearing, with questions that lead to the steps they call for (Ctrl+Alt+G from any program while PDF+ is open)"><i data-icon="list-checks" data-icon-size="16"></i><span>Motion guide</span></button>
         <button id="leftover-check" class="link-btn" role="menuitem" title="Leftover check: copy your draft in Word or the Claude chat, then press this to list what is still in it: empty brackets, [DATE CHECK], TK, XX, unfilled blanks"><i data-icon="check-square" data-icon-size="16"></i><span>Leftover check</span></button>
+        <button id="app-files" class="link-btn" role="menuitem" hidden title="Where PDF+ runs its tools and the reader from: its own copy, or a folder of yours"><i data-icon="folder" data-icon-size="16"></i><span>App files…</span></button>
         <button id="images-to-pdf" class="link-btn" role="menuitem" title="Create a PDF from images: photos and scans, one per page"><i data-icon="images" data-icon-size="16"></i><span>PDF from images</span></button>
       </div>
     </span>
+    <!-- Check for updates (the owner, 2026-12-18): a compact strip button
+         while Home is in front, pressing the shim's own button in
+         #home-updates; the version is on its hover, a release found opens
+         its card at the top of Home (app-web.js, footAbout). -->
+    <button id="strip-updates" class="strip-btn text" hidden><i data-icon="download" data-icon-size="16"></i><span>Check for updates</span></button>
     <span class="strip-spacer"></span>
     <span id="home-strip-tools" class="home-strip-tools">
         <button id="home-theme" class="home-settings home-theme" title="Switch to light mode" aria-label="Switch color theme"><i data-icon="sun" data-icon-size="17"></i></button>
