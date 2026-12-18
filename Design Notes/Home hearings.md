@@ -1649,3 +1649,17 @@ browser parts; `test-workup-button.mjs` opens Hooli's buttons with a click.
   card under it. The shim puts it there, and `footAbout` moves it there from
   `#home-foot` or wherever an older shim put it. How Home's lists work stays in
   `#home-foot`.
+
+## "Not downloaded" opens eCourt (2026-12-18)
+
+- The owner: "Click on not downloaded should open e-court without having to
+  open the case buttons first". A row's status tag reading **Not downloaded**
+  (no case folder, no folder status, not marked done or off, and an eCourt
+  link) is a button of its own (`ci-status-link`): a click, or Enter or Space,
+  runs `openEcourt` (the case's window, as the eCourt button does) and stops
+  there, so the row is neither selected nor its buttons opened, and a double
+  click does not open Find its folder. The case NAME keeps the 2026-11-18
+  rule above (a click selects, a double click looks for the folder); only the
+  tag goes to eCourt. Zip in Downloads and Files in Downloads are left as they
+  were: the case is downloaded there, only not extracted. Test:
+  `test-not-downloaded-ecourt.mjs`.
