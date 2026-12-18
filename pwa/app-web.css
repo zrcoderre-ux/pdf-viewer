@@ -827,29 +827,20 @@ body.dragging.has-tabs:not(.home-open) #tab-views::after {
 @media (max-width: 1300px) { .home-app.no-folders > .home-main { padding-left: 32px; } }
 @media (max-width: 960px) { .home-app.no-folders > .home-main { padding-left: 16px; } }
 
-/* PDF+'s version, Check for updates and app files, in one slim line at the
-   top of Home's work area (app-web.js, footAbout; the owner, 2026-12-18); a
-   release found opens its card under the line. */
-/* Taken no room (the owner, 2026-12-18): Check for updates is a strip button
-   (#strip-updates); this box shows only the release card (.card) or the app
-   files row (.files, App files… in the Tools menu). */
-.home-updates:not(.card):not(.files) { display: none; }
-.home-updates { position: relative; }
-.home-updates .pdfplus-about > .pa-row:first-child { display: none; }
-.home-updates:not(.files) .pdfplus-about .pa-source { display: none; }
-.home-updates:not(.files) .hu-close { display: none; }
-.home-updates .hu-close { position: absolute; top: 10px; right: 0; font-size: 12px; }
-body:not(.home-front) #strip-updates { display: none; }
-#strip-updates[hidden] { display: none; }
-@media (max-width: 999px) { #strip-updates span { display: none; } }
-.home-updates { max-width: var(--work-max, 1560px); padding: 10px 0 8px; margin-bottom: 4px; border-bottom: 1px solid var(--c-border); }
+/* A release found: the shim's box moved up to #home-updates while its card
+   is open (app-web.js, footAbout), only the card shown. Otherwise the box is
+   in the foot and this takes no room. */
+.home-updates:empty { display: none; }
+.home-updates { max-width: var(--work-max, 1560px); padding: 10px 0 8px; }
 .home-app.no-folders .home-updates { margin-left: auto; margin-right: auto; }
-.home-updates .pdfplus-about { margin-top: 0; font-size: 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 28px; }
-.home-updates .pdfplus-about .pa-row { gap: 4px 8px; }
-.home-updates .pdfplus-about .link-btn { font-size: 12px; }
-.home-updates .pdfplus-about .pa-source { margin-top: 0; min-width: 0; }
-.home-updates .pdfplus-about .pa-update { order: 1; flex: 0 0 100%; box-sizing: border-box; margin-top: 6px; padding: 10px 12px; }
-.home-updates .pdfplus-about .pa-src-note { margin-top: 2px; }
+.home-updates .pdfplus-about { margin-top: 0; font-size: 12px; }
+.home-updates .pdfplus-about > .pa-row:first-child, .home-updates .pdfplus-about .pa-source { display: none; }
+.home-updates .pdfplus-about .pa-update { margin-top: 0; padding: 10px 12px; }
+/* Check for updates is the strip's icon (#strip-updates): the shim's own
+   link and its status (said in a toast) are not shown in the foot. */
+.home-foot .pdfplus-about .pa-check, .home-foot .pdfplus-about .pa-status { display: none; }
+#strip-updates[hidden] { display: none; }
+#strip-updates.busy { opacity: 0.55; }
 
 /* The sidebar's foot (app-web.js): how Home works, at the bottom left (with
    PDF+'s version and updates, where an older PDF+ put them there). */
