@@ -435,6 +435,17 @@ console.log("6a. which cases open, and the goal line");
   check("opposition Not Filed: ready (no reply expected)", readiness([motion(slot({ note: "Not Filed", state: "missing" }), slot({ state: "pending" }))], T).state, "ready");
   check("opposition not due: waiting on opposition", readiness([motion(slot(), slot())], T).state, "opp");
   check("opposition and reply in: ready", readiness([motion(filed, filed)], T), { state: "ready", check: false });
+  // The owner (2026-12-18): "If default is not entered a default judgment is not ready to work up".
+  const osc = (state) => ({ kind: "osc", motionType: "OSC Re: Default Judgment", osc: { text: "", state } });
+  check("an OSC re default judgment, default not entered: not ready", readiness([osc("warn")], T), { state: "default", check: false });
+  check("…every named defendant in default: ready", readiness([osc("ok")], T).state, "ready");
+  check("…only Does left: ready", readiness([osc("note")], T).state, "ready");
+  check("…a motion the same day does not make it ready", readiness([osc("warn"), motion(filed, filed)], T).state, "default");
+  check("…never opened by the rule", openHearings([{ date: T + 86400000, state: "default" }], T).size, 0);
+  // …and "if it is answered it can come off calendar".
+  check("…answered: not ready, and flagged to come off calendar", readiness([osc("answered")], T), { state: "default", check: false, answered: true });
+  check("…its chip says Answered, in red", briefingChips({ kind: "osc", osc: { text: "⚠ Answered 12/1: can come off calendar", state: "answered" } }).map((c) => [c.label, c.state]), [["Answered", "missing"]]);
+  check("…the goal line counts it as waiting on default", goalText([{ date: T + 86400000, state: "default" }], T).text, "Nothing ready to finish · 1 waiting on default");
   check("good faith settlement, no opposition filed: ready", readiness([motion(slot(), slot(), "Motion for Determination of Good Faith Settlement")], T).state, "ready");
   check("good faith settlement, opposition filed, reply not due: waiting on reply", readiness([motion(filed, slot(), "Motion for Determination of Good Faith Settlement")], T).state, "reply");
   check("several motions: the least ready (a good faith motion set with a demurrer waits on the demurrer's reply)", readiness([motion(slot(), slot(), "Good Faith Settlement"), motion(filed, slot())], T).state, "reply");
@@ -442,7 +453,7 @@ console.log("6a. which cases open, and the goal line");
   check("calculated dates only, reply due more than two court days ago: ready, Check eCourt", readiness([calc(D(12, 7), D(12, 14))], T), { state: "ready", check: true });
   check("…reply due two court days ago: still waiting on reply", readiness([calc(D(12, 7), D(12, 16))], T), { state: "reply", check: false });
   check("…opposition due yesterday: waiting on opposition", readiness([calc(D(12, 17), D(12, 23))], T).state, "opp");
-  check("no briefing at all (an OSC, a type with no schedule): ready", [readiness([], T).state, readiness([{ kind: "osc", osc: { state: "warn" } }], T).state], ["ready", "ready"]);
+  check("no briefing at all (an OSC every defendant of which is in default, a type with no schedule): ready", [readiness([], T).state, readiness([{ kind: "osc", osc: { state: "ok" } }], T).state], ["ready", "ready"]);
   check("a CCP 998 offer to compromise is not on the no-briefing list", noBriefingExpected("Motion to Tax Costs re CCP 998 Offer to Compromise"), false);
   check("…a minor's compromise and a transfer of payment rights are", [noBriefingExpected("Petition to Approve Compromise of Minor's Claim"), noBriefingExpected("Petition for Approval of Transfer of Payment Rights"), noBriefingExpected("Structured-Settlement transfer")], [true, true, true]);
   check("…an empty list keeps the minor's compromise only", [noBriefingExpected("Good faith settlement", []), noBriefingExpected("Petition to Confirm Minor's Compromise", [])], [false, true]);

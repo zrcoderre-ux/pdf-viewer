@@ -4218,7 +4218,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   const readyOf = new Map();
   for (const it of items) readyOf.set(it, it.hg.mark ? null : hearingLib.readiness(briefShown(it.hg, hv.briefing), now));
   const sig = [load.sig, hearingLib.noBriefingPhrasesNow().join("|"), [...unfoldedDays].join(","),
-    items.map((it) => { const rd = readyOf.get(it); return rd ? rd.state[0] + (rd.check ? "!" : "") : "-"; }).join(""), sheet.state, sheet.name, sheet.error ? 1 : 0, sheet.readAt, hearingsAll, hearingsPast, hv.pastCount, dlState, downloaded, all.length, open.length,
+    items.map((it) => { const rd = readyOf.get(it); return rd ? rd.state[0] + (rd.check ? "!" : "") + (rd.answered ? "a" : "") : "-"; }).join(""), sheet.state, sheet.name, sheet.error ? 1 : 0, sheet.readAt, hearingsAll, hearingsPast, hv.pastCount, dlState, downloaded, all.length, open.length,
     (calLog || []).map((e) => e.id + (e.undone ? "u" : "") + (e.cleared ? "c" : "") + (e.resolved ? "r" : "")).join(","), calState.waiting, calState.why, calState.refused.length, calShut() ? "calshut" : "calopen",
     hv.runs ? hv.runs.key : "", Math.floor(now / 120000),
     (hearingEdits || []).length, editsError ? 1 : 0, hv.briefing ? hv.briefing.key || (hv.briefing.none ? "none" : "") : "",
@@ -4792,6 +4792,8 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       const rd = readyOf.get(it);
       const tagOf = (text, title) => { const t = document.createElement("span"); t.className = "ci-ready-tag"; t.textContent = text; t.title = title; b.querySelector(".ci-name-line").appendChild(t); };
       if (rd && rd.state === "reply") tagOf("Waiting on reply", "The opposition is in; the reply is not due yet, or eCourt may not have posted it (it posts filings up to 2 court days late). It does not count toward the cases to finish yet.");
+      else if (rd && rd.answered) tagOf("Answered: can come off calendar", "A defendant has answered (E-Court Suite found an Answer or General Denial on the docket), so no default judgment can be entered and this OSC can come off calendar: Off calendar is in the row's buttons. It does not count toward the cases to finish.");
+      else if (rd && rd.state === "default") tagOf("Default not entered", "E-Court Suite reports a named defendant's default not entered, so the default judgment is not ready to work up (the owner, 2026-12-18). It does not count toward the cases to finish.");
       else if (rd && rd.check) tagOf("Check eCourt", "Only PDF+'s calculated dates are known for this hearing, and the last paper's posting allowance has run: E-Court Suite has not reported it, so check eCourt by hand (or Refresh from eCourt).");
     }
     const where = [];

@@ -1074,7 +1074,8 @@ export function dayRelText(at, now) {
 // Readiness, off the entries Home already has (briefingsFor, else
 // computedBriefings): "ready" (opposition and reply in, or marked Not Filed,
 // or none expected), "reply" (opposition in; reply not due or Not Posted
-// Yet), "opp" (opposition not due or Not Posted Yet). A hearing of several
+// Yet), "opp" (opposition not due or Not Posted Yet), "default" (an OSC re
+// default judgment with a default not entered). A hearing of several
 // motions takes the least ready. A hearing E-Court Suite has not reported has
 // only calculated dates: each paper is still coming until POSTING_DAYS court
 // days after its due date (E-Court Suite's own posting allowance), then the
@@ -1108,8 +1109,20 @@ function stillComing(entry, s, now) {
   if (s.note === "Not Posted Yet") return true;
   return s.note !== "Not Filed" && s.state !== "missing";
 }
-/** { state: "ready" | "reply" | "opp", check }: how settled a hearing's briefing is, and whether eCourt should be checked by hand. */
+/**
+ * { state: "ready" | "reply" | "opp" | "default", check }: how settled a
+ * hearing's briefing is, and whether eCourt should be checked by hand.
+ * "default": an OSC re default judgment where E-Court Suite reports a named
+ * defendant's default not entered (osc.state "warn"); it is not ready to work
+ * up (the owner, 2026-12-18: "If default is not entered a default judgment is
+ * not ready to work up"). Only Does left ("note") counts as entered.
+ */
 export function readiness(entries, now, phrases = noBriefingPhrases) {
+  // …nor one a defendant has answered (osc.state "answered", E-Court Suite
+  // 3.49.55+): it can come off calendar (the owner, same day).
+  const oscOf = (entries || []).filter((e) => e && e.kind === "osc" && e.osc);
+  if (oscOf.some((e) => e.osc.state === "answered")) return { state: "default", check: false, answered: true };
+  if (oscOf.some((e) => e.osc.state === "warn")) return { state: "default", check: false };
   let state = "ready", check = false;
   for (const e of entries || []) {
     if (!e || e.kind !== "motion" || paperIn(e.reply)) continue;
@@ -1190,7 +1203,8 @@ export function goalText(rows, now, hours = () => "") {
   if (!live.length) return { text: "Every hearing listed is done", title };
   if (!ready.length) {
     const reply = live.filter((h) => h.state === "reply").length, opp = live.filter((h) => h.state === "opp").length;
-    return { text: ["Nothing ready to finish", reply ? `${reply} waiting on reply` : "", opp ? `${opp} waiting on opposition` : ""].filter(Boolean).join(" · "), title };
+    const dflt = live.filter((h) => h.state === "default").length;
+    return { text: ["Nothing ready to finish", reply ? `${reply} waiting on reply` : "", opp ? `${opp} waiting on opposition` : "", dflt ? `${dflt} waiting on default` : ""].filter(Boolean).join(" · "), title };
   }
   const at = ready[0].date;
   const before = goal ? live.filter((h) => h.date < goal) : [];
@@ -1643,6 +1657,8 @@ function ownBriefingChips(entry) {
     const st = entry.osc && entry.osc.state;
     const title = (entry.osc && entry.osc.text) || entry.text || "";
     if (st === "note") return [{ label: "Defaults", state: "personal", mark: "!", title }];
+    // A defendant answered: no default judgment; it can come off calendar.
+    if (st === "answered") return [{ label: "Answered", state: "missing", mark: "!", title: title || "A defendant has answered: this OSC can come off calendar." }];
     const warn = st === "warn";
     return [{ label: "Defaults", state: warn ? "missing" : "filed", mark: warn ? "!" : "✓", title }];
   }
