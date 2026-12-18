@@ -1703,6 +1703,17 @@ in `--c-text-3` (`.hs-n`): "Not downloaded 3", "Briefing not filed 1",
 up 4", "Downloaded 3", "Done 1". Wrapped, the shared line runs under the
 last line only.
 
+**Ready to work up** (filter `ready`, `.hs-ready`, green dot; the owner,
+same day: "Add a filter for cases that are completly ready to work up, all
+antiicapted briefs have been filed"), between Claude runs going and To work
+up: a hearing not marked, from today on, whose `readiness` is "ready" with
+`check` false AND which has briefing E-Court Suite reported
+(`briefingsOf`). So a case ready only on dates PDF+ worked out (Check
+eCourt) is left out, and so is one with no report at all (`readiness` of no
+entries is "ready"). A reported opposition or reply whose posting window
+passed with none still counts, since nothing more is coming; that is my
+reading of "all anticipated briefs", not confirmed.
+
 **The open rule in the guide** was described wrongly (every ready case of
 the last day reached); the code takes every ready case of the first day
 that has one, then later days' until three are open. The text was fixed;

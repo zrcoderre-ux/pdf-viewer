@@ -1152,6 +1152,7 @@ body { font-variant-numeric: tabular-nums; }
 .home-app .hearings-summary .hs-pill.hs-claude::before { content: ""; width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .home-app .hearings-summary .hs-pill.hs-warn::before { background: var(--c-warn-fill); }
 .home-app .hearings-summary .hs-pill.hs-claude::before { background: var(--c-accent); }
+.home-app .hearings-summary .hs-pill.hs-ready::before { content: ""; width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--c-ok); }
 .home-app .hearings-summary .hs-pill.active,
 :root:not([data-theme="light"]) .home-app .hearings-summary .hs-pill.active.hs-claude,
 :root[data-theme="dark"] .home-app .hearings-summary .hs-pill.active.hs-claude {

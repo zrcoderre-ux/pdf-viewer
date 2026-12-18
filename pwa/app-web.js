@@ -2801,7 +2801,7 @@ let hearingsAll = false; // "Show off calendar"
 let hearingsPast = false;
 const PAST_DAYS = 60;
 let hearingsShown = "";
-// The summary pill the list is filtered by ("" none): "notdl", "unbriefed", "newfiling", "claude", "downloaded", "done".
+// The summary pill the list is filtered by ("" none): "notdl", "unbriefed", "late", "newfiling", "claude", "ready", "downloaded", "done".
 let hearingFilter = "";
 let downloadsIndexSeen = null; // { at, name, places }
 
@@ -4211,7 +4211,16 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   // filter the list"): a click shows only the hearings it counts, a second
   // click (or "to work up") shows them all again. What needs doing leads.
   const going = hv.runs && runsLib ? hv.runs.runs.filter((r) => runsLib.isGoingNow(r, now)) : [];
+  // Ready to work up (the owner, 2026-12-18: "cases that are completly ready
+  // to work up, all antiicapted briefs have been filed"): readiness says
+  // "ready" on the briefing eCourt reported (an opposition or reply whose
+  // posting window passed with none counts: nothing more is coming); one
+  // with no report, or only worked-out dates (Check eCourt), is not counted,
+  // since nothing says it was filed.
+  const readyFrom = new Date(now).setHours(0, 0, 0, 0);
+  const isReady = (it) => { const rd = readyOf.get(it); return !it.hg.mark && !!it.hg.date && it.hg.date >= readyFrom && !!rd && rd.state === "ready" && !rd.check && briefingsOf(it.hg, hv.briefing).length > 0; };
   const counts = {
+    ready: items.filter(isReady).length,
     notdl: notDl,
     unbriefed: open.filter((h) => briefingMissing(h, hv.briefing)).length,
     late: open.filter((h) => briefingLate(h, hv.briefing)).length,
@@ -4248,6 +4257,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     // Only runs moving now (isGoingNow): not a failed or paused one, nor one
     // left days ago still saying "running".
     if (going.length) pill("Claude runs going", going.length, "claude", "hs-claude", going.map((r) => `${r.name}: ${runsLib.runLine(r, hv.runs.written, now).line}`).join("\n"));
+    if (counts.ready) pill("Ready to work up", counts.ready, "ready", "hs-ready", "Every paper expected is on file as eCourt reports it (or its time to come has passed): the opposition and reply in, or none expected. A case whose dates PDF+ worked out (Check eCourt) is not counted until eCourt has been checked.");
     pill("To work up", open.length, "", "hs-all");
     if (downloaded) pill("Downloaded", downloaded, "downloaded", "hs-ok");
     if (doneCount) pill("Done", doneCount, "done", "hs-ok");
@@ -4335,6 +4345,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     notdl: (it) => !it.hg.mark && !isDl(it),
     downloaded: (it) => !it.hg.mark && isDl(it),
     done: (it) => it.hg.mark === "done",
+    ready: isReady,
     unbriefed: (it) => !it.hg.mark && briefingMissing(it.hg, hv.briefing),
     late: (it) => !it.hg.mark && briefingLate(it.hg, hv.briefing),
     newfiling: (it) => !!(hv.newFiling && hv.newFiling.get(it)),

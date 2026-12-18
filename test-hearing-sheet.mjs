@@ -1465,6 +1465,17 @@ async function browserPart() {
     check("…a click clears it, opening the case in eCourt", [await filingChip().count(), (await shell.evaluate(() => window.__opened)).length - openedNf2], [0, 1]);
     check("…in Chrome, not as a tab of PDF+", await shell.evaluate(() => document.querySelectorAll("iframe.tab-view").length), 0);
     await putBriefing([acmeEntry({ opp: st("filed"), reply: st("filed") })]);
+    // The owner (2026-12-18): a filter for "cases that are completly ready to
+    // work up, all antiicapted briefs have been filed" — by eCourt's report,
+    // not by dates PDF+ worked out.
+    await shell.waitForFunction(() => [...document.querySelectorAll("#hearings-summary .hs-pill")].some((p) => /^Ready to work up/.test(p.textContent)), null, { timeout: 15000 });
+    check("Ready to work up: counts the case with every paper on file, and no case on worked-out dates", await shell.$eval("#hearings-summary .hs-ready", (p) => p.textContent), "Ready to work up 1");
+    await shell.locator("#hearings-summary .hs-ready").click();
+    await shell.waitForFunction(() => document.querySelector("#hearings-summary .hs-ready")?.getAttribute("aria-pressed") === "true", null, { timeout: 15000 });
+    if (process.env.SHOT_DIR) { await shell.evaluate(() => window.scrollTo(0, 0)); await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home filtered to Ready to work up.png") }); }
+    check("…clicked: only that case listed, the filter underlined", [await shell.$$eval("#hearing-list .hearing-row .ci-num", (x) => x.map((e) => e.textContent)), await shell.$eval("#hearings-summary .hs-ready", (p) => getComputedStyle(p).borderBottomWidth)], [["25STCV12345"], "2px"]);
+    await shell.locator("#hearings-summary .hs-ready").click();
+    await shell.waitForFunction(() => document.querySelector("#hearings-summary .hs-ready")?.getAttribute("aria-pressed") === "false", null, { timeout: 15000 });
 
     console.log("14e. a Claude workflow run for the case, from PDF+");
     const acmeC = shell.locator('#hearing-list .hearing-row:has(.ri-name:has-text("25STCV12345 ACME"))');

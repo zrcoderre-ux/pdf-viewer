@@ -152,8 +152,12 @@ not run yet.
 
 The filters above the list, drawn as a row of tabs, count what needs doing
 first (**Not downloaded**, **Briefing not filed**, **Filed late**, **New
-filing to download**, **Claude runs going**), then **To work up**,
-**Downloaded** and **Done**, each with its count after it. Click one to list
+filing to download**, **Claude runs going**), then **Ready to work up**,
+**To work up**, **Downloaded** and **Done**, each with its count after it.
+**Ready to work up** (green dot) lists the cases whose expected papers are all
+on file as eCourt reports them, or whose time for them has passed with none:
+an opposition and reply in, or none expected. A case whose dates PDF+ worked
+out itself (**Check eCourt**) is not counted until eCourt has been checked. Click one to list
 only those hearings; the one in use is underlined. Click it again (or **To
 work up**) to list them all. Each day's band gives its full date, how far off it is, how many are
 done and how many wait on a reply ("Monday, December 21 · in 3 days · 1 of 3
