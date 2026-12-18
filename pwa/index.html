@@ -30,7 +30,10 @@
     <div id="tabs" role="tablist"></div>
     <button id="new-tab" class="strip-btn" title="Open a file (Ctrl+O)" aria-label="Open a file"><i data-icon="plus" data-icon-size="18"></i></button>
     <button id="open-case-tab" class="strip-btn text" title="Open a whole case folder in ONE reader: the combined file where the run made one, else the first export, with the folder's pseudonym key, PDFs and LEAKS worksheet attached — and every other export listed in its Documents panel, a click away, searched by Find and walked by the leak review without leaving the tab"><i data-icon="folder" data-icon-size="16"></i><span>Case folder</span></button>
-    <button id="case-switch" class="strip-btn text" title="Find a case: type a case number or a party's name to go to its hearing on Home, or open its folder (Ctrl+K)"><i data-icon="search" data-icon-size="16"></i><span>Find case</span></button>
+    <!-- Drawn as a search field while Home is in front in a wide window
+         (app-web.css, "Find case as a search field"); still a button that
+         opens the search dialog. -->
+    <button id="case-switch" class="strip-btn text" aria-label="Find a case" title="Find a case: type a case number or a party's name to go to its hearing on Home, or open its folder (Ctrl+K)"><i data-icon="search" data-icon-size="16"></i><span class="cs-short">Find case</span><span class="cs-long">Find a case</span><span class="cs-hint" aria-hidden="true">Ctrl+K</span></button>
     <!-- The tools that are windows of their own, in one menu (app-web.js,
          "The strip's Tools menu"): the strip had a button for each. -->
     <span class="home-settings-box strip-tools-box">
@@ -46,9 +49,15 @@
         <button id="text-blocks" class="link-btn" role="menuitem" title="Text blocks: your standard paragraphs, found by typing, their blanks filled in and put into your draft"><i data-icon="text-area" data-icon-size="16"></i><span>Text blocks</span></button>
         <button id="motion-guide" class="link-btn" role="menuitem" title="Motion guide: the steps for a kind of motion, ticked off for a hearing, with questions that lead to the steps they call for (Ctrl+Alt+G from any program while PDF+ is open)"><i data-icon="list-checks" data-icon-size="16"></i><span>Motion guide</span></button>
         <button id="leftover-check" class="link-btn" role="menuitem" title="Leftover check: copy your draft in Word or the Claude chat, then press this to list what is still in it: empty brackets, [DATE CHECK], TK, XX, unfilled blanks"><i data-icon="check-square" data-icon-size="16"></i><span>Leftover check</span></button>
+        <button id="app-files" class="link-btn" role="menuitem" hidden title="Where PDF+ runs its tools and the reader from: its own copy, or a folder of yours"><i data-icon="folder" data-icon-size="16"></i><span>App files…</span></button>
         <button id="images-to-pdf" class="link-btn" role="menuitem" title="Create a PDF from images: photos and scans, one per page"><i data-icon="images" data-icon-size="16"></i><span>PDF from images</span></button>
       </div>
     </span>
+    <!-- Check for updates (the owner, 2026-12-18): a compact strip button
+         while Home is in front, pressing the shim's own button in
+         #home-updates; the version is on its hover, a release found opens
+         its card at the top of Home (app-web.js, footAbout). -->
+    <button id="strip-updates" class="strip-btn text" hidden><i data-icon="download" data-icon-size="16"></i><span>Check for updates</span></button>
     <span class="strip-spacer"></span>
     <span id="home-strip-tools" class="home-strip-tools">
         <button id="home-theme" class="home-settings home-theme" title="Switch to light mode" aria-label="Switch color theme"><i data-icon="sun" data-icon-size="17"></i></button>

@@ -123,11 +123,11 @@ Each hearing is one line under a header: the sticky note, the case number
 and Rep due dates, PDF-Linker's status and the Claude run. In a narrow window
 the header goes and the motion sits under the name again.
 
-**Buttons open only on the cases to work next**: the first three cases
-*ready* to finish (briefing settled: the opposition and reply in, or past the
-two court days eCourt may take to post them), starting from the first day
-that has one, every ready case on the last day reached, and the cases
-waiting only on a reply up to that day. With fewer than three ready, cases
+**Buttons open only on the cases to work next**: every case *ready* to finish
+on the first day that has one, then the next ready cases on later days until
+three are open, and the cases waiting only on a reply up to the last day
+reached. A case is ready when its briefing is settled: the opposition and reply
+are in, or the two court days eCourt may take to post them have passed. With fewer than three ready, cases
 waiting on a reply fill in. The first ready case's **Open case folder** is
 filled in. With a filter on, the rule runs over the hearings listed. Any other
 case opens its buttons on a click; hover over it for a small folder button,
@@ -150,12 +150,16 @@ not run yet.
 
 ## The summary and the days
 
-The summary above the list counts what needs doing first (**not
-downloaded**, **with briefing not filed**, **with a paper filed late**, **with a new filing to download**,
-**Claude runs going**), then **to
-work up**, **downloaded** and **done**. Each count is a button: click it to
-list only those hearings, and click it again (or **to work up**) to list them
-all. Each day's band gives its full date, how far off it is, how many are
+The filters above the list, drawn as a row of tabs, count what needs doing
+first (**Not downloaded**, **Briefing not filed**, **Filed late**, **New
+filing to download**, **Claude runs going**), then **Ready to work up**,
+**To work up**, **Downloaded** and **Done**, each with its count after it.
+**Ready to work up** (green dot) lists the cases whose expected papers are all
+on file as eCourt reports them, or whose time for them has passed with none:
+an opposition and reply in, or none expected. A case whose dates PDF+ worked
+out itself (**Check eCourt**) is not counted until eCourt has been checked. Click one to list
+only those hearings; the one in use is underlined. Click it again (or **To
+work up**) to list them all. Each day's band gives its full date, how far off it is, how many are
 done and how many wait on a reply ("Monday, December 21 · in 3 days · 1 of 3
 done · 1 waiting on reply"), and stays at the top while you scroll its day. A
 day with every case done folds to its band; click it to open it. It stays
@@ -163,7 +167,7 @@ open while a case has a new filing, LEAKS, an open note, or its
 folder still in Downloads. Three or more court days with no hearings show as
 a line ("No hearings listed December 23 to January 8 · 11 court days").
 
-Beside the Hearings title, the goal line says which day you are working on
+Under the Hearings title, the goal line says which day you are working on
 and how many cases remain to stay three court days ahead; the goal day's
 band says **Goal**.
 
@@ -292,7 +296,7 @@ for each time eCourt was found to have new papers, however many docket entries
 came at once (a brief, its declaration and its proof of service are three).
 Once clicked it does not come back, even if you later delete a PDF. A paper
 downloaded before Home ever showed its tag raises none. The summary
-line counts these hearings (**with a new filing to download**). A paper already
+line counts these hearings (**New filing to download**). A paper already
 on file the first time the extension checked the hearing never raises the tag,
 and neither does one that came before the case folder was downloaded. Nor
 does a paper that appeared before PDF-Linker's first run in the case folder:
@@ -332,7 +336,11 @@ and Home writes them into your hearings sheet:
   longer anything to check.
 
 Nothing changes silently. Every change is listed in **Calendar changes** at
-the top of Hearings, with **Undo**: an added row is taken back out (and not
+the top of Hearings. The panel starts folded to one line that says how many
+changes it holds and when eCourt was read; click the line to open it, and it
+stays open until you fold it again. A hearing to check, and changes waiting
+to be written or refused, always show under the line, since they need you.
+Each change has **Undo**: an added row is taken back out (and not
 added again), and a red mark is taken off. Each change shows its motion under the case, and has an **eCourt**
 button that opens its case, in the case's Chrome window as a hearing row's
 eCourt button does. A Windows notification from PDF+
@@ -366,8 +374,8 @@ Home is getting its runs, and if not, the one command that fixes it.
 
 Hover the column for the run's history, a line per step with its chat and how
 long it took, as in the extension's Options. Click it to open the chat the run
-last worked in. The summary line counts the runs going now ("2 Claude runs
-going": running, queued or held for a usage reset, and moved in the last 12
+last worked in. The summary line counts the runs going now ("Claude runs
+going 2": running, queued or held for a usage reset, and moved in the last 12
 hours; hover it for each one, including runs whose case isn't on the list). A
 run that failed or that you paused isn't counted, and one still listed as
 running that hasn't moved in half a day reads **Stalled since …** on its row:
@@ -423,7 +431,9 @@ item turns them on again.
 ## Find case
 
 **Find case** in the tab strip, or **Ctrl+K** from Home or from any document,
-opens a search box. Type a case number (all or part of it) or a party's name;
+opens a search box. On Home in a wide window it looks like a search field
+("Find a case", with Ctrl+K at its end); with a document in front it is a
+smaller button, to leave room for the tabs. Type a case number (all or part of it) or a party's name;
 several words narrow it, in any order. It searches every hearing on your
 sheet, including ones off calendar, already past or hidden by a filter, and
 every case folder Home knows.
@@ -470,5 +480,7 @@ motion type how long its case folder took, and a motion type weighs the
 median of the ones you have done. A type you have not done yet counts as the
 median of every motion, and its day's figure starts with **~**. Until a done
 hearing has time logged, the days show how many hearings they hold. Done and
-off-calendar hearings add nothing. Click the **Weeks ahead** heading to fold
-the panel away; folded, it still names the heavy days.
+off-calendar hearings add nothing. The panel starts folded to its heading,
+which still names the heavy days; click **Weeks ahead** to open it, and it
+stays open (even after PDF+ restarts) until you click it again.
+

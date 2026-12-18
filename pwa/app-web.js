@@ -55,6 +55,9 @@ function updateChrome() {
   document.body.classList.toggle("has-tabs", tabs.length > 0);
   document.body.classList.toggle("home-open", showHome && tabs.length > 0);
   homeTab.classList.toggle("active", showHome);
+  // Home in front: Find case is drawn as a search field (app-web.css); a
+  // document in front needs the strip's room for its tabs.
+  document.body.classList.toggle("home-front", showHome);
   // Home's theme and settings buttons sit in the strip while Home is shown.
   const homeTools = document.getElementById("home-strip-tools");
   if (homeTools) homeTools.hidden = !showHome;
@@ -2345,10 +2348,65 @@ document.getElementById("briefing-refresh")?.addEventListener("click", () => {
 // #home-updates, at the top of Home's work area, moved there from wherever an
 // older shim put them (#home-foot, or the end of Home's main column). How
 // Home's lists work stays in the foot (#home-foot), which opens it as a panel.
+//
+// Then (same day) the line it made at the top cost the hearing list 50px:
+// Check for updates is a compact strip button (#strip-updates, on Home) that
+// presses the shim's own .pa-check, the version on its hover and what the
+// check says in a toast; #home-updates takes no room until the shim's
+// release card opens (.card), or App files… in the Tools menu shows the app
+// files row (.files). The shim's box is never taken apart: it finds its
+// parts inside itself.
 function footAbout() {
   const top = document.getElementById("home-updates");
   const box = document.querySelector(".pdfplus-about");
   if (top && box && box.parentElement !== top) top.appendChild(box);
+  syncUpdates();
+}
+let updatesObserved = null, updatesSaid = "";
+function syncUpdates() {
+  const top = document.getElementById("home-updates");
+  const btn = document.getElementById("strip-updates");
+  const files = document.getElementById("app-files");
+  const box = top && top.querySelector(".pdfplus-about");
+  if (btn) btn.hidden = !box;
+  if (files) files.hidden = !(box && box.querySelector(".pa-source"));
+  if (!box) { if (top) top.classList.remove("card", "files"); return; }
+  if (updatesObserved !== box) {
+    updatesObserved = box;
+    new MutationObserver(syncUpdates).observe(box, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "disabled"] });
+  }
+  const check = box.querySelector(".pa-check");
+  const version = (box.querySelector(".pa-version")?.textContent || "PDF+").trim();
+  const said = (box.querySelector(".pa-status")?.textContent || "").trim();
+  if (btn) {
+    btn.disabled = !!(check && check.disabled);
+    btn.title = `${version}. Check for updates: asks GitHub for the newest PDF+ release. Nothing else is sent, and nothing is asked until you click.`;
+    btn.querySelector("span").textContent = said === "Checking…" ? "Checking…" : "Check for updates";
+  }
+  if (said !== updatesSaid) { updatesSaid = said; if (said && said !== "Checking…") shellToast(said, 6000); }
+  const card = box.querySelector(".pa-update");
+  top.classList.toggle("card", !!card && !card.hidden);
+}
+document.getElementById("strip-updates")?.addEventListener("click", () => {
+  document.querySelector("#home-updates .pdfplus-about .pa-check")?.click();
+});
+document.getElementById("app-files")?.addEventListener("click", () => {
+  const top = document.getElementById("home-updates");
+  if (!top) return;
+  top.classList.toggle("files");
+  if (top.classList.contains("files")) top.scrollIntoView({ block: "nearest" });
+});
+{
+  const top = document.getElementById("home-updates");
+  if (top && !top.querySelector(".hu-close")) {
+    const x = document.createElement("button");
+    x.type = "button";
+    x.className = "link-btn hu-close";
+    x.textContent = "Close";
+    x.title = "Put the app files away (App files… in the Tools menu brings them back)";
+    x.addEventListener("click", () => top.classList.remove("files"));
+    top.appendChild(x);
+  }
 }
 {
   footAbout();
@@ -2798,7 +2856,7 @@ let hearingsAll = false; // "Show off calendar"
 let hearingsPast = false;
 const PAST_DAYS = 60;
 let hearingsShown = "";
-// The summary pill the list is filtered by ("" none): "notdl", "unbriefed", "newfiling", "claude", "downloaded", "done".
+// The summary pill the list is filtered by ("" none): "notdl", "unbriefed", "late", "newfiling", "claude", "ready", "downloaded", "done".
 let hearingFilter = "";
 let downloadsIndexSeen = null; // { at, name, places }
 
@@ -3258,6 +3316,12 @@ function runCell(hg, placeName, runs, now) {
   return cell;
 }
 
+// Calendar changes folded to one line: folded unless opened ("0"), read as
+// Weeks ahead's pdfplusWorkloadShut is.
+const CAL_SHUT_KEY = "pdfplusCalendarShut";
+function calShut() {
+  try { return localStorage.getItem(CAL_SHUT_KEY) !== "0"; } catch { return true; }
+}
 /** The list of changes at the top of Hearings. */
 function renderCalendarChanges(box, sheet, briefing, now) {
   box.textContent = "";
@@ -3274,16 +3338,41 @@ function renderCalendarChanges(box, sheet, briefing, now) {
   for (const r of calState.refused) issues.push({ text: `Not added: ${r.add ? r.add.caseText : r.key} — ${r.why}. Paste it by hand.`, warn: true });
   box.hidden = !log.length && !issues.length;
   if (box.hidden) return;
+  // One line until opened (the owner, 2026-12-18), as Weeks ahead. What asks
+  // for a decision never folds: a hearing to check, changes waiting to be
+  // written, changes refused. With nothing else there is nothing to fold.
+  const plain = log.filter((e) => e.kind !== "held");
+  const foldable = plain.length > 0;
+  const shut = foldable && calShut();
   const head = document.createElement("div");
   head.className = "cal-head";
-  const title = document.createElement("span");
+  const title = document.createElement(foldable ? "button" : "span");
   title.className = "cal-title";
-  title.innerHTML = `${icon("calendar", { size: 15 })}<span>Calendar changes</span>`;
+  if (foldable) {
+    title.type = "button";
+    title.classList.add("cal-toggle");
+    title.setAttribute("aria-expanded", shut ? "false" : "true");
+    title.title = shut ? "Show the calendar changes" : "Fold the calendar changes to one line (a hearing to check stays shown)";
+    title.innerHTML = `${icon(shut ? "chevron-right" : "chevron-down", { size: 14 })}${icon("calendar", { size: 15 })}<span>Calendar changes</span>`;
+    if (shut) {
+      const n = document.createElement("span");
+      n.className = "cal-count";
+      n.textContent = `· ${plain.length} change${plain.length === 1 ? "" : "s"}`;
+      title.appendChild(n);
+    }
+    title.addEventListener("click", () => {
+      try { localStorage.setItem(CAL_SHUT_KEY, shut ? "0" : "1"); } catch { /* ok */ }
+      hearingsShown = "";
+      renderCaseFolders();
+    });
+  } else {
+    title.innerHTML = `${icon("calendar", { size: 15 })}<span>Calendar changes</span>`;
+  }
   head.appendChild(title);
   if (cal && cal.at) {
     const when = document.createElement("span");
     when.className = "cal-when";
-    when.textContent = `from eCourt, ${caseLib.whenText(cal.at, now)}`;
+    when.textContent = `${shut ? "· " : ""}from eCourt, ${caseLib.whenText(cal.at, now)}`;
     when.title = `E-Court Suite read the next ${cal.windowDays || 10} court days' agendas ${new Date(cal.at).toLocaleString()}; days it could not read change nothing.`;
     head.appendChild(when);
   }
@@ -3310,7 +3399,7 @@ function renderCalendarChanges(box, sheet, briefing, now) {
     }
     box.appendChild(p);
   }
-  for (const e of [...log].sort((a, b) => (a.kind === "held") - (b.kind === "held") || b.at - a.at).slice(0, 12)) {
+  for (const e of [...(shut ? log.filter((x) => x.kind === "held") : log)].sort((a, b) => (a.kind === "held") - (b.kind === "held") || b.at - a.at).slice(0, 12)) {
     const p = document.createElement("div");
     p.className = `cal-item k-${e.kind}${e.undone ? " undone" : ""}`;
     const said = calLib.changeText(e);
@@ -3553,6 +3642,9 @@ const isFolderPlace = (p) => !!p && (p.kind === "folder" || p.kind === "opened")
 function caseSwitchTitle() {
   const b = document.getElementById("case-switch");
   if (b) b.title = "Find a case: type a case number or a party's name to go to its hearing on Home, or open its folder" + (homeKeysOn() ? " (Ctrl+K)" : "");
+  // The field's Ctrl+K hint goes with the key.
+  const hint = b && b.querySelector(".cs-hint");
+  if (hint) hint.hidden = !homeKeysOn();
 }
 caseSwitchTitle();
 function caseSwitchKey(e) {
@@ -3987,8 +4079,10 @@ const LOCKED_STATUS = { text: "Click to allow", title: "The browser wants your l
 // motion type the time its case folder logged ("Home: time per case"); the
 // samples are kept in localStorage, since a done hearing leaves the list.
 let loadLib = null;
+// Folded unless opened (the owner, 2026-12-18: open, it pushed the hearing
+// list halfway down the window). "0" is an opened panel, kept as opened.
 function loadShut() {
-  try { return localStorage.getItem(loadLib.LOAD_SHUT_KEY) === "1"; } catch { return false; }
+  try { return localStorage.getItem(loadLib.LOAD_SHUT_KEY) !== "0"; } catch { return true; }
 }
 async function weeksAheadModel(sheet, items, timeLog, now) {
   if (!loadLib) loadLib = await import("./viewer/workload.js");
@@ -4035,7 +4129,7 @@ function renderWeeksAhead(box, load, listEl) {
     : "No heavy day";
   head.appendChild(sum);
   head.addEventListener("click", () => {
-    try { if (shut) localStorage.removeItem(loadLib.LOAD_SHUT_KEY); else localStorage.setItem(loadLib.LOAD_SHUT_KEY, "1"); } catch { /* ok */ }
+    try { localStorage.setItem(loadLib.LOAD_SHUT_KEY, shut ? "0" : "1"); } catch { /* ok */ }
     hearingsShown = "";
     renderCaseFolders();
   });
@@ -4134,7 +4228,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   for (const it of items) readyOf.set(it, it.hg.mark ? null : hearingLib.readiness(briefShown(it.hg, hv.briefing), now));
   const sig = [load.sig, hearingLib.noBriefingPhrasesNow().join("|"), [...unfoldedDays].join(","),
     items.map((it) => { const rd = readyOf.get(it); return rd ? rd.state[0] + (rd.check ? "!" : "") : "-"; }).join(""), sheet.state, sheet.name, sheet.error ? 1 : 0, sheet.readAt, hearingsAll, hearingsPast, hv.pastCount, dlState, downloaded, all.length, open.length,
-    (calLog || []).map((e) => e.id + (e.undone ? "u" : "") + (e.cleared ? "c" : "") + (e.resolved ? "r" : "")).join(","), calState.waiting, calState.why, calState.refused.length,
+    (calLog || []).map((e) => e.id + (e.undone ? "u" : "") + (e.cleared ? "c" : "") + (e.resolved ? "r" : "")).join(","), calState.waiting, calState.why, calState.refused.length, calShut() ? "calshut" : "calopen",
     hv.runs ? hv.runs.key : "", Math.floor(now / 120000),
     (hearingEdits || []).length, editsError ? 1 : 0, hv.briefing ? hv.briefing.key || (hv.briefing.none ? "none" : "") : "",
     Math.floor(now / 600000), showClaudeButton() ? "claude" : "", homeKeysOn() ? "keys" : "", hearingFilter, pinOff() ? "nopin" : "",
@@ -4172,7 +4266,16 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   // filter the list"): a click shows only the hearings it counts, a second
   // click (or "to work up") shows them all again. What needs doing leads.
   const going = hv.runs && runsLib ? hv.runs.runs.filter((r) => runsLib.isGoingNow(r, now)) : [];
+  // Ready to work up (the owner, 2026-12-18: "cases that are completly ready
+  // to work up, all antiicapted briefs have been filed"): readiness says
+  // "ready" on the briefing eCourt reported (an opposition or reply whose
+  // posting window passed with none counts: nothing more is coming); one
+  // with no report, or only worked-out dates (Check eCourt), is not counted,
+  // since nothing says it was filed.
+  const readyFrom = new Date(now).setHours(0, 0, 0, 0);
+  const isReady = (it) => { const rd = readyOf.get(it); return !it.hg.mark && !!it.hg.date && it.hg.date >= readyFrom && !!rd && rd.state === "ready" && !rd.check && briefingsOf(it.hg, hv.briefing).length > 0; };
   const counts = {
+    ready: items.filter(isReady).length,
     notdl: notDl,
     unbriefed: open.filter((h) => briefingMissing(h, hv.briefing)).length,
     late: open.filter((h) => briefingLate(h, hv.briefing)).length,
@@ -4185,28 +4288,34 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   sumEl.hidden = !open.length && !doneCount;
   sumEl.textContent = "";
   if (open.length || doneCount) {
-    const pill = (text, key, cls, title) => {
+    // The label first, the count last and dimmer (the owner, 2026-12-18).
+    const pill = (label, n, key, cls, title) => {
       const s = document.createElement("button");
       s.type = "button";
       s.className = "hs-pill" + (cls ? " " + cls : "") + (key && hearingFilter === key ? " active" : "") + (!key && !hearingFilter ? " active" : "");
-      s.textContent = text;
+      s.append(label + " ");
+      const c = document.createElement("span");
+      c.className = "hs-n";
+      c.textContent = String(n);
+      s.appendChild(c);
       s.setAttribute("aria-pressed", (key ? hearingFilter === key : !hearingFilter) ? "true" : "false");
       s.title = (title ? title + "\n" : "") + (key ? (hearingFilter === key ? "Click to show every hearing again" : "Click to show only these") : "Every hearing ahead");
       s.addEventListener("click", () => { hearingFilter = key && hearingFilter !== key ? key : ""; hearingsShown = ""; renderCaseFolders(); });
       sumEl.appendChild(s);
       return s;
     };
-    if (notDl) pill(`${notDl} not downloaded`, "notdl", "hs-warn");
-    if (counts.unbriefed) pill(`${counts.unbriefed} with briefing not filed`, "unbriefed", "hs-warn");
-    if (counts.late) pill(`${counts.late} with a paper filed late`, "late", "hs-warn", "A motion, opposition or reply filed after its due date, as eCourt's docket shows it. The red ! chip's hover says how many court days late.");
-    if (counts.newfiling) pill(`${counts.newfiling} with a new filing to download`, "newfiling", "hs-warn", "An Opposition or Reply (or, where it is the only motion on calendar, any filing) posted on eCourt since, and the case folder holds no more PDFs than it did then. Each tag opens the case in eCourt when clicked, and stays until it is.");
+    if (notDl) pill("Not downloaded", notDl, "notdl", "hs-warn");
+    if (counts.unbriefed) pill("Briefing not filed", counts.unbriefed, "unbriefed", "hs-warn");
+    if (counts.late) pill("Filed late", counts.late, "late", "hs-warn", "A motion, opposition or reply filed after its due date, as eCourt's docket shows it. The red ! chip's hover says how many court days late.");
+    if (counts.newfiling) pill("New filing to download", counts.newfiling, "newfiling", "hs-warn", "An Opposition or Reply (or, where it is the only motion on calendar, any filing) posted on eCourt since, and the case folder holds no more PDFs than it did then. Each tag opens the case in eCourt when clicked, and stays until it is.");
     // The Claude runs going, the ones on no hearing of the list included.
     // Only runs moving now (isGoingNow): not a failed or paused one, nor one
     // left days ago still saying "running".
-    if (going.length) pill(`${going.length} Claude run${going.length === 1 ? "" : "s"} going`, "claude", "hs-claude", going.map((r) => `${r.name}: ${runsLib.runLine(r, hv.runs.written, now).line}`).join("\n"));
-    pill(`${open.length} to work up`, "", "hs-all");
-    if (downloaded) pill(`${downloaded} downloaded`, "downloaded", "hs-ok");
-    if (doneCount) pill(`${doneCount} done`, "done", "hs-ok");
+    if (going.length) pill("Claude runs going", going.length, "claude", "hs-claude", going.map((r) => `${r.name}: ${runsLib.runLine(r, hv.runs.written, now).line}`).join("\n"));
+    if (counts.ready) pill("Ready to work up", counts.ready, "ready", "hs-ready", "Every paper expected is on file as eCourt reports it (or its time to come has passed): the opposition and reply in, or none expected. A case whose dates PDF+ worked out (Check eCourt) is not counted until eCourt has been checked.");
+    pill("To work up", open.length, "", "hs-all");
+    if (downloaded) pill("Downloaded", downloaded, "downloaded", "hs-ok");
+    if (doneCount) pill("Done", doneCount, "done", "hs-ok");
     // How E-Court Suite's last check of the briefing went.
     const rt = hv.briefing && !hv.briefing.none ? hearingLib.refreshText(hv.briefing.refresh, now) : null;
     if (rt) {
@@ -4291,6 +4400,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     notdl: (it) => !it.hg.mark && !isDl(it),
     downloaded: (it) => !it.hg.mark && isDl(it),
     done: (it) => it.hg.mark === "done",
+    ready: isReady,
     unbriefed: (it) => !it.hg.mark && briefingMissing(it.hg, hv.briefing),
     late: (it) => !it.hg.mark && briefingLate(it.hg, hv.briefing),
     newfiling: (it) => !!(hv.newFiling && hv.newFiling.get(it)),
