@@ -1637,17 +1637,19 @@ browser parts; `test-workup-button.mjs` opens Hooli's buttons with a click.
   card under it. The shim puts it there, and `footAbout` moves it there from
   `#home-foot` or wherever an older shim put it. How Home's lists work stays in
   `#home-foot`.
-- The same day the line cost the hearing list about 50px (the follow-up
-  below), and the owner left the choice to us ("do whichever you think is
-  best"): Check for updates is a compact strip button, `#strip-updates`,
-  shown while Home is in front (icon only below 1000px), which presses the
-  shim's own `.pa-check`; the version is on its hover, and what the check
-  says (`.pa-status`) comes as a toast. `#home-updates` takes no room
-  (`:not(.card):not(.files)`) until the shim's release card opens (`.card`,
-  only the card shown) or **App files…** in the Tools menu (`#app-files`)
-  shows the app files row (`.files`, with a Close). `syncUpdates` watches
-  the shim's box; the box is never taken apart, since the shim finds its
-  parts inside it. desktop/shim.js is unchanged.
+- The same day the line cost the hearing list about 50px, and the owner:
+  "change check for updates into a [simple] icon next to the dark/light mode
+  button, and move all the appfiles stuff back down to the bottom". Check for
+  updates is an icon (`#strip-updates`, download icon) just before the theme
+  button in Home's strip tools; it presses the shim's own `.pa-check`, its
+  hover gives the version, and what the check says (`.pa-status`) comes as a
+  toast. The shim's box (version, app files) stands in `#home-foot` again,
+  its own link and status hidden there. While a release found shows its card
+  (`.pa-update`), `footAbout` moves the whole box up to `#home-updates`,
+  where only the card shows, and back to the foot when it closes: the box is
+  moved whole, never taken apart, since the shim finds its parts inside it.
+  desktop/shim.js is unchanged (it still puts the box in `#home-updates`;
+  `footAbout` takes it down).
 
 ## "Not downloaded" opens eCourt (2026-12-18)
 

@@ -2337,7 +2337,7 @@ document.getElementById("briefing-refresh")?.addEventListener("click", () => {
   shellToast("E-Court Suite is reading eCourt in Chrome: the next ten court days' calendar, and the briefing. Home shows it as soon as it is done.", 6000);
 });
 
-// ---- Home: the sidebar's foot, and the updates at the top -------------------
+// ---- Home: the sidebar's foot, and Check for updates ------------------------
 //
 // The owner (2026-11-19): "move the check for updates to the bottom left
 // corner. same with the app files: and how Home works". Then (2026-12-18),
@@ -2349,70 +2349,61 @@ document.getElementById("briefing-refresh")?.addEventListener("click", () => {
 // older shim put them (#home-foot, or the end of Home's main column). How
 // Home's lists work stays in the foot (#home-foot), which opens it as a panel.
 //
-// Then (same day) the line it made at the top cost the hearing list 50px:
-// Check for updates is a compact strip button (#strip-updates, on Home) that
-// presses the shim's own .pa-check, the version on its hover and what the
-// check says in a toast; #home-updates takes no room until the shim's
-// release card opens (.card), or App files… in the Tools menu shows the app
-// files row (.files). The shim's box is never taken apart: it finds its
-// parts inside itself.
+// Then (same day) the line it made at the top cost the hearing list 50px,
+// and the owner: "change check for updates into a [simple] icon next to the
+// dark/light mode button, and move all the appfiles stuff back down to the
+// bottom". So Check for updates is an icon by the theme button
+// (#strip-updates, with Home's strip tools) that presses the shim's own
+// .pa-check, the version on its hover and what the check says in a toast.
+// The shim's box (version, app files) stands in the foot again, its own
+// Check for updates link hidden there; only while a release found shows its
+// card (.pa-update) is the box moved to #home-updates at the top of Home,
+// where nothing but the card shows, and it goes back to the foot when the
+// card closes. The box is moved whole, never taken apart: the shim finds its
+// parts inside it.
 function footAbout() {
+  const foot = document.getElementById("home-foot");
   const top = document.getElementById("home-updates");
   const box = document.querySelector(".pdfplus-about");
-  if (top && box && box.parentElement !== top) top.appendChild(box);
+  if (box) {
+    const card = box.querySelector(".pa-update");
+    const want = card && !card.hidden && top ? top : foot;
+    if (want && box.parentElement !== want) {
+      if (want === foot) foot.insertBefore(box, foot.firstChild); else top.appendChild(box);
+      if (want === top) top.scrollIntoView({ block: "nearest" });
+    }
+  }
   syncUpdates();
 }
 let updatesObserved = null, updatesSaid = "";
 function syncUpdates() {
-  const top = document.getElementById("home-updates");
   const btn = document.getElementById("strip-updates");
-  const files = document.getElementById("app-files");
-  const box = top && top.querySelector(".pdfplus-about");
+  const box = document.querySelector(".pdfplus-about");
   if (btn) btn.hidden = !box;
-  if (files) files.hidden = !(box && box.querySelector(".pa-source"));
-  if (!box) { if (top) top.classList.remove("card", "files"); return; }
+  if (!box) return;
   if (updatesObserved !== box) {
     updatesObserved = box;
-    new MutationObserver(syncUpdates).observe(box, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "disabled"] });
+    // The card opening or closing moves the box (footAbout).
+    new MutationObserver(footAbout).observe(box, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "disabled"] });
   }
   const check = box.querySelector(".pa-check");
   const version = (box.querySelector(".pa-version")?.textContent || "PDF+").trim();
   const said = (box.querySelector(".pa-status")?.textContent || "").trim();
   if (btn) {
     btn.disabled = !!(check && check.disabled);
-    btn.title = `${version}. Check for updates: asks GitHub for the newest PDF+ release. Nothing else is sent, and nothing is asked until you click.`;
-    btn.querySelector("span").textContent = said === "Checking…" ? "Checking…" : "Check for updates";
+    btn.classList.toggle("busy", said === "Checking…");
+    btn.title = `Check for updates (${version}): asks GitHub for the newest PDF+ release. Nothing else is sent, and nothing is asked until you click.`;
   }
   if (said !== updatesSaid) { updatesSaid = said; if (said && said !== "Checking…") shellToast(said, 6000); }
-  const card = box.querySelector(".pa-update");
-  top.classList.toggle("card", !!card && !card.hidden);
 }
 document.getElementById("strip-updates")?.addEventListener("click", () => {
-  document.querySelector("#home-updates .pdfplus-about .pa-check")?.click();
+  document.querySelector(".pdfplus-about .pa-check")?.click();
 });
-document.getElementById("app-files")?.addEventListener("click", () => {
-  const top = document.getElementById("home-updates");
-  if (!top) return;
-  top.classList.toggle("files");
-  if (top.classList.contains("files")) top.scrollIntoView({ block: "nearest" });
-});
-{
-  const top = document.getElementById("home-updates");
-  if (top && !top.querySelector(".hu-close")) {
-    const x = document.createElement("button");
-    x.type = "button";
-    x.className = "link-btn hu-close";
-    x.textContent = "Close";
-    x.title = "Put the app files away (App files… in the Tools menu brings them back)";
-    x.addEventListener("click", () => top.classList.remove("files"));
-    top.appendChild(x);
-  }
-}
 {
   footAbout();
   document.addEventListener("DOMContentLoaded", footAbout);
   const watch = new MutationObserver(footAbout);
-  for (const el of [document.querySelector("#dropzone .home-inner"), document.getElementById("home-foot")]) {
+  for (const el of [document.querySelector("#dropzone .home-inner"), document.getElementById("home-foot"), document.getElementById("home-updates")]) {
     if (el) watch.observe(el, { childList: true });
   }
   const help = document.querySelector("#home-foot .home-more");

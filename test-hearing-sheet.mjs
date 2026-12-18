@@ -863,9 +863,9 @@ async function browserPart() {
 
     console.log("9a. the bar: no open buttons; PDF from images in the strip");
     check("the bar holds the title only, not drawn; its settings in the strip", await shell.evaluate(() => [!!document.querySelector(".home-top #open-file, .home-top #open-case, .home-top #combine-files, .home-top #images-to-pdf, .home-top button"), !!document.querySelector("#tabstrip #home-settings"), document.querySelector(".home-top").getBoundingClientRect().height <= 1]), [false, true, true]);
-    check("PDF from images is in the strip's Tools menu, shut until its button is pressed", await shell.evaluate(() => { const b = document.querySelector("#tabstrip #strip-tools-menu #images-to-pdf"), m = document.getElementById("strip-tools-menu"); const was = m.hidden; document.getElementById("strip-tools").click(); const open = !m.hidden && b.getBoundingClientRect().width > 0; document.getElementById("strip-tools").click(); return [!!b, was, open, m.hidden, [...m.querySelectorAll("button")].map((x) => x.id)]; }), [true, true, true, true, ["text-blocks", "motion-guide", "leftover-check", "app-files", "images-to-pdf"]]);
+    check("PDF from images is in the strip's Tools menu, shut until its button is pressed", await shell.evaluate(() => { const b = document.querySelector("#tabstrip #strip-tools-menu #images-to-pdf"), m = document.getElementById("strip-tools-menu"); const was = m.hidden; document.getElementById("strip-tools").click(); const open = !m.hidden && b.getBoundingClientRect().width > 0; document.getElementById("strip-tools").click(); return [!!b, was, open, m.hidden, [...m.querySelectorAll("button")].map((x) => x.id)]; }), [true, true, true, true, ["text-blocks", "motion-guide", "leftover-check", "images-to-pdf"]]);
 
-    console.log("9a2. PDF+'s updates and app files at the top of Home; how Home works in the sidebar's foot");
+    console.log("9a2. Check for updates by the theme button; PDF+'s version, app files and how Home works in the foot");
     // As an older PDF+'s shim did: its box at the end of Home's main column.
     await shell.evaluate(() => {
       const box = document.createElement("section");
@@ -873,31 +873,26 @@ async function browserPart() {
       box.innerHTML = '<div class="pa-row"><span class="pa-version">PDF+ 0.2.99</span><button class="link-btn pa-check">Check for updates</button><span class="pa-status"></span></div><div class="pa-update" hidden><div class="pa-head">PDF+ 0.3.0 is available.</div><button class="pa-get">Download and install</button></div><div class="pa-source"><div class="pa-row"><span>App files:</span></div></div>';
       document.querySelector("#dropzone .home-inner").appendChild(box);
     });
-    await shell.waitForFunction(() => !!document.querySelector("#home-updates .pdfplus-about"), null, { timeout: 5000 });
-    // The owner (2026-12-18): "move the check for updates button to the top
-    // so I don't have to scroll down looking for it".
-    // …and then (same day) no line of its own there: a compact strip button,
-    // the version on its hover, the box taking no room until a release card
-    // or App files opens it.
-    check("PDF+'s updates and app files are kept at the top of Home, taking no room, the strip's button standing for them", await shell.evaluate(() => { const b = document.getElementById("strip-updates"); return [!!document.querySelector("#home-updates .pdfplus-about .pa-check"), !document.querySelector(".home-inner > .pdfplus-about, #home-foot .pdfplus-about"), document.getElementById("home-updates").getBoundingClientRect().height, !b.hidden && b.getBoundingClientRect().width > 0, b.innerText.trim(), /^PDF\+ 0\.2\.99\. Check for updates/.test(b.title), !document.getElementById("app-files").hidden]; }), [true, true, 0, true, "Check for updates", true, true]);
-    // An older shim that put it in the foot: moved up too.
-    await shell.evaluate(() => { const f = document.getElementById("home-foot"); f.insertBefore(document.querySelector(".pdfplus-about"), f.firstChild); });
-    await shell.waitForFunction(() => !!document.querySelector("#home-updates .pdfplus-about"), null, { timeout: 5000 }).catch(() => {});
-    check("…from the foot as well", await shell.evaluate(() => [!!document.querySelector("#home-updates .pdfplus-about"), !document.querySelector("#home-foot .pdfplus-about")]), [true, true]);
-    await shell.evaluate(() => { window.__checked = 0; document.querySelector("#home-updates .pa-check").addEventListener("click", () => { window.__checked++; document.querySelector("#home-updates .pa-status").textContent = "PDF+ is up to date."; }); });
+    // The owner (2026-12-18): "change check for updates into a [simple] icon
+    // next to the dark/light mode button, and move all the appfiles stuff back
+    // down to the bottom".
+    await shell.waitForFunction(() => !!document.querySelector("#home-foot .pdfplus-about"), null, { timeout: 5000 });
+    check("PDF+'s version and app files in the foot, its own Check for updates link not shown there", await shell.evaluate(() => { const v = (sel) => { const e = document.querySelector(sel); return !!e && e.getClientRects().length > 0; }; return [v("#home-foot .pa-version"), v("#home-foot .pa-source"), v("#home-foot .pa-check"), !document.querySelector(".home-inner > .pdfplus-about"), document.getElementById("home-updates").getBoundingClientRect().height]; }), [true, true, false, true, 0]);
+    check("Check for updates: an icon just before the theme button, the version on its hover", await shell.evaluate(() => { const b = document.getElementById("strip-updates"); return [!b.hidden && b.getBoundingClientRect().width > 0 && b.getBoundingClientRect().width <= 34, b.innerText.trim(), b.getAttribute("aria-label"), b.nextElementSibling && b.nextElementSibling.id, /^Check for updates \(PDF\+ 0\.2\.99\)/.test(b.title)]; }), [true, "", "Check for updates", "home-theme", true]);
+    // A shim that put it at the top (this release's): taken down to the foot.
+    await shell.evaluate(() => { document.getElementById("home-updates").appendChild(document.querySelector(".pdfplus-about")); });
+    await shell.waitForFunction(() => !!document.querySelector("#home-foot .pdfplus-about"), null, { timeout: 5000 }).catch(() => {});
+    check("…from the top as well", await shell.evaluate(() => [!!document.querySelector("#home-foot .pdfplus-about"), !document.querySelector("#home-updates .pdfplus-about")]), [true, true]);
+    await shell.evaluate(() => { window.__checked = 0; document.querySelector(".pdfplus-about .pa-check").addEventListener("click", () => { window.__checked++; document.querySelector(".pdfplus-about .pa-status").textContent = "PDF+ is up to date."; }); });
     await shell.click("#strip-updates");
     await shell.waitForFunction(() => !document.getElementById("shell-toast").hidden, null, { timeout: 5000 });
-    check("the strip's Check for updates presses PDF+'s own, and what it says comes as a toast", [await shell.evaluate(() => window.__checked), await shell.textContent("#shell-toast"), await shell.evaluate(() => document.getElementById("home-updates").getBoundingClientRect().height)], [1, "PDF+ is up to date.", 0]);
-    await shell.evaluate(() => { document.querySelector("#home-updates .pa-update").hidden = false; });
-    await shell.waitForFunction(() => document.getElementById("home-updates").classList.contains("card"), null, { timeout: 5000 });
-    check("…a release found: its card at the top of Home, not the version line or the app files", await shell.evaluate(() => { const v = (sel) => { const e = document.querySelector(sel); return !!e && e.getClientRects().length > 0; }; return [v("#home-updates .pa-update"), v("#home-updates .pa-version"), v("#home-updates .pa-source")]; }), [true, false, false]);
-    await shell.evaluate(() => { document.querySelector("#home-updates .pa-update").hidden = true; });
-    await shell.waitForFunction(() => !document.getElementById("home-updates").classList.contains("card"), null, { timeout: 5000 });
-    await shell.click("#strip-tools");
-    await shell.click("#strip-tools-menu #app-files");
-    check("App files… in the Tools menu shows the app files row, Close puts it away", [await shell.evaluate(() => document.querySelector("#home-updates .pa-source").getClientRects().length > 0)], [true]);
-    await shell.click("#home-updates .hu-close");
-    check("…put away", await shell.evaluate(() => document.getElementById("home-updates").getBoundingClientRect().height), 0);
+    check("the icon presses PDF+'s own Check for updates, and what it says comes as a toast", [await shell.evaluate(() => window.__checked), await shell.textContent("#shell-toast")], [1, "PDF+ is up to date."]);
+    await shell.evaluate(() => { document.querySelector(".pdfplus-about .pa-update").hidden = false; });
+    await shell.waitForFunction(() => !!document.querySelector("#home-updates .pdfplus-about"), null, { timeout: 5000 });
+    check("…a release found: its card at the top of Home, without the version line or the app files", await shell.evaluate(() => { const v = (sel) => { const e = document.querySelector(sel); return !!e && e.getClientRects().length > 0; }; return [v("#home-updates .pa-update"), v("#home-updates .pa-version"), v("#home-updates .pa-source")]; }), [true, false, false]);
+    await shell.evaluate(() => { document.querySelector(".pdfplus-about .pa-update").hidden = true; });
+    await shell.waitForFunction(() => !!document.querySelector("#home-foot .pdfplus-about"), null, { timeout: 5000 });
+    check("…closed: back in the foot", await shell.evaluate(() => document.getElementById("home-updates").getBoundingClientRect().height), 0);
     check("…with How Home's lists work", await shell.evaluate(() => !!document.querySelector("#home-foot .home-more")), true);
     await shell.setViewportSize({ width: 1920, height: 1000 }); await shell.waitForTimeout(300);
     const foot = await shell.evaluate(() => { const r = document.getElementById("home-foot").getBoundingClientRect(); return [Math.round(r.left), Math.round(r.bottom)]; });
