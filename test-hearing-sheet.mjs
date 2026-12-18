@@ -162,6 +162,16 @@ check("dates in words are no note", ["Fri, Nov 20, 2026", "November 20th", "11/2
   const hs = (await readHearings(b, NOW)).hearings;
   check("a number no date could be: No date, the number kept, no note", hs.map((x) => [x.row, x.date, x.dateText, x.dateCell, x.note]),
     [[2, day(2026, 11, 20), "", "", ""], [3, 0, "No date", "4785", ""], [4, 0, "No date", "4785", ""]]);
+  const dated = odd.replace(`${c("A3", 4785, { s: 2 })}`, `${c("A3", 4785, { s: 5 })}`);
+  const b2 = await makeZip([
+    { name: "xl/workbook.xml", data: workbook.replace(/<sheet name="Old"[^>]*\/>/, "") },
+    { name: "xl/_rels/workbook.xml.rels", data: wbRels },
+    { name: "xl/sharedStrings.xml", data: `<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${si}</sst>` },
+    { name: "xl/styles.xml", data: styles },
+    { name: "xl/worksheets/sheet1.xml", data: dated },
+  ]);
+  const h3 = (await readHearings(b2, NOW)).hearings.find((x) => x.row === 3);
+  check("styled as a date: the date Excel shows, 1913", [h3.dateText, h3.dateCell], ["No date", "Wednesday, February 5, 1913"]);
 }
 
 console.log("4b. Done, Off calendar and On calendar, written into the sheet");

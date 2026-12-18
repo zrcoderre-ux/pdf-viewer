@@ -194,7 +194,9 @@ A NUMBER in the Date cell that no date could be (outside the serials 20000 to
 it says 4785 and then all 4 done". `readHearings` now reads it as `NO_DATE`
 ("No date"), keeps the number in `dateCell`, and passes that down to the rows
 under it with no date of their own, as a date would be, so they stay in one
-band; the band's hover names the row and the number. It is not taken as a
+band; the band's hover names the tab, the row and the number. He could not
+find 4785 in the sheet: a cell styled as a date shows it as 2/5/1913, so where
+the cell is styled as one the hover gives that date instead. It is not taken as a
 note, nor given the date above it: what the number stood for is not known, and
 the cases are not moved onto a day they may not belong to.
 
