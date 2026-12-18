@@ -807,8 +807,21 @@ body.dragging.has-tabs:not(.home-open) #tab-views::after {
 @media (max-width: 1300px) { .home-app.no-folders > .home-main { padding-left: 32px; } }
 @media (max-width: 960px) { .home-app.no-folders > .home-main { padding-left: 16px; } }
 
-/* The sidebar's foot (app-web.js, footAbout): PDF+'s version, updates and
-   app files, and how Home works, at the bottom left. */
+/* PDF+'s version, Check for updates and app files, in one slim line at the
+   top of Home's work area (app-web.js, footAbout; the owner, 2026-12-18); a
+   release found opens its card under the line. */
+.home-updates:empty { display: none; }
+.home-updates { max-width: var(--work-max, 1560px); padding: 10px 0 8px; margin-bottom: 4px; border-bottom: 1px solid var(--c-border); }
+.home-app.no-folders .home-updates { margin-left: auto; margin-right: auto; }
+.home-updates .pdfplus-about { margin-top: 0; font-size: 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 28px; }
+.home-updates .pdfplus-about .pa-row { gap: 4px 8px; }
+.home-updates .pdfplus-about .link-btn { font-size: 12px; }
+.home-updates .pdfplus-about .pa-source { margin-top: 0; min-width: 0; }
+.home-updates .pdfplus-about .pa-update { order: 1; flex: 0 0 100%; box-sizing: border-box; margin-top: 6px; padding: 10px 12px; }
+.home-updates .pdfplus-about .pa-src-note { margin-top: 2px; }
+
+/* The sidebar's foot (app-web.js): how Home works, at the bottom left (with
+   PDF+'s version and updates, where an older PDF+ put them there). */
 .home-app > .home-tree { display: flex; flex-direction: column; }
 .home-app > .home-tree .tree-list { flex: none; }
 .home-foot { margin-top: auto; padding: 14px 6px 0; border-top: 1px solid var(--c-border); display: flex; flex-direction: column; gap: 10px; }

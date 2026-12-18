@@ -2334,24 +2334,29 @@ document.getElementById("briefing-refresh")?.addEventListener("click", () => {
   shellToast("E-Court Suite is reading eCourt in Chrome: the next ten court days' calendar, and the briefing. Home shows it as soon as it is done.", 6000);
 });
 
-// ---- Home: the sidebar's foot ------------------------------------------------
+// ---- Home: the sidebar's foot, and the updates at the top -------------------
 //
 // The owner (2026-11-19): "move the check for updates to the bottom left
-// corner. same with the app files: and how Home works". PDF+'s shim puts its
-// version, Check for updates and App files (.pdfplus-about) into #home-foot,
-// at the bottom of the Folders sidebar, beside How Home's lists work; an older
-// shim put it at the end of Home's main column, so it is moved here from
-// wherever it lands. The help opens as a panel beside the sidebar.
+// corner. same with the app files: and how Home works". Then (2026-12-18),
+// once the Folders sidebar came to be hidden most of the time and its foot
+// sat under the hearings: "move the check for updates button to the top so I
+// don't have to scroll down looking for it". PDF+'s shim makes its version,
+// Check for updates and App files (.pdfplus-about); they stand in
+// #home-updates, at the top of Home's work area, moved there from wherever an
+// older shim put them (#home-foot, or the end of Home's main column). How
+// Home's lists work stays in the foot (#home-foot), which opens it as a panel.
 function footAbout() {
-  const foot = document.getElementById("home-foot");
+  const top = document.getElementById("home-updates");
   const box = document.querySelector(".pdfplus-about");
-  if (foot && box && box.parentElement !== foot) foot.insertBefore(box, foot.firstChild);
+  if (top && box && box.parentElement !== top) top.appendChild(box);
 }
 {
   footAbout();
   document.addEventListener("DOMContentLoaded", footAbout);
-  const inner = document.querySelector("#dropzone .home-inner");
-  if (inner) new MutationObserver(footAbout).observe(inner, { childList: true });
+  const watch = new MutationObserver(footAbout);
+  for (const el of [document.querySelector("#dropzone .home-inner"), document.getElementById("home-foot")]) {
+    if (el) watch.observe(el, { childList: true });
+  }
   const help = document.querySelector("#home-foot .home-more");
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && help && help.open) help.open = false; });
   document.addEventListener("click", (e) => { if (help && help.open && !help.contains(e.target)) help.open = false; });
@@ -5196,8 +5201,9 @@ async function treeIndex() {
 // the "still in Downloads" marker and is dragged onto a folder to file it
 // (the owner, 2026-12-17: "I don't need the folders there all the time, they
 // should only be there when there is a tentative marked done that is still in
-// downloads"). Otherwise the whole sidebar goes, and its foot (PDF+'s version,
-// updates and how Home works) moves under the hearings (the owner, same day,
+// downloads"). Otherwise the whole sidebar goes, and its foot (how Home works;
+// PDF+'s version and updates are at the top since 2026-12-18) moves under the
+// hearings (the owner, same day,
 // "yes" to that). A drag or a move under way keeps the sidebar up.
 function foldersWanted(items) {
   return (items || []).some((it) => it.inDl && it.hg && it.hg.mark === "done");
