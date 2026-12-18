@@ -18,7 +18,7 @@
 
 import { zipEntries, readEntry, parseSharedStrings, colIndex, unescapeXml } from "./xlsx-read.js";
 import { replaceParts, colLetters, escapeXmlText } from "./xlsx-write.js";
-import { courtDaysLate, computedBriefings } from "./deadlines.js";
+import { courtDaysLate, computedBriefings, addCD, isCourtDay } from "./deadlines.js";
 
 // ---- case numbers -------------------------------------------------------------
 
@@ -1028,15 +1028,168 @@ export function daysAway(at, now) {
   return Math.round((a.getTime() - d.getTime()) / 86400000);
 }
 
+/** "Monday, December 21" (", 2027" another year): a day band's date, in sentence case. */
+export function dayLongText(at, now) {
+  if (!at) return "";
+  const t = new Date(at);
+  const opts = { weekday: "long", month: "long", day: "numeric" };
+  if (t.getFullYear() !== new Date(now).getFullYear()) opts.year = "numeric";
+  return t.toLocaleDateString(undefined, opts);
+}
+/** "today", "tomorrow", "in 3 days", "yesterday", "3 days ago": how far off a day band's day is. */
+export function dayRelText(at, now) {
+  if (!at) return "";
+  const n = daysAway(at, now);
+  return n === 0 ? "today" : n === 1 ? "tomorrow" : daysAwayText(at, now);
+}
+
+// ---- Which cases open (the owner's spec, 2026-12-18) ---------------------------
+//
+// "Home will keep buttons open only on the cases to work next, chosen by what
+// is done and what is fully briefed." It replaces buttonsPinned's "every
+// hearing not marked done" (2026-12-04). A case counts toward the open three
+// only when its briefing is settled; the date alone never decides it, so the
+// rule works the same whether the next such case is tomorrow or after a
+// three-week vacation.
+//
+// Readiness, off the entries Home already has (briefingsFor, else
+// computedBriefings): "ready" (opposition and reply in, or marked Not Filed,
+// or none expected), "reply" (opposition in; reply not due or Not Posted
+// Yet), "opp" (opposition not due or Not Posted Yet). A hearing of several
+// motions takes the least ready. A hearing E-Court Suite has not reported has
+// only calculated dates: each paper is still coming until POSTING_DAYS court
+// days after its due date (E-Court Suite's own posting allowance), then the
+// case is ready and carries "Check eCourt".
+
+export const POSTING_DAYS = 2; // eCourt posts filings up to 2 court days late
+export const OPEN_MIN = 3;
+/** The motion types that expect no briefing, beside a minor's compromise (isMinorsCompromise), as Home's setting starts them. */
+export const NO_BRIEFING_DEFAULT = ["payment rights", "structured settlement", "good faith"];
+export const NO_BRIEFING_KEY = "pdfplusNoBriefing";
+let noBriefingPhrases = NO_BRIEFING_DEFAULT.slice();
+/** The phrases Home's setting holds (one a line), or the defaults where it was never set; an empty list stays empty. */
+export function parseNoBriefing(text) {
+  if (text == null) return NO_BRIEFING_DEFAULT.slice();
+  return String(text).split(/\r?\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+}
+/** The phrases briefingChips, readiness and Home's counts read, set from Home's setting. */
+export function setNoBriefingPhrases(list) { noBriefingPhrases = Array.isArray(list) ? list.slice() : NO_BRIEFING_DEFAULT.slice(); }
+export const noBriefingPhrasesNow = () => noBriefingPhrases.slice();
+
+const letters = (t) => String(t || "").toLowerCase().replace(/[^a-z]/g, "");
+/** Whether a motion expects no briefing: a minor's compromise, or a type naming one of `phrases` (case, spaces and punctuation ignored). */
+export function noBriefingExpected(motionType, phrases = noBriefingPhrases) {
+  return isMinorsCompromise(motionType)
+    || (phrases || []).some((p) => letters(p) && letters(motionType).includes(letters(p)));
+}
+const paperIn = (s) => !!s && s.filed != null;
+function stillComing(entry, s, now) {
+  if (!s || paperIn(s)) return false;
+  if (entry.computed) return !!s.due && now < addCD(new Date(s.due), POSTING_DAYS).setHours(24, 0, 0, 0);
+  if (s.note === "Not Posted Yet") return true;
+  return s.note !== "Not Filed" && s.state !== "missing";
+}
+/** { state: "ready" | "reply" | "opp", check }: how settled a hearing's briefing is, and whether eCourt should be checked by hand. */
+export function readiness(entries, now, phrases = noBriefingPhrases) {
+  let state = "ready", check = false;
+  for (const e of entries || []) {
+    if (!e || e.kind !== "motion" || paperIn(e.reply)) continue;
+    if (noBriefingExpected(e.motionType, phrases) && !paperIn(e.opp)) continue;
+    if (stillComing(e, e.opp, now)) return { state: "opp", check: false };
+    if ((paperIn(e.opp) || e.computed) && stillComing(e, e.reply, now)) state = "reply";
+    else if (e.computed) check = true;
+  }
+  return { state, check: state === "ready" && check };
+}
 /**
- * Whether a hearing's buttons show without a click on Home: every hearing
- * not marked done (the owner, 2026-12-04, after a version that kept them
- * open only on the next few days with hearings: "Let's simplify, show them
- * on all cases except those that are marked done"). A done one opens on a
- * click.
+ * The rows whose buttons stay open. `rows`: in date order, [{ date, mark,
+ * state }]. Every ready case on the first day from today on that has one,
+ * then later days' until OPEN_MIN are; every case waiting on a reply on a
+ * day up to the last one reached; and, where the whole list has fewer than
+ * OPEN_MIN ready, the next cases waiting on a reply to make them up.
  */
-export function buttonsPinned(hg) {
-  return !!hg && hg.mark !== "done";
+export function openHearings(rows, now) {
+  const today = new Date(now).setHours(0, 0, 0, 0);
+  const live = (rows || []).filter((h) => h && !h.mark && h.date >= today);
+  const ready = live.filter((h) => h.state === "ready");
+  const counted = ready.filter((h, i) => i < OPEN_MIN || h.date === ready[0].date);
+  const reach = counted.length ? counted[counted.length - 1].date : -Infinity;
+  const open = new Set(counted);
+  for (const h of live) if (h.state === "reply" && h.date <= reach) open.add(h);
+  for (const h of live) if (open.size < OPEN_MIN && h.state === "reply") open.add(h);
+  return open;
+}
+
+/**
+ * The court days strictly between two hearing days `a` < `b`: { count,
+ * first, last, fromText, toText } ("December 23", "January 8"), counted on
+ * the court's calendar (isCourtDay), so weekends and court holidays are left
+ * out. Home draws a gap line where count is 3 or more.
+ */
+export function courtDayGap(a, b) {
+  const d = new Date(a); d.setHours(0, 0, 0, 0);
+  const end = new Date(b).setHours(0, 0, 0, 0);
+  let count = 0, first = 0, last = 0;
+  for (d.setDate(d.getDate() + 1); d.getTime() < end; d.setDate(d.getDate() + 1)) {
+    if (!isCourtDay(d)) continue;
+    count++;
+    if (!first) first = d.getTime();
+    last = d.getTime();
+  }
+  const md = (ms) => (ms ? new Date(ms).toLocaleDateString(undefined, { month: "long", day: "numeric" }) : "");
+  return { count, first, last, fromText: md(first), toText: md(last) };
+}
+
+// ---- The goal line: how far ahead the work is, against three court days --------
+
+export const GOAL_COURT_DAYS = 3;
+/** Court days from today to `at`: 1 for the next court day. */
+export function courtDaysTo(at, now) {
+  const d = new Date(new Date(now).setHours(0, 0, 0, 0));
+  let n = 0;
+  while (d.getTime() < at) { d.setDate(d.getDate() + 1); if (isCourtDay(d)) n++; }
+  return n;
+}
+/** The first day with a hearing at least three court days away (rows in date order), or null. */
+export function goalDay(rows, now) {
+  const from = addCD(new Date(new Date(now).setHours(0, 0, 0, 0)), GOAL_COURT_DAYS).getTime();
+  const h = (rows || []).find((x) => x && x.mark !== "off" && x.date >= from);
+  return h ? h.date : null;
+}
+/**
+ * What the goal line says: { text, title }. `rows` in date order, [{ date,
+ * mark, state, motion }]; `hours(rows)` the time those rows are expected to
+ * take, "" where Weeks ahead cannot say for every one.
+ */
+export function goalText(rows, now, hours = () => "") {
+  const today = new Date(now).setHours(0, 0, 0, 0);
+  const live = (rows || []).filter((h) => h && !h.mark && h.date >= today);
+  const goal = goalDay(rows, now);
+  const ready = live.filter((h) => h.state === "ready");
+  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const title = goal ? `Goal: the cases set before ${dayLongText(goal, now)}, the first day with hearings at least ${GOAL_COURT_DAYS} court days from today, finished.` : `Goal: the cases set before the first day with hearings at least ${GOAL_COURT_DAYS} court days from today, finished.`;
+  if (!live.length) return { text: "Every hearing listed is done", title };
+  if (!ready.length) {
+    const reply = live.filter((h) => h.state === "reply").length, opp = live.filter((h) => h.state === "opp").length;
+    return { text: ["Nothing ready to finish", reply ? `${reply} waiting on reply` : "", opp ? `${opp} waiting on opposition` : ""].filter(Boolean).join(" · "), title };
+  }
+  const at = ready[0].date;
+  const before = goal ? live.filter((h) => h.date < goal) : [];
+  const left = before.filter((h) => h.state === "ready");
+  const waiting = before.filter((h) => h.state === "reply").length;
+  const parts = [at === today ? "Working on today\u2019s hearings" : `Working on ${dayLongText(at, now)}`];
+  if (goal && at >= goal) {
+    const gap = goal > addCD(new Date(today), GOAL_COURT_DAYS).getTime();
+    if (at !== today) parts.push(gap && at === goal ? "next day with hearings" : `${plural(courtDaysTo(at, now), "court day")} ahead`);
+  } else {
+    if (at !== today) parts.push(`${plural(courtDaysTo(at, now), "court day")} ahead`);
+    if (left.length) {
+      const h = hours(left);
+      parts.push(`${plural(left.length, "case")}${h ? `, about ${h}` : ""} to reach your goal`);
+    }
+    if (waiting) parts.push(`${waiting} waiting on reply`);
+  }
+  return { text: parts.join(" · "), title };
 }
 
 // ---- Home's keyboard shortcuts ----------------------------------------------
@@ -1047,7 +1200,7 @@ export function buttonsPinned(hg) {
 // help and its settings item list them; app-web.js acts on what homeKeyAction
 // answers.
 export const HOME_KEYS = [
-  { keys: "N", does: "the next hearing still to work" },
+  { keys: "N", does: "the next case ready to finish (else the next not done)" },
   { keys: "J or ↓, K or ↑", does: "the hearing below, the hearing above" },
   { keys: "E", does: "open its eCourt page" },
   { keys: "O or Enter", does: "open its case folder" },
@@ -1073,17 +1226,22 @@ export function homeKeyAction(e, where = {}) {
 }
 /**
  * The next hearing still to work, as an index into the list's rows in the
- * order shown: the first after `from` (-1 for none held) set today or later
- * and marked neither done nor off calendar, starting again from the top
- * after the last; -1 where there is none.
+ * order shown: the first after `from` (-1 for none held) set today or later,
+ * marked neither done nor off calendar and ready (its `state`, readiness),
+ * starting again from the top after the last; with none ready, the first
+ * such not done; -1 where there is none.
  */
 export function hearingToWork(rows, from, now) {
   const today = new Date(now).setHours(0, 0, 0, 0);
   const open = (h) => !!h && h.mark !== "done" && h.mark !== "off" && !(h.date && h.date < today);
   const n = (rows || []).length;
-  for (let i = 1; i <= n; i++) {
-    const at = (((from < 0 ? -1 : from) + i) % n + n) % n;
-    if (open(rows[at])) return at;
+  // The next READY case first (the owner's spec, 2026-12-18: N "should follow
+  // the open rule"), else the next one not done.
+  for (const want of [(h) => open(h) && h.state === "ready", open]) {
+    for (let i = 1; i <= n; i++) {
+      const at = (((from < 0 ? -1 : from) + i) % n + n) % n;
+      if (want(rows[at])) return at;
+    }
   }
   return -1;
 }
@@ -1474,7 +1632,9 @@ function ownBriefingChips(entry) {
   // filed there is no Opp or Rep chip (the owner, 2026-11-25). E-Court Suite
   // 3.49.46+ already sends none; this covers entries written before it.
   const oppFiled = !!(entry.opp && entry.opp.filed != null);
-  const noOpp = isMinorsCompromise(entry.motionType) && !oppFiled;
+  // …nor on the other types Home's setting names (the owner's spec, 2026-12-18:
+  // transfer of payment rights, good faith settlement; noBriefingExpected).
+  const noOpp = noBriefingExpected(entry.motionType) && !oppFiled;
   // With no opposition on file, no reply is expected on any motion, so an
   // unfiled reply is never late or missing (the owner, 2026-11-26: "If no
   // opposition is filed, then no reply is expected so it doesn't need to be

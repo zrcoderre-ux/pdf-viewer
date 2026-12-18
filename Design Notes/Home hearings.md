@@ -1548,3 +1548,94 @@ workup that names the case: Workup Search indexes the workups, and nothing
 there marks a document as a tentative.
 
 Test: `test-workup-button.mjs`.
+
+## The hearing list reworked to the owner's spec (2026-12-18)
+
+The owner sent a written spec ("PDF+ Home hearing list change spec", against
+4fe40de). It replaces four earlier decisions, which the spec named: buttons on
+every case not done (12/4), the motion under the name (11/24), due dates
+under Mot/Opp/Rep labels (11/20) and the small-caps day heading (11/24).
+
+**Which cases open** (`readiness`, `openHearings` in `viewer/hearing-sheet.js`).
+A case is *ready* when its opposition is in, or its posting window (two court
+days after the due date, `POSTING_DAYS`) has closed with none, and the reply
+is in or its window has closed too; *reply* when only the reply can still come;
+*waiting* when the opposition can still come. Only reported briefing is read
+for "in"; a computed one ("~") is only ever *waiting* or past its window.
+Buttons open on the first three ready cases (`OPEN_MIN`), starting at the
+first day that has one and taking every ready case of the last day reached;
+reply cases open on every day up to that one; with fewer than three ready,
+reply cases fill to three. With a filter on, the rule runs over the matches
+only. A case done, off calendar or past opens only on a click. The
+first ready case's Open case folder is the filled one (`.ht-open.filled`);
+a closed row shows a small folder button on hover or focus
+(`.ci-quick-open`), and a double-click still opens the folder.
+
+**Motions with no briefing expected** (`noBriefingExpected`). A minor's
+compromise (`isMinorsCompromise`) and any motion type holding one of the
+phrases in the settings menu's *Motions with no briefing expected…*
+(localStorage `pdfplusNoBriefing`, one phrase a line, empty allowed;
+default "payment rights", "structured settlement", "good faith") is
+ready once the motion is in, its Opp and Rep show "–" unless an opposition is
+on file, and `briefingMissing` does not count them.
+
+**The row** is one grid line under a header row (`.hearing-cols`), with
+`--hcols` set in JS from which columns the list has: note 24px, case number
+118px (Plex Mono; a click copies it, "Copied X."), case (min 180px; at most
+two tags then "+N", LEAKS and a new filing always shown, "Waiting on reply"
+and "Check eCourt" neutral tags), motion in full, wrapping (min 140px), Mot,
+Opp, Rep 62px each, status, Claude. `.ri-name` is `display: contents` so it
+still holds the number and the name for code and tests that read it. Below
+960px *of the Hearings section* (a container query, not the window: the
+Folders list takes its share) the header goes and the motion returns under
+the name; below 560px the row wraps as before. A 1200px window with the
+Folders list beside it is stacked; the full table needs about 860px, 950px
+with the Claude column.
+
+**Briefing cells** (`briefingCell`): each the DUE date with a mark, a thin
+space between (✓ and ✗ are wide; the cell is 62px): "✓ 12/8" green, no box;
+"12/8" not due; "? 12/8" dashed; "! 12/8" or "✗ 12/8" solid red; "! 12/8"
+solid amber; "~12/8" worked out by PDF+; "–" none expected. A note over the
+list says "~ dates are calculated; eCourt has not been checked for N
+hearings." An OSC's chips and the default-conflict chip keep their look, with
+their date, across the three columns (`.ci-brief-wide`). The "due once"
+date after the chips is gone. Two motions the same day: a tag line
+(`.ci-brief-tag`) and three cells a motion.
+
+**The button bar**: Open case folder (or Find its folder…, same width),
+eCourt (or an empty slot the same width), Claude run, Word, Log to share,
+Workup (fills a slot drawn with the bar, so it never moves Done), line
+controls, Take over, then Done and Off/On calendar (same width) at the right
+end. The bar starts at the case number's left edge.
+
+**Days.** Bands read "Monday, December 21 · in 3 days · 1 of 3 done · 1
+waiting on reply" (zero parts left out) and stick to the top while their day
+scrolls. A day with every case done folds ("… · all 2 done"), unless a case
+has a new filing, LEAKS, an open note or ruling, or its folder still in
+Downloads; a click, Enter or Space opens it (`unfoldedDays`). Find case,
+Weeks ahead and the keys open a folded day first. With the Done filter on
+nothing folds. Three or more court days with no hearing between two days
+get a line ("No hearings listed December 23 to January 8 · 11 court days",
+`courtDayGap`), hidden while a filter is on; its hover gives E-Court Suite's
+last refresh.
+
+**The goal line** (`#hearings-goal`, `goalDay`, `goalText`): the goal is
+three court days ahead (`GOAL_COURT_DAYS`); the line says what day is being
+worked and how many cases remain to reach the goal, with hours only where
+Weeks ahead has logged time for every motion type in them. The goal day's
+band carries a "Goal" label.
+
+**Keys**: N holds the next ready case (else the next not done); E and O with
+nothing held take the first ready case; J and K step over folded days; a held
+case shows its buttons. No key marks done or off calendar.
+
+**Type and colour** (Hearings section only): title 20px semibold, content
+14px, headers, tags and second lines 12px; light `--c-text-3` #4a6780; dark
+day band #22364a; dark tool button borders #3d5269 (`--c-tool-line`).
+
+Readings of mine the owner has not confirmed: the "Waiting on opposition" tag
+is left out (a waiting case simply stays closed); the two-tag limit counts
+every tag but LEAKS and the new-filing flag; tool buttons are 12px; the spec's
+three steps went in one pull request, not three branches. Tests:
+`test-hearing-sheet.mjs` part 6a (the rule, the goal line, the gap) and the
+browser parts; `test-workup-button.mjs` opens Hooli's buttons with a click.
