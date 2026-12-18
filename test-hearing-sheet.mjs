@@ -834,7 +834,7 @@ async function browserPart() {
     check("the bar holds the title only, not drawn; its settings in the strip", await shell.evaluate(() => [!!document.querySelector(".home-top #open-file, .home-top #open-case, .home-top #combine-files, .home-top #images-to-pdf, .home-top button"), !!document.querySelector("#tabstrip #home-settings"), document.querySelector(".home-top").getBoundingClientRect().height <= 1]), [false, true, true]);
     check("PDF from images is in the strip's Tools menu, shut until its button is pressed", await shell.evaluate(() => { const b = document.querySelector("#tabstrip #strip-tools-menu #images-to-pdf"), m = document.getElementById("strip-tools-menu"); const was = m.hidden; document.getElementById("strip-tools").click(); const open = !m.hidden && b.getBoundingClientRect().width > 0; document.getElementById("strip-tools").click(); return [!!b, was, open, m.hidden, [...m.querySelectorAll("button")].map((x) => x.id)]; }), [true, true, true, true, ["text-blocks", "motion-guide", "leftover-check", "images-to-pdf"]]);
 
-    console.log("9a2. the sidebar's foot: how Home works, and PDF+'s updates and app files");
+    console.log("9a2. PDF+'s updates and app files at the top of Home; how Home works in the sidebar's foot");
     // As an older PDF+'s shim did: its box at the end of Home's main column.
     await shell.evaluate(() => {
       const box = document.createElement("section");
@@ -842,8 +842,14 @@ async function browserPart() {
       box.innerHTML = '<div class="pa-row"><span class="pa-version">PDF+ 0.2.99</span><button class="link-btn pa-check">Check for updates</button></div><div class="pa-source"><div class="pa-row"><span>App files:</span></div></div>';
       document.querySelector("#dropzone .home-inner").appendChild(box);
     });
-    await shell.waitForFunction(() => !!document.querySelector("#home-foot .pdfplus-about"), null, { timeout: 5000 });
-    check("PDF+'s version, updates and app files move to the sidebar's foot", await shell.evaluate(() => [!!document.querySelector("#home-foot .pdfplus-about .pa-check"), !document.querySelector(".home-inner .pdfplus-about")]), [true, true]);
+    await shell.waitForFunction(() => !!document.querySelector("#home-updates .pdfplus-about"), null, { timeout: 5000 });
+    // The owner (2026-12-18): "move the check for updates button to the top
+    // so I don't have to scroll down looking for it".
+    check("PDF+'s version, updates and app files move to the top of Home", await shell.evaluate(() => { const c = document.querySelector("#home-updates .pdfplus-about .pa-check"), h = document.getElementById("hearings"); return [!!c, !document.querySelector(".home-inner .pdfplus-about, #home-foot .pdfplus-about"), !!c && c.getBoundingClientRect().top < 120 && (h.hidden || c.getBoundingClientRect().bottom <= h.getBoundingClientRect().top)]; }), [true, true, true]);
+    // An older shim that put it in the foot: moved up too.
+    await shell.evaluate(() => { const f = document.getElementById("home-foot"); f.insertBefore(document.querySelector(".pdfplus-about"), f.firstChild); });
+    await shell.waitForFunction(() => !!document.querySelector("#home-updates .pdfplus-about"), null, { timeout: 5000 }).catch(() => {});
+    check("…from the foot as well", await shell.evaluate(() => [!!document.querySelector("#home-updates .pdfplus-about"), !document.querySelector("#home-foot .pdfplus-about")]), [true, true]);
     check("…with How Home's lists work", await shell.evaluate(() => !!document.querySelector("#home-foot .home-more")), true);
     await shell.setViewportSize({ width: 1920, height: 1000 }); await shell.waitForTimeout(300);
     const foot = await shell.evaluate(() => { const r = document.getElementById("home-foot").getBoundingClientRect(); return [Math.round(r.left), Math.round(r.bottom)]; });
