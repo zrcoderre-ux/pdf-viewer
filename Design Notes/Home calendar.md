@@ -96,6 +96,13 @@ out with the blank row above it, and a date row left with no case; an off is
 marked "" again), and every held one with **Off calendar** and **Keep**.
 Clear takes the made changes off the list.
 
+The box folds to one line (2026-12-18, `.cal-toggle`, localStorage
+`pdfplusCalendarShut`, folded unless "0"): "Calendar changes · N changes ·
+from eCourt, …" with Clear at its right end, N the changes the fold hides.
+Hearings to check, changes waiting to be written and changes refused are
+never folded away; with only those the heading has no fold control. See
+Home hearings.md, "Follow-up to the hearing list rework".
+
 The owner (2026-11-24): "the calendar changes should come with their own
 links to those cases in e-court and when a case is removed from e-court and
 Calendar changes flagges it, if I then click off calendar, that should remove

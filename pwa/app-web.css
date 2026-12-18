@@ -211,6 +211,24 @@ i[data-icon] { display: inline-flex; font-style: normal; }
 .strip-btn:hover { background: var(--c-tab-hover); color: var(--c-text); }
 .strip-spacer { flex: 1 1 auto; }
 
+/* Find case as a search field: Home in front (body.home-front, updateChrome)
+   in a window 1000px or wider; otherwise the icon and "Find case". Still the
+   button that opens the search dialog. 28px high with 4px under it, so its
+   middle is the 30px buttons' (3px under them; the strip lines up bottoms). */
+#case-switch .cs-long, #case-switch .cs-hint { display: none; }
+@media (min-width: 1000px) {
+  body.home-front #case-switch {
+    width: 220px; height: 28px; margin: 0 4px 4px; padding: 0 9px 0 8px; gap: 7px;
+    border: 1px solid var(--c-border-strong); border-radius: var(--r-sm, 6px);
+    background: var(--c-card); color: var(--c-text-3); font-size: 13px; cursor: text;
+  }
+  body.home-front #case-switch:hover { border-color: var(--c-text-3); background: var(--c-card); color: var(--c-text-3); }
+  body.home-front #case-switch:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; }
+  body.home-front #case-switch .cs-short { display: none; }
+  body.home-front #case-switch .cs-long { display: inline; }
+  body.home-front #case-switch .cs-hint:not([hidden]) { display: inline; margin-left: auto; font-size: 11px; color: var(--c-text-3); }
+}
+
 /* --- Iframe stage --- */
 #tab-views {
   position: absolute;
@@ -996,15 +1014,9 @@ body.dragging.has-tabs:not(.home-open) #tab-views::after {
 .home-app .hearing-day.today, .home-app .hearing-day.tomorrow { box-shadow: inset 4px 0 0 var(--c-accent); }
 .home-app .hearing-day.today .hd-day, .home-app .hearing-day.tomorrow .hd-day { color: var(--c-accent); }
 
-/* The summary: pills that filter the list, what needs doing first. */
+/* The summary: filters on the list, what needs doing first (drawn as tabs,
+   below in "The summary: a row of filters drawn as tabs"). */
 .home-app .hearings-summary { gap: 6px 8px; align-items: center; margin: 0 0 14px; }
-.home-app .hearings-summary .hs-pill { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--c-border); background: transparent; color: var(--c-text-2); font-size: var(--fs-meta); font-weight: 500; cursor: pointer; }
-.home-app .hearings-summary .hs-pill:hover { background: var(--c-card-hover); color: var(--c-text); }
-.home-app .hearings-summary .hs-pill.hs-warn { color: #d97706; border-color: rgba(217, 119, 6, 0.5); font-weight: 600; }
-.home-app .hearings-summary .hs-pill.hs-claude { border-color: rgba(194, 65, 12, 0.45); font-weight: 600; }
-.home-app .hearings-summary .hs-pill.hs-all.active { background: var(--c-accent-soft); color: var(--c-text); }
-.home-app .hearings-summary .hs-pill.active:not(.hs-all) { background: var(--c-accent); border-color: var(--c-accent); color: #fff; }
-.home-app .hearings-summary .hs-pill:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; }
 .home-app .hearings-summary > span { margin-left: 6px; }
 .home-app .hearing-item .ri-name > .ci-done-mark { align-self: flex-start; margin: 2px 6px 0 0; }
 
@@ -1119,27 +1131,33 @@ body { font-variant-numeric: tabular-nums; }
 .home-app .case-row { border-bottom-color: var(--c-border); }
 .home-app .case-item .ri-icon { color: var(--c-text-3); }
 
-/* --- The summary: a row of filters, colour in a dot ----------------------- */
-.home-app .hearings-summary { gap: 6px; margin: 0 0 12px; }
+/* --- The summary: a row of filters drawn as tabs ------------------------- */
+/* Plain text on one shared line, the selected filter underlined in the
+   accent (the owner, 2026-12-18: as boxes they read as the buttons that do
+   things). Colour only in a dot. Wrapped, each line still reads; the shared
+   line runs under the last. */
+.home-app .hearings-summary { gap: 0 18px; margin: 0 0 12px; border-bottom: 1px solid var(--c-border-strong); }
 .home-app .hearings-summary .hs-pill {
-  display: inline-flex; align-items: center; gap: 7px; height: var(--h-ctl); padding: 0 11px;
-  border: 1px solid var(--c-border-strong); border-radius: var(--r-sm);
-  background: var(--c-card); color: var(--c-text-2); font-size: 12.5px; font-weight: 500;
+  display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0; margin-bottom: -1px;
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  background: none; color: var(--c-text-2); font-size: 12.5px; font-weight: 500; white-space: nowrap;
 }
-.home-app .hearings-summary .hs-pill:hover { background: var(--c-card-hover); color: var(--c-text); }
+.home-app .hearings-summary .hs-pill:hover { background: none; color: var(--c-text); }
+.home-app .hearings-summary .hs-pill .hs-n { color: var(--c-text-3); font-weight: 500; }
 .home-app .hearings-summary .hs-pill.hs-warn,
 .home-app .hearings-summary .hs-pill.hs-claude,
 :root:not([data-theme="light"]) .home-app .hearings-summary .hs-pill.hs-claude,
-:root[data-theme="dark"] .home-app .hearings-summary .hs-pill.hs-claude { color: var(--c-text); border-color: var(--c-border-strong); font-weight: 500; }
+:root[data-theme="dark"] .home-app .hearings-summary .hs-pill.hs-claude { color: var(--c-text-2); font-weight: 500; }
 .home-app .hearings-summary .hs-pill.hs-warn::before,
 .home-app .hearings-summary .hs-pill.hs-claude::before { content: ""; width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .home-app .hearings-summary .hs-pill.hs-warn::before { background: var(--c-warn-fill); }
 .home-app .hearings-summary .hs-pill.hs-claude::before { background: var(--c-accent); }
-.home-app .hearings-summary .hs-pill.active:not(.hs-all),
-.home-app .hearings-summary .hs-pill.hs-all.active {
-  background: var(--c-accent-soft); border-color: var(--c-accent); color: var(--c-text); font-weight: 600;
+.home-app .hearings-summary .hs-pill.active,
+:root:not([data-theme="light"]) .home-app .hearings-summary .hs-pill.active.hs-claude,
+:root[data-theme="dark"] .home-app .hearings-summary .hs-pill.active.hs-claude {
+  border-bottom-color: var(--c-accent); color: var(--c-text); font-weight: 600;
 }
-.home-app .hearings-summary .hs-pill.active.hs-warn::before, .home-app .hearings-summary .hs-pill.active.hs-claude::before { box-shadow: none; }
+.home-app .hearings-summary .hs-pill:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; }
 .home-app .hearings-summary > span { margin-left: auto; padding-left: 8px; font-size: 12px; color: var(--c-text-3); }
 .home-app .hearings-summary > span.hs-warn { margin-left: 8px; color: var(--c-warn); font-weight: 500; }
 .home-app .hearings-summary .hs-refresh.tone-warn { color: var(--c-warn); }
@@ -1153,6 +1171,14 @@ body { font-variant-numeric: tabular-nums; }
 }
 .home-app .calendar-changes .cal-title { font-weight: 600; font-size: 13px; }
 .home-app .calendar-changes .cal-when { color: var(--c-text-3); }
+/* Folded to one line (renderCalendarChanges): the heading is the button. */
+.calendar-changes .cal-head:last-child { margin-bottom: 0; }
+.calendar-changes .cal-toggle { height: var(--h-ctl, 28px); padding: 0; border: 0; background: none; color: var(--c-text); font: inherit; font-weight: 600; font-size: 13px; text-align: left; cursor: pointer; }
+.calendar-changes .cal-toggle svg { flex: none; }
+.calendar-changes .cal-toggle svg:first-child { color: var(--c-text-3); margin-right: -2px; }
+.calendar-changes .cal-toggle .cal-count { color: var(--c-text-3); font-weight: 400; font-size: 12.5px; }
+.calendar-changes .cal-toggle:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; border-radius: 4px; }
+.home-app .calendar-changes:has(.cal-toggle) { padding-top: 9px; padding-bottom: 9px; }
 .home-app .calendar-changes .cal-item { padding: 3px 0 3px 21px; color: var(--c-text-2); }
 .home-app .calendar-changes .cal-item .link-btn { font-size: 12px; color: var(--c-accent); }
 .home-app .calendar-changes .cal-item .link-btn:hover { text-decoration: underline; }
@@ -1599,9 +1625,18 @@ body { font-variant-numeric: tabular-nums; }
 .home-app #hearings .hearing-gap { padding: 5px 16px 5px 52px; font-size: 12px; color: var(--c-text-3); border-bottom: 1px dashed var(--c-border-strong); background: transparent; }
 .home-app #hearings .hearing-row[hidden] { display: none; }
 
-/* The goal line beside the title: neutral text in every state. */
-.home-app #hearings > .recent-head { gap: 14px; }
-.home-app #hearings .hearings-goal { flex: 1 1 auto; min-width: 0; font-size: 14px; color: var(--c-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The goal line on a row of its own under the title, neutral text in every
+   state. Beside the title it took the free space and squeezed the header
+   buttons until their words wrapped out of their boxes (1200-1400px with the
+   Folders list open); under it, the buttons keep one line at the right and
+   the goal wraps whole instead of being cut. */
+.home-app #hearings > .recent-head { flex-wrap: wrap; gap: 4px 14px; }
+.home-app #hearings > .recent-head .case-head-btns { flex: none; margin-left: auto; }
+.home-app #hearings > .recent-head .link-btn { white-space: nowrap; }
+.home-app #hearings .hearings-goal {
+  order: 3; flex: 1 0 100%; min-width: 0;
+  font-size: 14px; color: var(--c-text-2); white-space: normal;
+}
 
 /* Motions with no briefing expected (Home's settings menu). */
 .no-briefing-dialog { width: min(520px, 92vw); padding: 18px 20px; border: 1px solid var(--c-border-strong); border-radius: var(--r-md, 8px); background: var(--c-card); color: var(--c-text); box-shadow: var(--shadow-pop); }

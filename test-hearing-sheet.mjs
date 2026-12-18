@@ -765,18 +765,18 @@ async function browserPart() {
     check("…a folder in Downloads, by its name (on the hover)", await folderOf(0), "25STCV12345 ACME");
     check("…a folder opened elsewhere, by its Register of Actions", await folderOf(2), "Initech compel");
     check("grouped under their days", await shell.$$eval("#hearing-list .hearing-day", (d) => d.length), 3);
-    check("the summary: what needs doing first", await shell.$$eval("#hearings-summary .hs-pill", (x) => x.map((e) => e.textContent)), ["2 not downloaded", "4 to work up", "2 downloaded", "1 done"]);
+    check("the summary: what needs doing first", await shell.$$eval("#hearings-summary .hs-pill", (x) => x.map((e) => e.textContent)), ["Not downloaded 2", "To work up 4", "Downloaded 2", "Done 1"]);
     // The owner (2026-11-24): "Turn them into pills that filter the list".
-    await shell.click("#hearings-summary .hs-pill:has-text('not downloaded')");
+    await shell.click("#hearings-summary .hs-pill:has-text('Not downloaded')");
     await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-item").length === 2, null, { timeout: 10000 });
     check("a count clicked: only the hearings it counts", (await rows()).map((r) => r.name.slice(0, 11)), ["24STCV00777", "22STCV05555"]);
-    check("…its pill pressed", await shell.$$eval("#hearings-summary .hs-pill.active", (x) => x.map((e) => e.textContent)), ["2 not downloaded"]);
-    await shell.click("#hearings-summary .hs-pill:has-text('not downloaded')");
+    check("…its pill pressed", await shell.$$eval("#hearings-summary .hs-pill.active", (x) => x.map((e) => e.textContent)), ["Not downloaded 2"]);
+    await shell.click("#hearings-summary .hs-pill:has-text('Not downloaded')");
     await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-item").length === 5, null, { timeout: 10000 });
     check("…clicked again, every hearing", (await rows()).length, 5);
-    await shell.click("#hearings-summary .hs-pill:has-text('done')");
+    await shell.click("#hearings-summary .hs-pill:has-text('Done')");
     await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-item").length === 1, null, { timeout: 10000 });
-    await shell.click("#hearings-summary .hs-pill:has-text('to work up')");
+    await shell.click("#hearings-summary .hs-pill:has-text('To work up')");
     await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-item").length === 5, null, { timeout: 10000 });
     check("…and to work up shows them all", (await rows()).length, 5);
     // The days: how far off, how many; and every other case a shade apart.
@@ -1047,7 +1047,17 @@ async function browserPart() {
       const settle = () => shell.waitForFunction(() => /^Enter:|^No case/.test(document.querySelector(".case-switch-dialog .cs-foot").textContent), null, { timeout: 10000 });
       const ask = async (q) => { await shell.keyboard.press("Control+k"); await shell.waitForSelector("dialog.case-switch-dialog[open]"); await settle(); await shell.keyboard.type(q); await shell.waitForTimeout(60); };
       await shell.evaluate(() => { document.activeElement && document.activeElement.blur(); window.__opened.length = 0; window.__asked = 0; });
-      check("Find case stands in the strip, and says its key", await shell.$eval("#tabstrip #case-switch", (b) => [b.textContent.trim(), / \(Ctrl\+K\)$/.test(b.title), b.previousElementSibling.id]), ["Find case", true, "open-case-tab"]);
+      check("Find case stands in the strip, and says its key", await shell.$eval("#tabstrip #case-switch", (b) => [b.getAttribute("aria-label"), / \(Ctrl\+K\)$/.test(b.title), b.previousElementSibling.id]), ["Find a case", true, "open-case-tab"]);
+      // On Home in a wide window it is drawn as a search field, its key at
+      // the right end; narrower, or a document in front, the plain button.
+      check("…on Home, wide: a search field saying Find a case, Ctrl+K at its end", await shell.$eval("#case-switch", (b) => [b.innerText.replace(/\s+/g, " ").trim(), Math.round(b.getBoundingClientRect().width) >= 200, getComputedStyle(b).borderTopWidth]), ["Find a case Ctrl+K", true, "1px"]);
+      check("…its middle on the line of Case folder's", await shell.evaluate(() => { const m = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.top + r.height / 2; }; return Math.abs(m("case-switch") - m("open-case-tab")) <= 0.5; }), true);
+      {
+        const vp = shell.viewportSize();
+        await shell.setViewportSize({ width: 900, height: vp.height });
+        check("…below 1000px: the icon and Find case", await shell.$eval("#case-switch", (b) => b.innerText.replace(/\s+/g, " ").trim()), "Find case");
+        await shell.setViewportSize(vp);
+      }
       await ask("");
       check("Ctrl+K opens the box, the keyboard in it", await shell.evaluate(() => document.activeElement === document.querySelector(".case-switch-dialog input")), true);
       check("…nothing typed: the hearings to come first, in Home's own order", (await found()).slice(0, 2).map((t) => t.split(" ")[0]), await shell.$$eval("#hearing-list .hearing-row .ci-num", (ns) => ns.slice(0, 2).map((n) => n.textContent)));
@@ -1108,6 +1118,7 @@ async function browserPart() {
       await shell.keyboard.press("Control+k");
       await shell.waitForTimeout(150);
       check("keyboard shortcuts off: Ctrl+K opens nothing, and the button no longer names it", [await open(), await shell.$eval("#case-switch", (b) => /Ctrl\+K/.test(b.title))], [false, false]);
+      check("…nor does the search field's hint", await shell.$eval("#case-switch", (b) => [/Ctrl\+K/.test(b.innerText), b.querySelector(".cs-hint").hidden]), [false, true]);
       await shell.click("#case-switch");
       await shell.waitForSelector("dialog.case-switch-dialog[open]");
       await settle();
@@ -1156,10 +1167,25 @@ async function browserPart() {
     // The owner (2026-11-20): "Show previous doesn't seem to do anything" — they came under every upcoming hearing, out of sight.
     await shell.waitForTimeout(900);
     check("…brought into view, and lit", await shell.evaluate(() => { const h = document.querySelector("#hearing-list .hearing-past-head"); const b = h.getBoundingClientRect(); return [b.top >= -1 && b.top < window.innerHeight, h.classList.contains("flash")]; }), [true, true]);
-    check("…the summary still counts only what is ahead", /to work up/.test(await shell.textContent("#hearings-summary")) && !/5 to work up/.test(await shell.textContent("#hearings-summary")), true);
+    check("…the summary still counts only what is ahead", /To work up/.test(await shell.textContent("#hearings-summary")) && !/To work up 5/.test(await shell.textContent("#hearings-summary")), true);
     await shell.click("#hearings-past");
     await shell.waitForFunction(() => !document.querySelector("#hearing-list .hearing-past-head"), null, { timeout: 10000 });
     check("pressed again: gone", await shell.textContent("#hearings-past"), "Show previous (1)");
+    // The owner (2026-12-18): with all three header buttons showing, at 1200
+    // and 1400px no button's words wrap out of its box and the goal line,
+    // on its own row under the title, is not cut off.
+    {
+      const vp = shell.viewportSize();
+      for (const width of [1200, 1400]) {
+        await shell.setViewportSize({ width, height: vp.height }); await shell.waitForTimeout(300);
+        check(`the Hearings header at ${width}px: three buttons each on one line, the goal line whole`, await shell.evaluate(() => {
+          const btns = ["briefing-refresh", "hearings-all", "hearings-past"].map((id) => document.getElementById(id));
+          const g = document.getElementById("hearings-goal");
+          return [btns.every((b) => !b.hidden), btns.every((b) => b.scrollHeight <= b.clientHeight), !g.hidden && g.scrollWidth <= g.clientWidth];
+        }), [true, true, true]);
+      }
+      await shell.setViewportSize(vp); await shell.waitForTimeout(300);
+    }
 
     console.log("12. every folder on a hearing: no Case folders list");
     await shell.evaluate(async () => {
@@ -1312,7 +1338,7 @@ async function browserPart() {
     await shell.setViewportSize({ width: 2560, height: 1400 }); await shell.waitForTimeout(300);
     check("…the briefing in one column down the list, whatever the status beside it", await shell.$$eval("#hearing-list .ci-brief", (bs) => new Set(bs.map((b) => Math.round(b.getBoundingClientRect().left))).size), 1);
     await shell.setViewportSize({ width: 1200, height: 1000 }); await shell.waitForTimeout(300);
-    check("…and the summary counts the briefing not filed", /1 with briefing not filed/.test(await shell.textContent("#hearings-summary")), true);
+    check("…and the summary counts the briefing not filed", /Briefing not filed 1/.test(await shell.textContent("#hearings-summary")), true);
     // A motion to vacate the default with an OSC Re: Default Judgment set in the same case (E-Court Suite's defaultConflict).
     await putBriefing([
       { caseNumber: "25STCV12345", day: iso(inDays(2)), motionType: "Demurrer", key: "a", kind: "motion", motion: st("filed", "", -12), opp: st("filed", "", -6), reply: st("missing", "Not Filed"), defaultConflict: { label: "OSC Re: Default Judgment", day: "", iso: iso(inDays(9)), caption: "Order to Show Cause Re: Default Judgment" }, at: Date.now() },
@@ -1362,19 +1388,19 @@ async function browserPart() {
       { caseNumber: "25STCV12345", day: iso(inDays(2)), motionType: "Demurrer", key: "a", kind: "motion", motion: st("filed", "", -20), opp: { due: inDays(-9), filed: inDays(-7), state: "late", note: "", manual: false }, reply: st("pending", "", 1), at: Date.now() },
       { caseNumber: "24STCV00777", day: iso(inDays(2)), motionType: "MSJ", key: "b", kind: "motion", motion: st("filed"), opp: st("filed"), reply: st("missing", "Not Filed"), at: Date.now() },
     ]);
-    await shell.waitForFunction(() => /with a paper filed late/.test(document.getElementById("hearings-summary").textContent), null, { timeout: 15000 });
-    check("a paper filed late: counted in the summary, apart from one not filed", [/1 with a paper filed late/.test(await shell.textContent("#hearings-summary")), /1 with briefing not filed/.test(await shell.textContent("#hearings-summary"))], [true, true]);
+    await shell.waitForFunction(() => /Filed late/.test(document.getElementById("hearings-summary").textContent), null, { timeout: 15000 });
+    check("a paper filed late: counted in the summary, apart from one not filed", [/Filed late 1/.test(await shell.textContent("#hearings-summary")), /Briefing not filed 1/.test(await shell.textContent("#hearings-summary"))], [true, true]);
     check("…its cell red, the hover saying how many court days late", [await chipsOf(acmeRowB), /court days? late/.test(await acmeRowB.locator(".ci-brief .bc").nth(1).getAttribute("title"))], [[[`✓ ${md(inDays(-20))}`, "filed"], [`! ${md(inDays(-9))}`, "late"], [md(inDays(1)), "pending"]], true]);
     if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with a late paper and worked out dates.png") });
-    await shell.locator("#hearings-summary .hs-pill", { hasText: "filed late" }).click();
+    await shell.locator("#hearings-summary .hs-pill", { hasText: "Filed late" }).click();
     await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-row").length === 1, null, { timeout: 10000 });
     check("…the pill shows only those hearings", await shell.$$eval("#hearing-list .hearing-row .ri-name", (ns) => ns.map((n) => n.textContent.slice(0, 11))), ["25STCV12345"]);
-    await shell.locator("#hearings-summary .hs-pill", { hasText: "filed late" }).click();
+    await shell.locator("#hearings-summary .hs-pill", { hasText: "Filed late" }).click();
     await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-row").length > 1, null, { timeout: 10000 });
     await putBriefing([
       { caseNumber: "25STCV12345", day: iso(inDays(2)), motionType: "Demurrer", key: "a", kind: "motion", motion: st("filed"), opp: st("filed"), reply: st("filed"), at: Date.now() },
     ]);
-    await shell.waitForFunction(() => !/filed late/.test(document.getElementById("hearings-summary").textContent), null, { timeout: 15000 });
+    await shell.waitForFunction(() => !/Filed late/.test(document.getElementById("hearings-summary").textContent), null, { timeout: 15000 });
 
     console.log("14d. the background refresh, and Refresh briefing");
     await putBriefing([
@@ -1404,7 +1430,7 @@ async function browserPart() {
     await putBriefing([acmeEntry({ opp: { ...st("filed"), seen: Date.now() } })]);
     await shell.waitForFunction(() => !!document.querySelector("#hearing-list .ci-newfiling-chip"), null, { timeout: 15000 });
     check("an opposition posted since, the folder no fuller: flagged by the name", [await filingChip().textContent(), /held 1 PDF then and holds 1 now/.test(await filingChip().getAttribute("title"))], ["New Opp", true]);
-    check("…and counted in the summary", /1 with a new filing to download/.test(await shell.textContent("#hearings-summary")), true);
+    check("…and counted in the summary", /New filing to download 1/.test(await shell.textContent("#hearings-summary")), true);
     check("…apart from the Downloads marker", await acmeRowB.locator(".ci-dl-chip").count(), 0);
     // The owner (2026-12-01): "the new filing button should open ecourt when
     // clicked, and only then disappear".
@@ -1532,7 +1558,12 @@ async function browserPart() {
     check("the new hearing written into the sheet, on its day, linked to eCourt", added ? [iso(added.date), added.motion, added.url, added.mark] : null, [iso(inDays(3)), "Motion to Quash Service of Summons", NEWURL, ""]);
     check("the vacated one marked off calendar (red)", rowsNow.find((h) => h.caseName === "22STCV05555 Vance v. Stark").mark, "off");
     check("the rows already there left as they were", rowsNow.filter((h) => h.caseName !== "26STCV07070 NEW v. ARRIVAL").length, 7);
+    // Folded to one line until opened (the owner, 2026-12-18), the changes counted on it.
+    await shell.waitForFunction(() => !document.getElementById("calendar-changes").hidden && document.querySelector("#calendar-changes .cal-toggle"), null, { timeout: 15000 });
+    check("Calendar changes starts folded: one line, the changes counted, Clear beside it (not inside)", await shell.$eval("#calendar-changes", (b) => { const t = b.querySelector(".cal-toggle"); const c = b.querySelector(".cal-clear"); return [t.tagName, t.getAttribute("aria-expanded"), t.querySelector(".cal-count").textContent, b.querySelectorAll(".cal-item").length, !!c && !t.contains(c), /^· from eCourt, /.test(b.querySelector(".cal-when").textContent)]; }), ["BUTTON", "false", "· 2 changes", 0, true, true]);
+    await shell.locator("#calendar-changes .cal-toggle").click();
     await shell.waitForFunction(() => !document.getElementById("calendar-changes").hidden && document.querySelectorAll("#calendar-changes .cal-item").length >= 2, null, { timeout: 15000 });
+    check("…a click opens it, and that is kept", [await shell.$eval("#calendar-changes .cal-toggle", (b) => b.getAttribute("aria-expanded")), await shell.evaluate(() => localStorage.getItem("pdfplusCalendarShut"))], ["true", "0"]);
     check("each change listed at the top of Hearings", await shell.$$eval("#calendar-changes .cal-item .cal-text", (x) => x.map((t) => t.textContent.replace(/,.*$/, "").replace(/ \(.*$/, "").replace(/:.*$/, ""))).then((l) => l.sort()), ["Added 26STCV07070 NEW v. ARRIVAL", "Off calendar " + new Date(inDays(5)).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).split(",")[0]].sort());
     await shell.waitForFunction(() => [...document.querySelectorAll("#hearing-list .hearing-row")].some((r) => r.textContent.includes("NEW v. ARRIVAL")), null, { timeout: 15000 });
     check("…and the new hearing is on the list", true, true);
@@ -1563,6 +1594,24 @@ async function browserPart() {
     // …and with none, the whole sidebar goes, its foot moved under the hearings (the owner, same day).
     const foldersUp = () => shell.evaluate(() => { const t = document.getElementById("folder-tree"), f = document.getElementById("home-foot"); return [!!t.getClientRects().length, !!f.getClientRects().length && !!f.querySelector(".home-more"), f.parentElement === t ? "sidebar" : f.parentElement.className]; });
     check("a done case still in Downloads: the Folders sidebar is up, its foot in it", await foldersUp(), [true, true, "sidebar"]);
+    if (process.env.SHOT_DIR) {
+      // The owner's look at the Dec 18 follow-up: both themes, three widths, the Folders sidebar up.
+      const vp0 = shell.viewportSize();
+      const calWas = await shell.evaluate(() => localStorage.getItem("pdfplusCalendarShut"));
+      await shell.evaluate(() => { localStorage.setItem("pdfplusCalendarShut", "1"); const t = document.getElementById("shell-toast"); if (t) t.hidden = true; window.dispatchEvent(new Event("focus")); });
+      await shell.waitForFunction(() => document.querySelector("#calendar-changes .cal-toggle")?.getAttribute("aria-expanded") === "false", null, { timeout: 15000 });
+      for (const theme of ["dark", "light"]) {
+        await shell.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+        for (const width of [1200, 1400, 1600]) {
+          await shell.setViewportSize({ width, height: 900 }); await shell.waitForTimeout(400);
+          await shell.evaluate(() => window.scrollTo(0, 0));
+          console.log(`  shot ${theme} ${width}: the list starts ${await shell.evaluate(() => Math.round(document.getElementById("hearing-list").getBoundingClientRect().top))}px down`);
+          await shell.screenshot({ path: path.join(process.env.SHOT_DIR, `Home ${width} ${theme}.png`) });
+        }
+      }
+      await shell.evaluate((v) => { document.documentElement.removeAttribute("data-theme"); localStorage.setItem("pdfplusCalendarShut", v); window.dispatchEvent(new Event("focus")); }, calWas);
+      await shell.setViewportSize(vp0); await shell.waitForTimeout(300);
+    }
     await pick(roeRowB);
     await roeRowB.locator(".ci-done").click();
     await shell.waitForFunction(() => document.querySelector(".home-app").classList.contains("no-folders"), null, { timeout: 10000 });
@@ -1598,6 +1647,12 @@ async function browserPart() {
     check("…and its Downloads marker is as it was", await roeRowB.locator(".ci-dl-chip").count(), 1);
     if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with the time a done case took.png") });
     // The owner (2026-12-13): the weeks ahead, weighed by the time logged per motion type (viewer/workload.js).
+    // Folded to its one line until opened (the owner, 2026-12-18).
+    await shell.waitForFunction(() => !document.getElementById("weeks-ahead").hidden && document.querySelector("#weeks-ahead .wa-head"), null, { timeout: 15000 });
+    check("Weeks ahead starts folded: its heading and the heavy days, no grid", [await shell.$eval("#weeks-ahead .wa-head", (b) => b.getAttribute("aria-expanded")), await shell.$$eval("#weeks-ahead .wa-grid", (x) => x.length), await shell.$$eval("#weeks-ahead .wa-sum", (x) => x.length), await shell.evaluate(() => localStorage.getItem("pdfplusWorkloadShut"))], ["false", 0, 1, null]);
+    await shell.locator("#weeks-ahead .wa-head").click();
+    await shell.waitForSelector("#weeks-ahead .wa-grid", { timeout: 15000 });
+    check("…a click opens it, and that is kept", [await shell.$eval("#weeks-ahead .wa-head", (b) => b.getAttribute("aria-expanded")), await shell.evaluate(() => localStorage.getItem("pdfplusWorkloadShut"))], ["true", "0"]);
     await shell.waitForFunction(() => !document.getElementById("weeks-ahead").hidden && /from 1 done/.test(document.querySelector("#weeks-ahead .wa-basis").textContent), null, { timeout: 15000 });
     check("Weeks ahead: the done hearing teaches its motion type its folder's time", await shell.$eval("#weeks-ahead .wa-basis", (e) => e.textContent), "Median time per motion, from 1 done: Strike 2 h 15 min");
     check("…kept by folder and hearing day, for when the hearing has left the list", await shell.evaluate(() => Object.entries(JSON.parse(localStorage.getItem("pdfplusWorkload")).samples).map(([k, v]) => [k.split("|")[0], v.tags, v.minutes, v.without])), [["23STCV04444 Umbrella", ["Strike"], 135, 65]]);
@@ -1631,7 +1686,7 @@ async function browserPart() {
     check("…shut by its heading, the heavy days still said, and kept shut", [await shell.$eval("#weeks-ahead .wa-head", (b) => b.getAttribute("aria-expanded")), await shell.$$eval("#weeks-ahead .wa-sum", (x) => x.length), await shell.evaluate(() => localStorage.getItem("pdfplusWorkloadShut"))], ["false", 1, "1"]);
     await shell.locator("#weeks-ahead .wa-head").click();
     await shell.waitForSelector("#weeks-ahead .wa-grid", { timeout: 15000 });
-    check("…and open again", await shell.evaluate(() => localStorage.getItem("pdfplusWorkloadShut")), null);
+    check("…and open again", await shell.evaluate(() => localStorage.getItem("pdfplusWorkloadShut")), "0");
     await shell.click("#home-settings");
     check("the settings menu turns case timing off", await shell.$eval("#case-time-toggle", (b) => [b.hidden, b.textContent]), [false, "Turn off case timing"]);
     await shell.click("#case-time-toggle");
@@ -1709,6 +1764,12 @@ async function browserPart() {
     const heldItem = shell.locator("#calendar-changes .cal-item.k-held", { hasText: "Doe v. Globex" });
     await heldItem.waitFor({ timeout: 15000 });
     check("a hearing gone from the agenda is listed to check, with Off calendar, Keep and eCourt", await heldItem.locator("button").allTextContents(), ["eCourt", "Off calendar", "Keep"]);
+    // Folded, what needs a decision still shows; an ordinary change does not.
+    await shell.locator("#calendar-changes .cal-toggle").click();
+    await shell.waitForFunction(() => document.querySelector("#calendar-changes .cal-toggle")?.getAttribute("aria-expanded") === "false", null, { timeout: 15000 });
+    check("Calendar changes folded: the hearing to check still shows, an added hearing does not", [await heldItem.count(), await shell.$$eval("#calendar-changes .cal-item:not(.k-held)", (x) => x.length), /^· \d+ changes?$/.test(await shell.textContent("#calendar-changes .cal-count"))], [1, 0, true]);
+    await shell.locator("#calendar-changes .cal-toggle").click();
+    await shell.waitForFunction(() => document.querySelector("#calendar-changes .cal-toggle")?.getAttribute("aria-expanded") === "true", null, { timeout: 15000 });
     await heldItem.locator(".cal-ecourt").click();
     check("…its eCourt link opens the case", (await shell.evaluate(() => window.__opened)).slice(-1)[0], "https://civil.lacourt.org/ecourt/ecms/case?id=222#pdfplus-case=24STCV00777");
     const doeCal = shell.locator('#hearing-list .hearing-row:has(.ri-name:has-text("24STCV00777"))');
@@ -1771,7 +1832,7 @@ async function browserPart() {
     await shell.setViewportSize({ width: 2560, height: 1300 }); await shell.waitForTimeout(400);
     check("other rows keep the column empty, so it lines up", await shell.$$eval("#hearing-list .ci-run", (xs) => [xs.filter((x) => x.classList.contains("has")).length, new Set(xs.map((x) => Math.round(x.getBoundingClientRect().left))).size]), [1, 1]);
     await shell.setViewportSize({ width: 1200, height: 1000 }); await shell.waitForTimeout(300);
-    check("the summary counts the runs going, the one on no hearing too; not one failed, nor one left days ago", await shell.textContent("#hearings-summary .hs-claude"), "2 Claude runs going");
+    check("the summary counts the runs going, the one on no hearing too; not one failed, nor one left days ago", await shell.textContent("#hearings-summary .hs-claude"), "Claude runs going 2");
     // The owner (2026-12-13): "The hide claude runs button should also hide the run status".
     await shell.click("#home-settings");
     await shell.click("#claude-buttons-toggle");
@@ -1783,7 +1844,7 @@ async function browserPart() {
     await shell.click("#home-settings");
     await shell.click("#claude-buttons-toggle");
     await shell.waitForFunction(() => document.getElementById("hearing-list").classList.contains("has-runs") && !!document.querySelector("#hearings-summary .hs-claude"), null, { timeout: 15000 });
-    check("…Show Claude runs puts it back", [await shell.$$eval("#hearing-list .ci-run.has", (x) => x.length), await shell.textContent("#hearings-summary .hs-claude")], [1, "2 Claude runs going"]);
+    check("…Show Claude runs puts it back", [await shell.$$eval("#hearing-list .ci-run.has", (x) => x.length), await shell.textContent("#hearings-summary .hs-claude")], [1, "Claude runs going 2"]);
     await shell.keyboard.press("Escape");
     const opened1 = await shell.evaluate(() => window.__opened.length);
     await runCellOf.click();
@@ -1822,6 +1883,8 @@ async function browserPart() {
     await shell.evaluate(async () => { await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Downloads")).removeEntry("22STCV05555 Vance", { recursive: true }); });
     await shell.reload();
     await shell.waitForFunction(() => document.querySelectorAll("#tree-list .tree-node.root").length === 2, null, { timeout: 10000 });
+    await shell.waitForFunction(() => !document.getElementById("weeks-ahead").hidden && document.querySelector("#weeks-ahead .wa-head"), null, { timeout: 15000 });
+    check("Weeks ahead opened is still open after a reload", [await shell.$eval("#weeks-ahead .wa-head", (b) => b.getAttribute("aria-expanded")), await shell.$$eval("#weeks-ahead .wa-grid", (x) => x.length)], ["true", 1]);
     check("…and a folder added beside it", await shell.$$eval("#tree-list .tree-node.root .tree-name", (x) => x.map((e) => e.textContent)), ["Downloads", "Filed"]);
     await shell.click('#tree-list .tree-node:has(.tree-name:text-is("Filed"))');
     await shell.waitForFunction(() => [...document.querySelectorAll("#tree-list .tree-name")].some((e) => e.textContent === "November"), null, { timeout: 10000 });

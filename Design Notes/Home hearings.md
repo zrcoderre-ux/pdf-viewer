@@ -1549,8 +1549,9 @@ days after the due date, `POSTING_DAYS`) has closed with none, and the reply
 is in or its window has closed too; *reply* when only the reply can still come;
 *waiting* when the opposition can still come. Only reported briefing is read
 for "in"; a computed one ("~") is only ever *waiting* or past its window.
-Buttons open on the first three ready cases (`OPEN_MIN`), starting at the
-first day that has one and taking every ready case of the last day reached;
+Buttons open on the first three ready cases (`OPEN_MIN`), taking every
+ready case of the first day that has one, then later days' until three are
+open;
 reply cases open on every day up to that one; with fewer than three ready,
 reply cases fill to three. With a filter on, the rule runs over the matches
 only. A case done, off calendar or past opens only on a click. The
@@ -1648,3 +1649,69 @@ browser parts; `test-workup-button.mjs` opens Hooli's buttons with a click.
   tag goes to eCourt. Zip in Downloads and Files in Downloads are left as they
   were: the case is downloaded there, only not extracted. Test:
   `test-not-downloaded-ecourt.mjs`.
+
+## Follow-up to the hearing list rework (2026-12-18)
+
+The owner's follow-up spec to the rework above, five fixes; the open rule,
+the row and the colours stay as they were.
+
+**The header.** The goal line (`#hearings-goal`) was a flex item beside the
+title taking the free space, so `.case-head-btns` shrank: at 1200 and 1400px
+with the Folders list open and all three buttons showing, "Refresh from
+eCourt", "Hide off calendar" and "Show previous" wrapped to two lines and
+spilled out of their 28px boxes, and the goal line was cut with an ellipsis.
+The head now wraps (`flex-wrap`), the buttons are `flex: none` at the right
+with `white-space: nowrap`, and the goal line is `order: 3; flex: 1 0 100%`,
+a row of its own under the title that wraps whole rather than being cut.
+
+**Panels folded to one line.** Weeks ahead now starts folded: `loadShut()`
+reads folded unless `pdfplusWorkloadShut` is "0", and its heading stores "0"
+on opening and "1" on folding (removing the key, as it did, would fold it
+again under the new default). Its folded line is unchanged ("No heavy day",
+or the heavy days with the amber dot). Calendar changes gained the same kind
+of heading button (`.cal-toggle`, `aria-expanded`; Clear stays a sibling
+button, never inside it), kept in `pdfplusCalendarShut` read the same way
+(`calShut`) and part of `renderHearings`' signature. Folded, the line reads
+"Calendar changes · N changes · from eCourt, 9:05 AM", N counting only what
+the fold hides. What needs a decision never folds: hearings to check
+(`kind: "held"`), changes waiting to be written and changes refused stay
+listed under the line; with only those there is no fold control. At 1400 by
+900 with test data the list now starts about 260px down with no calendar
+change, 311px with the folded Calendar changes line (511px before).
+
+**Find case as a search field** (`#case-switch`, `index.html`, app-web.css
+"Find case as a search field"). Still the button that opens the search
+dialog, its id, hover text and handler kept, now with `aria-label` "Find a
+case" so the hint is not read as its name. While Home is in front
+(`body.home-front`, set in `updateChrome` beside `#home-strip-tools`) in a
+window 1000px or wider it is drawn as a field: 220 by 28px, 1px
+`--c-border-strong`, `--c-card`, the search icon, "Find a case" in
+`--c-text-3` and "Ctrl+K" (11px) at the right end. The hint is hidden in
+`caseSwitchTitle` with the key, where the hover text drops it. With a
+document in front, or narrower, it is the icon and "Find case" again. The
+strip lines its buttons up at the bottom and `.strip-btn` has 3px under it,
+so the 28px field has 4px under it to share the 30px buttons' middle.
+
+**Filters drawn as tabs** (`.hs-pill`, edited in place, not overridden):
+plain text 32px high on one shared 1px `--c-border-strong` line (the
+summary's bottom border), 18px apart; the selected one alone has the 2px
+`--c-accent` underline and semibold `--c-text`. The `.hs-warn`/`.hs-claude`
+rules no longer set a border colour, which had left a faint underline on
+filters not selected. Dots as before. The label leads and the count follows
+in `--c-text-3` (`.hs-n`): "Not downloaded 3", "Briefing not filed 1",
+"Filed late 1", "New filing to download 2", "Claude runs going 1", "To work
+up 4", "Downloaded 3", "Done 1". Wrapped, the shared line runs under the
+last line only.
+
+**The open rule in the guide** was described wrongly (every ready case of
+the last day reached); the code takes every ready case of the first day
+that has one, then later days' until three are open. The text was fixed;
+`openHearings` was not changed.
+
+Tests (`test-hearing-sheet.mjs`): the header at 1200 and 1400px with all
+three buttons (no button's scrollHeight over its clientHeight, the goal
+line's scrollWidth not over its clientWidth); Weeks ahead starts folded,
+opens on a click and is open after a reload; Calendar changes starts folded
+and, folded, still shows a hearing to check but not an added one; the field,
+its wording, its middle on Case folder's, the plain button below 1000px, and
+the Ctrl+K hint gone with the keys.
