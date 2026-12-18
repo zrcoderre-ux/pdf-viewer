@@ -1229,14 +1229,16 @@ async function browserPart() {
     await vanceRow.locator(".ci-done").click();
     await shell.waitForFunction(() => [...document.querySelectorAll("#hearing-list .hearing-row")].some((r) => r.textContent.includes("22STCV05555") && r.querySelector(".ci-done-mark")), null, { timeout: 10000 });
     check("…a ✓ before its name, and it stays listed", [await vanceRow.locator(".ci-done-mark").count(), await vanceRow.locator(".ci-done").getAttribute("aria-pressed")], [1, "true"]);
-    // Home: ruling history. Marked done, the ruling is asked for under the row; nothing takes the focus.
-    check("…and its ruling is asked for under the row, the focus left alone", await shell.evaluate(() => { const p = document.querySelector("#hearing-list .hearing-ruling:not([hidden])"); return [!!p && p.previousElementSibling.textContent.includes("22STCV05555"), document.querySelectorAll("#hearing-list .hearing-ruling:not([hidden])").length, !!p && p.contains(document.activeElement)]; }), [true, 1, false]);
+    // No ruling panel any more (the owner, 2026-12-18: "Cut the ruling feature").
+    check("…and nothing is asked for under the row", await shell.$$eval("#hearing-list .hearing-ruling, #hearing-list .ci-rulings-chip, #hearing-list .ci-ruling", (x) => x.length), 0);
+    // Its day, every hearing on it done, folds to its band (nothing open under the row holds it now): opened to reach the row.
+    if (await shell.$("#hearing-list .hearing-day.folded")) { await shell.click("#hearing-list .hearing-day.folded"); await vanceRow.waitFor({ state: "visible", timeout: 5000 }); }
+    if (!(await vanceRow.locator(".hearing-tools").count())) { await vanceRow.locator(".ci-case").click(); await vanceRow.locator(".hearing-tools").waitFor({ timeout: 5000 }); }
     check("…the sheet's row reads as done", (await vanceNow()).mark, "done");
     check("…its Zip in Downloads pill gone: a done case says nothing of being downloaded", await vanceRow.locator(".ci-status").isVisible(), false);
     await vanceRow.locator(".ci-done").click();
     await shell.waitForFunction(() => [...document.querySelectorAll("#hearing-list .hearing-row")].some((r) => r.textContent.includes("22STCV05555") && !r.querySelector(".ci-done-mark")), null, { timeout: 10000 });
     check("pressed again: not done, here and in the sheet", [await vanceRow.locator(".ci-done-mark").count(), (await vanceNow()).mark], [0, ""]);
-    check("…and no ruling is asked for", await shell.$$eval("#hearing-list .hearing-ruling:not([hidden])", (x) => x.length), 0);
     check("…and the pill back", await vanceRow.locator(".ci-status").textContent(), "Zip in Downloads");
 
     console.log("14c. the briefing E-Court Suite reports, on each hearing's row");
@@ -1552,8 +1554,6 @@ async function browserPart() {
     await roeRowB.locator(".ci-done").click();
     await shell.waitForFunction(() => !document.querySelector(".home-app").classList.contains("no-folders") && [...document.querySelectorAll("#hearing-list .hearing-row")].some((r) => r.textContent.includes("23STCV04444") && r.querySelector(".ci-dl-chip")), null, { timeout: 10000 });
     check("…marked done again: back, the foot with it", await foldersUp(), [true, true, "sidebar"]);
-    // The ruling it asks for again, put by: later steps count the ones open.
-    await shell.click('#hearing-list .hearing-ruling:not([hidden]) .note-btns .link-btn:text-is("Cancel")');
     await shell.keyboard.press("Escape");
     // The owner (2026-12-13), of the time logged for each case: "display how long it took after I mark finished".
     await shell.evaluate(() => {
@@ -1615,42 +1615,6 @@ async function browserPart() {
     await shell.click("#case-time-toggle");
     await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-took").length > 0, null, { timeout: 15000 });
     check("…and on again, the time is back", await roeRowB.locator(".ci-took").textContent(), "Took 2 h 15 min · 1 h 5 min without text mode");
-    // The owner (2026-12-13), of "Ruling history per case. Keep your past dispositions in a case and show them when it comes back".
-    check("a case never ruled on says nothing of rulings", await shell.$$eval("#hearing-list .ci-rulings-chip, #hearing-list .ci-ruling", (x) => x.length), 0);
-    await shell.evaluate(() => {
-      localStorage.setItem("pdfplusRulings", JSON.stringify({ v: 1, cases: { "25STCV12345": { name: "25STCV12345 ACME v. Roe", list: [
-        { day: "2026-06-02", motion: "Demurrer", ruling: "Sustained with leave to amend", at: 1 + Date.now() - 190 * 86400000 },
-        { day: "2026-09-15", motion: "Motion to Compel Further Responses", ruling: "Granted in part", at: Date.now() - 85 * 86400000 },
-      ] } } }));
-      window.dispatchEvent(new Event("focus"));
-    });
-    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-rulings-chip").length > 0, null, { timeout: 15000 });
-    check("a case that comes back says it was ruled on before, and only it", [await acmeRowB.locator(".ci-rulings-chip").first().textContent(), await roeRowB.locator(".ci-rulings-chip").count(), await janeRowB.locator(".ci-rulings-chip").count()], ["2 rulings", 0, 0]);
-    check("…the rulings on its hover, the latest hearing first", (await acmeRowB.locator(".ci-rulings-chip").first().getAttribute("title")).split("\n").slice(1, 3), ["• Sep 15, 2026 · Motion to Compel Further Responses: Granted in part", "• Jun 2, 2026 · Demurrer: Sustained with leave to amend"]);
-    const acmeFirst = acmeRowB.first();
-    if (!(await acmeFirst.locator(".hearing-tools").count())) { await acmeFirst.locator(".ci-case").click(); await acmeFirst.locator(".hearing-tools").waitFor({ timeout: 5000 }); }
-    await acmeFirst.locator(".ci-rulings-chip").click();
-    const rulingPanel = shell.locator("#hearing-list .hearing-ruling:not([hidden])");
-    await rulingPanel.waitFor({ timeout: 5000 });
-    check("…which opens the ruling under the row, the case's other rulings listed", await rulingPanel.locator(".ruling-others li").evaluateAll((ls) => ls.map((l) => [...l.children].map((c) => c.textContent).join(" | "))), ["Sep 15, 2026 | Motion to Compel Further Responses | Granted in part", "Jun 2, 2026 | Demurrer | Sustained with leave to amend"]);
-    await rulingPanel.locator(".ruling-pick", { hasText: /^Denied$/ }).click();
-    check("a disposition pressed fills the box, to be added to", await rulingPanel.locator(".ruling-text").inputValue(), "Denied");
-    await rulingPanel.locator(".ruling-text").pressSequentially(" without prejudice");
-    if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with a case's ruling history.png") });
-    await rulingPanel.locator(".ruling-text").press("Enter");
-    await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .ci-ruling").length > 0, null, { timeout: 15000 });
-    check("Enter saves it: the row says its ruling, and the rulingPanel is shut", [await acmeFirst.locator(".ci-ruling").textContent(), await shell.$$eval("#hearing-list .hearing-ruling:not([hidden])", (x) => x.length)], [(await acmeFirst.locator(".ci-where").textContent()).startsWith("Ruling") ? "Ruling: Denied without prejudice" : " · Ruling: Denied without prejudice", 0]);
-    check("…kept under the case's number, with what was there", await shell.evaluate(() => JSON.parse(localStorage.getItem("pdfplusRulings")).cases["25STCV12345"].list.map((e) => e.ruling)), ["Sustained with leave to amend", "Granted in part", "Denied without prejudice"]);
-    check("…and the keys are the list's again", await shell.evaluate(() => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)), false);
-    if (!(await acmeFirst.locator(".hearing-tools").count())) { await acmeFirst.locator(".ci-case").click(); await acmeFirst.locator(".hearing-tools").waitFor({ timeout: 5000 }); }
-    check("the ruling on the row is what changes it", await acmeFirst.locator(".ci-ruling").getAttribute("role"), "button");
-    await acmeFirst.locator(".ci-ruling").click();
-    await rulingPanel.waitFor({ timeout: 5000 });
-    await rulingPanel.locator(".note-remove").click();
-    await shell.waitForFunction(() => !document.querySelectorAll("#hearing-list .ci-ruling").length, null, { timeout: 15000 });
-    check("Remove ruling takes it away, the earlier ones kept", await shell.evaluate(() => JSON.parse(localStorage.getItem("pdfplusRulings")).cases["25STCV12345"].list.length), 2);
-    await shell.evaluate(() => { localStorage.removeItem("pdfplusRulings"); window.dispatchEvent(new Event("focus")); });
-    await shell.waitForFunction(() => !document.querySelectorAll("#hearing-list .ci-rulings-chip").length, null, { timeout: 15000 });
     // Undo: the row taken back out, and not added again on the next look.
     await shell.locator("#calendar-changes .cal-item.k-added button", { hasText: "Undo" }).click();
     for (let k = 0; k < 100 && (await sheetRows()).some((h) => h.caseName === "26STCV07070 NEW v. ARRIVAL"); k++) await new Promise((r) => setTimeout(r, 100));

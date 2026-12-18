@@ -2917,10 +2917,6 @@ async function setHearingMark(hg, mark, what = mark === "off" ? "off calendar" :
   const i = edits.findIndex((e) => sameHearing(e, hg) && !isNoteEdit(e));
   if (i >= 0) edits.splice(i, 1);
   edits.push({ sheet: hg.sheet, row: hg.row, caseName: hg.caseName, date: hg.date, mark });
-  // Marked done: the ruling is asked for under the row, once, where none is
-  // kept (Home: ruling history). Nothing is focused, so the keys still work.
-  if (mark === "done" && rulingLib && !rulingLib.rulingOf(rulingLog(), hg)) { rulingsOpen.clear(); rulingsOpen.add(noteKey(hg)); }
-  else if (mark !== "done") rulingsOpen.delete(noteKey(hg));
   await editsSave();
   await writeEdits(h);
   shellToast(edits.length
@@ -3388,30 +3384,6 @@ const notesOpen = new Set();
 const tagsOpen = new Set();
 let noteEditing = ""; // the note being written: the list is not redrawn under it
 const noteKey = (hg) => `${hg.sheet}|${hg.row}|${hg.caseName}`;
-
-// Home: ruling history. What the owner says each hearing's disposition was,
-// kept by case in localStorage (viewer/rulings.js), so a case that comes
-// back says what was ruled before. Written in a panel under the row, as a
-// note is; which panels are open is kept across redraws (by noteKey).
-const RULINGS_KEY = "pdfplusRulings"; // = rulings.js RULINGS_KEY
-let rulingLib = null;
-const rulingsOpen = new Set();
-function rulingsText() {
-  try { return localStorage.getItem(RULINGS_KEY) || ""; } catch { return ""; }
-}
-function rulingLog() {
-  return rulingLib ? rulingLib.parseLog(rulingsText()) : null;
-}
-/** The hearing's ruling written (nothing takes it away), and the list redrawn. */
-function saveRuling(hg, words) {
-  if (!rulingLib) return;
-  const now = Date.now();
-  const log = rulingLib.prune(rulingLib.setRuling(rulingLog(), hg, words, now), now);
-  try { localStorage.setItem(RULINGS_KEY, rulingLib.serializeLog(log)); }
-  catch { shellToast("The ruling could not be kept: this computer's storage for PDF+ is full.", 6000); return; }
-  hearingsShown = "";
-  renderCaseFolders();
-}
 
 // The case selected on the Hearings list (its buttons open with it), by
 // noteKey; kept across redraws, cleared by Escape or a second click.
@@ -4153,8 +4125,6 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     return timeLog && it.hg.mark === "done" && p && (p.kind === "folder" || p.kind === "opened") ? timeLib.tookText(timeLog, p.name) : null;
   };
   const load = await weeksAheadModel(sheet, items, timeLog, now);
-  if (!rulingLib) rulingLib = await import("./viewer/rulings.js");
-  const rulings = rulingLog();
   // Not redrawn under a note being written; it is once the note is closed.
   if (noteEditing && listEl.contains(document.activeElement)) return;
   // How settled each hearing's briefing is (hearing-sheet.js, readiness): the
@@ -4167,7 +4137,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     (calLog || []).map((e) => e.id + (e.undone ? "u" : "") + (e.cleared ? "c" : "") + (e.resolved ? "r" : "")).join(","), calState.waiting, calState.why, calState.refused.length,
     hv.runs ? hv.runs.key : "", Math.floor(now / 120000),
     (hearingEdits || []).length, editsError ? 1 : 0, hv.briefing ? hv.briefing.key || (hv.briefing.none ? "none" : "") : "",
-    Math.floor(now / 600000), showClaudeButton() ? "claude" : "", homeKeysOn() ? "keys" : "", hearingFilter, pinOff() ? "nopin" : "", rulingsText(), [...rulingsOpen].join(","),
+    Math.floor(now / 600000), showClaudeButton() ? "claude" : "", homeKeysOn() ? "keys" : "", hearingFilter, pinOff() ? "nopin" : "",
     ...items.map((it) => { const { hg, place, r, controls, inDl } = it; return [it.older ? it.older.name : "", hg.sheet, hg.row, hg.date, hg.caseName, hg.motion, hg.mark, hg.waiting ? 1 : 0, hg.note, hg.noteWaiting ? 1 : 0, inDl ? 1 : 0, hearingLib.ecourtUrlOf(hg), hg.submitted, hg.submittedText,
       place ? place.kind + ":" + place.name + ":" + (r && r.inTree ? r.chain.join("/") : "") : "", r ? [folderSt(r).text, folderSt(r).tone, folderSt(r).sub || ""].join("/") : "",
       controls ? folderControlsSig(r, line) : "", (it.pins || []).map((n) => n.doc + ":" + n.page + ":" + n.text).join("~"), tookOf(it) ? tookOf(it).minutes + "/" + tookOf(it).without : "", (() => { const f = hv.newFiling && hv.newFiling.get(it); return f ? [f.missing, f.since, f.now, f.what.join("/")].join(":") : ""; })()].join("|"); })].join("\n");
@@ -4388,7 +4358,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   const today0 = new Date(now).setHours(0, 0, 0, 0);
   // Each day's hearings, for its band: how many, how many done, how many
   // waiting on a reply; and whether it folds to its band (every hearing on
-  // it done, and none wanting a look: a new filing, LEAKS, a note or ruling
+  // it done, and none wanting a look: a new filing, LEAKS, a note
   // open, a folder still in Downloads to drag to the sidebar). The Done
   // filter folds nothing.
   const days = new Map();
@@ -4401,7 +4371,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     const rd = readyOf.get(it);
     if (rd && rd.state === "reply") d.reply++;
     const key = noteKey(it.hg);
-    if ((hv.newFiling && hv.newFiling.get(it)) || (it.r && !it.r.locked && caseLib.showsLeaks(it.r.status)) || notesOpen.has(key) || rulingsOpen.has(key) || (it.inDl && it.hg.mark === "done")) d.keep = true;
+    if ((hv.newFiling && hv.newFiling.get(it)) || (it.r && !it.r.locked && caseLib.showsLeaks(it.r.status)) || notesOpen.has(key) || (it.inDl && it.hg.mark === "done")) d.keep = true;
   }
   const dayKeyOf = (k) => String(k);
   const folds = (k) => { const d = days.get(k); return !!d && hearingFilter !== "done" && d.n > 0 && d.done === d.n && !d.keep && !unfoldedDays.has(dayKeyOf(k)); };
@@ -4655,92 +4625,6 @@ async function renderHearings(sheet, hv, dlState, now, line) {
         }
       });
     }
-    // The ruling (Home: ruling history): this hearing's, written in a panel
-    // under the row, and the case's other rulings listed there; a chip by
-    // the name says the case has been ruled on before.
-    let rulingEl = null, openRuling = null;
-    const ownRuling = rulings ? rulingLib.rulingOf(rulings, hg) : null;
-    if (rulings && rulingLib.caseKey(hg)) {
-      const key = noteKey(hg);
-      const others = rulingLib.othersFor(rulings, hg);
-      rulingEl = document.createElement("div");
-      rulingEl.className = "hearing-note hearing-ruling";
-      rulingEl.hidden = !rulingsOpen.has(key);
-      const head = document.createElement("div");
-      head.className = "ruling-head";
-      head.textContent = `Ruling on ${hg.motion || "this hearing"}${hg.date ? ", " + new Date(hg.date).toLocaleDateString() : ""}`;
-      const quick = document.createElement("div");
-      quick.className = "ruling-quick";
-      const box = document.createElement("input");
-      box.type = "text";
-      box.className = "ruling-text";
-      box.maxLength = rulingLib.RULING_MAX;
-      box.value = ownRuling ? ownRuling.ruling : "";
-      box.placeholder = "The disposition, in a few words…";
-      box.setAttribute("aria-label", "Ruling on " + hg.caseName);
-      for (const q of rulingLib.QUICK) {
-        const x = document.createElement("button");
-        x.className = "ruling-pick";
-        x.textContent = q;
-        x.title = `Fill in “${q}”, to save as it is or add to`;
-        x.addEventListener("click", (e) => { e.stopPropagation(); box.value = q; box.focus(); });
-        quick.appendChild(x);
-      }
-      const btns = document.createElement("div");
-      btns.className = "note-btns";
-      const mk = (label, cls, fn) => { const x = document.createElement("button"); x.className = cls; x.textContent = label; x.addEventListener("click", (e) => { e.stopPropagation(); fn(); }); btns.appendChild(x); return x; };
-      const close = () => { rulingEl.hidden = true; rulingsOpen.delete(key); noteEditing = ""; };
-      mk("Save", "note-save", () => { const v = box.value.replace(/\s+/g, " ").trim(); close(); if (v !== (ownRuling ? ownRuling.ruling : "")) saveRuling(hg, v); });
-      if (ownRuling) mk("Remove ruling", "link-btn note-remove", () => { close(); saveRuling(hg, ""); });
-      mk("Cancel", "link-btn", () => { box.value = ownRuling ? ownRuling.ruling : ""; close(); });
-      const hint = document.createElement("span");
-      hint.className = "note-hint";
-      hint.textContent = "Enter saves · kept on this computer, by case";
-      btns.appendChild(hint);
-      box.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") { e.preventDefault(); btns.querySelector(".note-save").click(); }
-        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); box.value = ownRuling ? ownRuling.ruling : ""; close(); }
-      });
-      box.addEventListener("focus", () => { noteEditing = "ruling:" + key; });
-      box.addEventListener("blur", () => { if (noteEditing === "ruling:" + key) noteEditing = ""; });
-      rulingEl.append(head, quick, box, btns);
-      if (others.length) {
-        const h = document.createElement("div");
-        h.className = "ruling-head ruling-others-head";
-        h.textContent = "Other rulings in this case";
-        const ul = document.createElement("ul");
-        ul.className = "ruling-others";
-        for (const o of others) {
-          const li = document.createElement("li");
-          const d = document.createElement("span"); d.className = "ro-day"; d.textContent = rulingLib.dayText(o.day);
-          const m = document.createElement("span"); m.className = "ro-motion"; m.textContent = o.motion || "";
-          const w = document.createElement("span"); w.className = "ro-ruling"; w.textContent = o.ruling;
-          li.append(d, m, w);
-          ul.appendChild(li);
-        }
-        rulingEl.append(h, ul);
-      }
-      rulingEl.addEventListener("click", (e) => e.stopPropagation());
-      openRuling = (focus = true) => {
-        rulingEl.hidden = !rulingEl.hidden;
-        if (rulingEl.hidden) { rulingsOpen.delete(key); noteEditing = ""; return; }
-        if (!rulingEl.isConnected) (noteEl && noteEl.isConnected ? noteEl : row).after(rulingEl);
-        rulingsOpen.add(key);
-        if (focus) setTimeout(() => { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }, 0);
-      };
-      const chipOf = rulingLib.historyChip(rulings, hg);
-      if (chipOf) {
-        const chip = document.createElement("span");
-        chip.className = "ci-rulings-chip";
-        chip.innerHTML = icon("stamp", { size: 12, stroke: 2.2 });
-        chip.append(chipOf.text);
-        chip.title = chipOf.title;
-        chip.setAttribute("role", "button");
-        chip.setAttribute("aria-label", `${chipOf.text} recorded on other hearings in ${hg.caseName}`);
-        chip.addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); openRuling(false); });
-        b.querySelector(".ci-name-line").appendChild(chip);
-      }
-    }
     // A case folder still in Downloads, marked so it is plain which are left
     // to file (the owner: "It should be visually obvious which case folders on
     // the hearings table are in the downloads folder").
@@ -4820,7 +4704,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     // (a click shows them); LEAKS and a new filing always show.
     {
       const line = b.querySelector(".ci-name-line");
-      const tags = [...line.children].filter((c) => /\b(ci-(rulings|motions|also|newfiling|leaks|reset|ready)-(chip|tag))\b/.test(c.className));
+      const tags = [...line.children].filter((c) => /\b(ci-(motions|also|newfiling|leaks|reset|ready)-(chip|tag))\b/.test(c.className));
       const always = (c) => /ci-(leaks|newfiling)-chip/.test(c.className);
       let room = Math.max(0, 2 - tags.filter(always).length);
       const extra = [];
@@ -4838,24 +4722,12 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       }
     }
 
-    // This hearing's ruling, as recorded (Home: ruling history).
-    if (ownRuling) {
-      const t = document.createElement("span");
-      t.className = "ci-ruling";
-      t.textContent = (where.length ? " · " : "") + "Ruling: " + ownRuling.ruling;
-      t.title = `The ruling you recorded for this hearing: ${ownRuling.ruling}\n(click to change it, or to see the case's other rulings)`;
-      if (openRuling) {
-        t.setAttribute("role", "button");
-        t.addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); openRuling(); });
-      }
-      b.querySelector(".ci-where").appendChild(t);
-    }
     // Marked done: how long its case folder was worked ("Home: time per case").
     const took = tookOf(it);
     if (took) {
       const t = document.createElement("span");
       t.className = "ci-took";
-      t.textContent = (where.length || ownRuling ? " · " : "") + took.text;
+      t.textContent = (where.length ? " · " : "") + took.text;
       t.title = took.title;
       b.querySelector(".ci-where").appendChild(t);
     }
@@ -4952,11 +4824,10 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       if (hearingLib.ecourtUrlOf(hg)) add(ecourtButton(hg));
       else { const gap = document.createElement("span"); gap.className = "ht-slot-empty"; gap.setAttribute("aria-hidden", "true"); bar.appendChild(gap); }
       const editable = sheet.state === "ok" || sheet.state === "error";
-      // No Add note and no Ruling button here (the owner, 2026-12-14: the
-      // Add note button "seems redundant with the existing note" and "I don't
-      // like the Ruling button"): the row's sticky note is the one way to a
-      // note, and a ruling is asked for when the hearing is marked done and
-      // changed from the ruling written on the row.
+      // No Add note button here (the owner, 2026-12-14: it "seems redundant
+      // with the existing note"): the row's sticky note is the one way to a
+      // note. No ruling of any kind either (the owner, 2026-12-14 cut the
+      // button; 2026-12-18 the whole ruling history: "I don't need it").
       add(r && !r.locked && showClaudeButton() ? claudeButton(hg, r) : null);
       const own = controls && r && !r.locked;
       if (own && canOpenWord() && caseLib.wordDocs(r.listing).length) add(wordButton(r));
@@ -4993,7 +4864,6 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     listEl.appendChild(row);
     // The note's panel is in the list only while it is open.
     if (noteEl && !noteEl.hidden) listEl.appendChild(noteEl);
-    if (rulingEl && !rulingEl.hidden) listEl.appendChild(rulingEl);
   }
   fitColumns(listEl);
   if (shownAll.length > HEARING_ROWS_MAX) empty(`And ${shownAll.length - HEARING_ROWS_MAX} more in the sheet.`);
