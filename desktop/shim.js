@@ -408,11 +408,14 @@
         </div>
         <div class="pa-src-note" hidden></div>
       </div>`;
-    // At the foot of Home's Folders sidebar where Home has one (its
-    // #home-foot), else beside the help, as before.
+    // At the top of Home where Home has a place for it (#home-updates, the
+    // owner, 2026-12-18), else at the foot of its Folders sidebar (#home-foot),
+    // else beside the help, as before.
+    const top = document.getElementById("home-updates");
     const foot = document.getElementById("home-foot");
     const more = home.querySelector(".home-more");
-    if (foot) foot.insertBefore(box, foot.firstChild);
+    if (top) top.appendChild(box);
+    else if (foot) foot.insertBefore(box, foot.firstChild);
     else if (more) home.insertBefore(box, more); else home.appendChild(box);
 
     const $ = (sel) => box.querySelector(sel);

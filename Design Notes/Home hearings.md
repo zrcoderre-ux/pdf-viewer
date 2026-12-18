@@ -514,6 +514,8 @@ up whatever the pill beside them. ## The background refresh, and the bar's butto
   sidebar, holds PDF+'s version, Check for updates and App files (the shim puts
   `.pdfplus-about` there; `footAbout` moves it there from where an older shim put
   it) and How Home's lists work, which opens as a panel beside the sidebar.
+  (Since 2026-12-18 the version, Check for updates and App files stand at the
+  top instead; see below.)
 - The owner: "Let's add integration with my Claude extension too ... press a
   button to open the options tab and have it automatically bring the hearing date
   and files up for me while I select the workflow run" ... "make sure that I can
@@ -1639,3 +1641,11 @@ every tag but LEAKS and the new-filing flag; tool buttons are 12px; the spec's
 three steps went in one pull request, not three branches. Tests:
 `test-hearing-sheet.mjs` part 6a (the rule, the goal line, the gap) and the
 browser parts; `test-workup-button.mjs` opens Hooli's buttons with a click.
+- The owner, 2026-12-18: "move the check for updates button to the top so I
+  don't have to scroll down looking for it" (with the Folders sidebar hidden
+  most of the time, its foot sat under the hearings). `#home-updates`, at the
+  top of Home's work area above the hearings, holds `.pdfplus-about` (version,
+  Check for updates, App files) in one slim line; a release found opens its
+  card under it. The shim puts it there, and `footAbout` moves it there from
+  `#home-foot` or wherever an older shim put it. How Home's lists work stays in
+  `#home-foot`.
