@@ -112,7 +112,7 @@ export function caseWindowKey(h) {
 // yet, opens it in the window one of those chats is open in (the owner,
 // 2026-11-25: "a later E-court click should open in that existant window if
 // it is still open" … "Only if that specific case rune is still open").
-export function caseWindowUrl(url, h, chats = []) {
+export function caseWindowUrl(url, h, chats = [], { docs = false } = {}) {
   const key = caseWindowKey(h);
   if (!key || !isWebLink(url)) return String(url || "");
   try {
@@ -120,7 +120,7 @@ export function caseWindowUrl(url, h, chats = []) {
     const own = u.hash.replace(/^#/, "");
     const chat = [...new Set((chats || []).map((c) => String(c || "").split("#")[0]).filter((c) => /^https:\/\/claude\.ai\/./i.test(c)))].slice(0, 3)
       .map((c) => "&chat=" + encodeURIComponent(c)).join("");
-    u.hash = CASE_WINDOW_MARK + encodeURIComponent(key) + chat + (own ? "&then=" + encodeURIComponent(own) : "");
+    u.hash = CASE_WINDOW_MARK + encodeURIComponent(key) + chat + (docs ? "&docs=1" : "") + (own ? "&then=" + encodeURIComponent(own) : "");
     return u.href;
   } catch { return String(url); }
 }
