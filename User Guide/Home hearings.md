@@ -28,6 +28,7 @@ out of the list. **Show done and off** brings them back, struck through.
 
 A hearing with no case folder says **Not downloaded**. Click that tag to open
 the case in eCourt to download it; the row's buttons need not be opened first.
+E-Court Suite then presses its **Documents** button there for you.
 
 ## Done, Off calendar and On calendar
 

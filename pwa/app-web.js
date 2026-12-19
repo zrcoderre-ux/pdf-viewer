@@ -4103,12 +4103,14 @@ function addWorkupButton(hg, slot, make) {
   });
 }
 
-function openEcourt(hg) {
+function openEcourt(hg, { docs = false } = {}) {
   const url = hearingLib.ecourtUrlOf(hg);
   if (!url) return;
   // Marked with its case: E-Court Suite puts it in the window the case's
   // Claude chat is in, if one is open (hearing-sheet.js caseWindowUrl).
-  window.open(hearingLib.caseWindowUrl(url, hg, caseRunChats(hg)), "_blank", "noopener");
+  // `docs`: E-Court Suite presses its Documents button there once the page is
+  // up (from "Not downloaded").
+  window.open(hearingLib.caseWindowUrl(url, hg, caseRunChats(hg), { docs }), "_blank", "noopener");
 }
 /** The chats of a case's recent Claude runs (newest first), for its eCourt link (caseWindowUrl). */
 function caseRunChats(hg) {
@@ -5026,8 +5028,8 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       pill.classList.add("ci-status-link");
       pill.setAttribute("role", "button");
       pill.tabIndex = 0;
-      pill.title += "\nClick to open the case in eCourt.";
-      const go = (e) => { e.stopPropagation(); e.preventDefault(); openEcourt(hg); };
+      pill.title += "\nClick to open the case in eCourt; E-Court Suite presses its Documents button there.";
+      const go = (e) => { e.stopPropagation(); e.preventDefault(); openEcourt(hg, { docs: true }); };
       pill.addEventListener("click", go);
       pill.addEventListener("dblclick", (e) => e.stopPropagation());
       pill.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") go(e); });

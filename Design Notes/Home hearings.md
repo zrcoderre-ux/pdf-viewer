@@ -1664,6 +1664,14 @@ browser parts; `test-workup-button.mjs` opens Hooli's buttons with a click.
   tag goes to eCourt. Zip in Downloads and Files in Downloads are left as they
   were: the case is downloaded there, only not extracted. Test:
   `test-not-downloaded-ecourt.mjs`.
+- The owner, 2026-12-19: "When I open ecourt with the not downloaded button it
+  should automatically trigger the e-court documents button". The tag's link
+  carries `&docs=1` in the case-window mark (`caseWindowUrl(…, { docs: true })`;
+  the eCourt button's link does not). E-Court Suite's case-window background
+  notes the tab, and the first case page it shows with the Documents button
+  presses it once, 1.5 s after load, within ten minutes (room for a sign-in).
+  That press only opens: where every relevant paper is already open it closes
+  nothing (`openOnly`). Needs E-Court Suite 3.49.57 or later.
 
 ## Follow-up to the hearing list rework (2026-12-18)
 

@@ -132,6 +132,7 @@ try {
   const opened = await page.evaluate(() => window.__opened);
   check("one eCourt page opened", opened.length, 1);
   check("its case's page", /civil\.lacourt\.org.*caseNumber=/.test(opened[0] || "") && opened[0].includes({ Hooli: "25STCV02020", Vandelay: "24STCV09090", Wonka: "22STCV03131" }[pick]), true);
+  check("marked for the Documents button", /#pdfplus-case=[^&]+&docs=1/.test(opened[0] || ""), true);
   check("buttons still closed", await rowOf(pick).locator(".hearing-tools").count(), 0);
   console.log("2. a downloaded case's tag opens nothing");
   await page.evaluate(() => { window.__opened = []; });
