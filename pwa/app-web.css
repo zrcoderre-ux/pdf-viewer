@@ -1676,3 +1676,22 @@ body { font-variant-numeric: tabular-nums; }
   .home-app #hearings .hearing-tools, .home-app #hearings .hearing-gap { padding-left: 16px; }
   .home-app #hearings .hearing-tools .ht-end { margin-left: 0; }
 }
+
+/* Cases with no hearing date, added by number (viewer/undated-cases.js). */
+.home-form-dialog select { height: 32px; padding: 0 6px; border: 1px solid var(--c-border-strong); border-radius: 6px; background: var(--c-bg, transparent); color: var(--c-text); font: inherit; font-size: 14px; }
+.home-undated .uc-row { display: flex; align-items: flex-start; gap: 14px; padding: 11px 16px; border-bottom: 1px solid var(--c-border); }
+.home-undated .uc-row:last-child { border-bottom: none; }
+.home-undated .uc-row.done { opacity: 0.55; }
+.home-undated .uc-num { flex: none; width: var(--num-w, 9.5em); padding-top: 1px; color: var(--c-text-2); font-family: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.9em; font-variant-numeric: tabular-nums; }
+.home-undated .uc-main { flex: 1; min-width: 0; display: grid; gap: 5px; }
+.home-undated .uc-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-undated .uc-waiting .uc-name, .home-undated .uc-missing .uc-name, .home-undated .uc-failed .uc-name, .home-undated .uc-signin .uc-name { color: var(--c-text-2); font-weight: 400; font-style: italic; }
+.home-undated .uc-tags { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+.home-undated .uc-tags:empty { display: none; }
+.home-undated .uc-tags > span { padding: 1px 7px; border: 1px solid var(--c-border-strong); border-radius: 4px; color: var(--c-text-2); white-space: nowrap; }
+.home-undated .uc-kind { color: var(--c-text) !important; }
+.home-undated .uc-paper.tone-ok { color: var(--c-ok, #1f7a4d) !important; border-color: var(--c-ok-line, currentColor) !important; }
+.home-undated .uc-paper.tone-warn, .home-undated .uc-hearing { color: var(--c-warn, #d97706) !important; border-color: currentColor !important; }
+.home-undated .uc-note { font-size: 12px; color: var(--c-text-2); }
+.home-undated .uc-btns { flex: none; display: flex; gap: 4px; }
+.home-undated .uc-btns .ci-ecourt { margin: 0; }

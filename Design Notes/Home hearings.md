@@ -1759,3 +1759,40 @@ the sheet. "note" (only Does left) still counts as entered. An OSC E-Court
 Suite has not reported is left as it was (ready, no dates): whether default
 was entered is not known there.
 
+
+## Cases with no hearing date, added by number (2026-12-18)
+
+The owner: "Add the ability to add a case by case number, these are for when
+tings don't have ahearing date, usually a minor's compromise application or
+good faith settlement application. It should then pull the case info from
+ecourt by searching for that case number."
+
+- **Add case…** (Hearings head, `addUndatedDialog`) takes the case number,
+  what it waits on (Minor's compromise, Good faith settlement, Other) and an
+  optional eCourt address. The list is kept on this computer
+  (`localStorage` `pdfplusUndatedCases`, `viewer/undated-cases.js`), not in
+  the hearings sheet: a row there with no date takes the date above it.
+- **E-Court Suite looks it up.** `writeSheetHearings` adds the list to
+  `PDF+ Hearings Sheet.json` as `cases` (`casesForFile`: not done; `caseId`
+  where a pasted link gives one); with no sheet read, the file's own
+  hearings stand. Add case then opens `LOOKUP_URL`
+  (`https://civil.lacourt.org/#lac-lookup-cases`), whose tab E-Court Suite
+  uses to read only these cases and closes; its hourly refresh reads each
+  again every 3 hours. It finds the case by a known id, else eCourt's own
+  search, and writes into `E-Court Briefing Status.json` `cases`: the name,
+  the latest petition or application of the kind, any opposition or
+  objection since and a reply after that, a hearing set, and the latest five
+  filings (`lookupCase` in E-Court's `lib/case-status.js`).
+- **No hearing date** (`#undated`, under the hearings, `renderUndated`,
+  `caseView`): each case's number, name, kind and papers; a hearing eCourt
+  has set since in amber; the latest filings on hover. eCourt, Link eCourt
+  page (where the search did not find it, or before any answer), Done (to
+  the foot, no longer looked up) and Remove. Look up again asks at once.
+- **Not known yet:** eCourt's search page was never seen from here, so the
+  search is found on the page (`caseSearchFields`: a field named or
+  labelled for the case number, else a search form) and its answer read for
+  a case link naming the number. Where it finds nothing the console says
+  what it tried (`[LACourt] case lookup`), and a pasted link always works.
+  The case's folder is not matched to these rows.
+
+Test: `test-undated-cases.mjs`.

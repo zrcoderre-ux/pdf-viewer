@@ -1,0 +1,190 @@
+// Tests for the cases Home lists with no hearing date, added by number
+// (viewer/undated-cases.js; pwa/app-web.js, "Home: cases with no hearing
+// date"). The owner (2026-12-18): "Add the ability to add a case by case
+// number, these are for when tings don't have ahearing date, usually a
+// minor's compromise application or good faith settlement application. It
+// should then pull the case info from ecourt by searching for that case number."
+//
+//   1. the list: numbers read as eCourt writes them, no case twice, a link
+//      kept only where it is a case page's;
+//   2. what goes to E-Court Suite (`cases`) and how its answer reads;
+//   3. Home: Add case writes the number into PDF+ Hearings Sheet.json beside
+//      the sheet's hearings, opens the lookup page, and lists the case under
+//      No hearing date as E-Court Suite read it; Done and Remove.
+//
+// Run: node test-undated-cases.mjs   (from the repo root). Part 3 needs
+// Playwright (/opt/node-tools), Chromium (/opt/pw-browsers/chromium),
+// python3 with openpyxl, bash and a free port in 8200-8260, and is skipped
+// where any is missing. Every word is invented. With UNDATED_SHOT_DIR=<dir>
+// it saves pictures of Home there, dark and light.
+
+import { spawn, execFileSync } from "node:child_process";
+import os from "node:os";
+import fs from "node:fs";
+import net from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import * as U from "./viewer/undated-cases.js";
+
+const REPO = path.dirname(fileURLToPath(import.meta.url));
+const SHOTS = process.env.UNDATED_SHOT_DIR || "";
+let fails = 0, passes = 0;
+function check(label, got, want) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (ok) passes++; else fails++;
+  console.log(`  ${ok ? "PASS" : "FAIL"}  ${label}`);
+  if (!ok) { console.log(`        got : ${JSON.stringify(got)}`); console.log(`        want: ${JSON.stringify(want)}`); }
+}
+
+console.log("1. the list");
+check("number tidied", U.normCaseNumber(" 24stcv-01234 "), "24STCV01234");
+check("older number", U.normCaseNumber("BC123456"), "BC123456");
+check("not a number", U.normCaseNumber("Doe v. Roe"), "");
+let r = U.addCase([], { caseNumber: "24stcv01234", kind: "minor" }, 5);
+check("added", r, { list: [{ caseNumber: "24STCV01234", kind: "minor", added: 5, url: "", done: 0 }], error: "" });
+check("not twice", U.addCase(r.list, { caseNumber: "24STCV01234" }).error, "24STCV01234 is already on the list.");
+check("bad number said", !!U.addCase([], { caseNumber: "hello" }).error, true);
+check("a link that is no case page refused", !!U.addCase([], { caseNumber: "24STCV01234", url: "https://civil.lacourt.org/ecourt/ecms/agenda" }).error, true);
+check("parse drops junk and doubles", U.parseList(JSON.stringify([{ caseNumber: "24STCV01234", kind: "gfs" }, { caseNumber: "24stcv01234" }, { caseNumber: "x" }, null])).map((c) => c.caseNumber + ":" + c.kind), ["24STCV01234:gfs"]);
+check("parse of nothing", U.parseList(null), []);
+
+console.log("2. E-Court Suite's side");
+const list = [
+  { caseNumber: "24STCV01234", kind: "minor", added: 1, url: "", done: 0 },
+  { caseNumber: "25STCV05555", kind: "gfs", added: 2, url: "https://civil.lacourt.org/ecourt/ecms/case?id=4242", done: 0 },
+  { caseNumber: "23STCV07777", kind: "", added: 3, url: "", done: 9 },
+];
+check("cases for the file (done left out, id from a link)", U.casesForFile(list), [{ caseNumber: "24STCV01234", kind: "minor" }, { caseNumber: "25STCV05555", kind: "gfs", caseId: "4242" }]);
+const ok = { caseNumber: "24STCV01234", state: "ok", caseId: "999", url: "https://civil.lacourt.org/ecourt/ecms/case?id=999", name: "JANE DOE, a minor vs RICHARD ROE",
+  petition: { name: "Petition to Approve Compromise of Minor", filed: "2026-11-03" }, opposition: null, reply: null, hearings: [], latest: [{ name: "Petition to Approve Compromise of Minor", filed: "2026-11-03" }], at: 7 };
+check("not answered yet", U.caseView(list[0], undefined).state, "waiting");
+let v = U.caseView(list[0], ok);
+check("read", [v.state, v.name, v.papers.map((p) => `${p.label}: ${p.text}`)], ["ok", "JANE DOE, a minor vs RICHARD ROE", ["Petition: Filed 11/3", "Opposition: None"]]);
+v = U.caseView(list[0], Object.assign({}, ok, { opposition: { name: "Objection", filed: "2026-11-20" }, hearings: [{ type: "Hearing on Petition", day: "2027-01-15" }] }));
+check("an opposition and a hearing set", [v.papers.map((p) => `${p.label}: ${p.text}`), v.hearing], [["Petition: Filed 11/3", "Opposition: Filed 11/20", "Reply: None"], "Hearing set 1/15: Hearing on Petition"]);
+check("nothing on the docket", U.caseView(list[0], Object.assign({}, ok, { petition: null })).papers.map((p) => `${p.label}: ${p.text}`), ["Minor's compromise: Not on the docket"]);
+check("not found", U.caseView(list[0], { caseNumber: "24STCV01234", state: "notfound" }).state, "missing");
+check("a link pasted since the look waits for the next", U.caseView(list[1], Object.assign({}, ok, { caseNumber: "25STCV05555", caseId: "1" })).state, "waiting");
+check("lookups by number", [...U.lookupsOf({ cases: [ok, { caseNumber: "junk" }] }).keys()], ["24STCV01234"]);
+
+// ---- 3. Home -------------------------------------------------------------
+const PW = "/opt/node-tools/node_modules/playwright/index.mjs";
+const CHROME = "/opt/pw-browsers/chromium";
+let why = "";
+if (!fs.existsSync(PW)) why = "Playwright is not installed";
+else if (!fs.existsSync(CHROME)) why = "Chromium is not installed";
+else { try { execFileSync("python3", ["-I", "-c", "import openpyxl"], { stdio: "ignore" }); } catch { why = "python3 with openpyxl is not available"; } }
+const portFree = (p) => new Promise((res) => { const s = net.createServer(); s.once("error", () => res(false)); s.once("listening", () => s.close(() => res(true))); s.listen(p, "127.0.0.1"); });
+let port = 0;
+if (!why) { for (let p = 8200; p <= 8260; p++) if (await portFree(p)) { port = p; break; } if (!port) why = "no free port"; }
+if (why) console.log(`3. SKIP: ${why}`);
+else {
+  console.log("3. Home");
+  const { launchBrowser } = await import("./browser-for-tests.mjs");
+  const { chromium } = await import(PW);
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "undated-"));
+  execFileSync("bash", [path.join(REPO, "pwa", "build-site.sh"), path.join(out, "site")], { stdio: "ignore" });
+  const srv = spawn("python3", ["-m", "http.server", String(port), "--bind", "127.0.0.1"], { cwd: path.join(out, "site"), stdio: "ignore" });
+  for (let k = 0; k < 80; k++) {
+    const up = await new Promise((res) => { const c = net.connect(port, "127.0.0.1", () => { c.end(); res(true); }); c.on("error", () => res(false)); });
+    if (up) break;
+    await new Promise((res) => setTimeout(res, 100));
+  }
+  const sheetPath = path.join(out, "Hearings.xlsx");
+  execFileSync("python3", ["-I", "-c", `
+import sys, datetime, openpyxl
+wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Hearings"
+ws.append(["Date", "Motion Type", "Case Name", "Date Submitted"])
+d = datetime.date.today() + datetime.timedelta(days=2)
+ws.append([d, "Demurrer", "25STCV01234 Roe v. Initech", None])
+ws.cell(row=2, column=1).number_format = "m/d/yyyy"
+ws.cell(row=2, column=3).hyperlink = "https://civil.lacourt.org/ecourt/ecms/case?id=777"
+wb.save(sys.argv[1])
+`, sheetPath]);
+  const SHEET = Array.from(fs.readFileSync(sheetPath));
+  const BRIEF = JSON.stringify({ version: 1, written: Date.now(), entries: [], refresh: null, calendar: null,
+    cases: [Object.assign({}, ok, { opposition: { name: "Objection to Petition", filed: "2026-11-20" } }), { caseNumber: "25STCV05555", kind: "gfs", state: "notfound", at: 8 }] });
+  const browser = await launchBrowser(chromium, CHROME);
+  try {
+    for (const theme of ["dark", "light"]) {
+      const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.addInitScript((theme) => {
+        window.showOpenFilePicker = async () => [window.__sheet];
+        window.showDirectoryPicker = async () => window.__downloads;
+        window.__opened = [];
+        window.open = (u) => { window.__opened.push(String(u)); return null; };
+        try { localStorage.setItem("pdfViewerTheme", theme); } catch { /* ok */ }
+      }, theme);
+      await page.goto(`http://127.0.0.1:${port}/index.html`);
+      await page.waitForSelector("#hearings-link", { state: "attached" });
+      await page.evaluate(async ({ SHEET, BRIEF }) => {
+        const top = await navigator.storage.getDirectory();
+        try { await top.removeEntry("Undated Home", { recursive: true }); } catch { /* none yet */ }
+        const root = await top.getDirectoryHandle("Undated Home", { create: true });
+        const put = async (d, name, data) => { const w = await (await d.getFileHandle(name, { create: true })).createWritable(); await w.write(data); await w.close(); };
+        await put(root, "Hearings.xlsx", new Uint8Array(SHEET));
+        const dl = await root.getDirectoryHandle("Downloads", { create: true });
+        await put(dl, "E-Court Briefing Status.json", BRIEF);
+        window.__sheet = await root.getFileHandle("Hearings.xlsx");
+        window.__downloads = dl;
+      }, { SHEET, BRIEF });
+      await page.evaluate(() => document.getElementById("case-downloads").click());
+      await page.waitForTimeout(500);
+      await page.evaluate(() => document.getElementById("hearings-link").click());
+      await page.waitForSelector(".hearing-row", { timeout: 20000 });
+      const add = async (num, kind) => {
+        await page.click("#undated-add");
+        await page.fill(".home-form-dialog input[name=caseNumber]", num);
+        await page.selectOption(".home-form-dialog select[name=kind]", kind);
+        await page.click(".home-form-dialog .hf-ok");
+        await page.waitForTimeout(700);
+      };
+      if (theme === "dark") {
+        check("No hearing date hidden while empty", await page.locator("#undated").isHidden(), true);
+        await page.click("#undated-add");
+        await page.fill(".home-form-dialog input[name=caseNumber]", "not one");
+        await page.click(".home-form-dialog .hf-ok");
+        check("a bad number is said in the form", (await page.locator(".home-form-dialog .hf-say").textContent()).startsWith("That is not a case number"), true);
+        await page.click(".home-form-dialog .hf-cancel");
+      }
+      await add("24stcv01234", "minor");
+      await add("25STCV05555", "gfs");
+      await page.waitForSelector("#undated .uc-row", { timeout: 10000 });
+      if (theme === "dark") {
+        const file = await page.evaluate(async () => JSON.parse(await (await (await window.__downloads.getFileHandle("PDF+ Hearings Sheet.json")).getFile()).text()));
+        check("the file carries the cases", file.cases, [{ caseNumber: "24STCV01234", kind: "minor" }, { caseNumber: "25STCV05555", kind: "gfs" }]);
+        check("…beside the sheet's hearings", file.hearings.map((h) => h.caseId), ["777"]);
+        check("the lookup page opened", (await page.evaluate(() => window.__opened)).filter((u) => u === U.LOOKUP_URL).length, 2);
+        const rows = await page.locator("#undated .uc-row").evaluateAll((els) => els.map((e) => [e.querySelector(".uc-num").textContent, e.querySelector(".uc-name").textContent, [...e.querySelectorAll(".uc-tags > span")].map((s) => s.textContent)]));
+        check("rows as read", rows, [
+          ["24STCV01234", "JANE DOE, a minor vs RICHARD ROE", ["Minor's compromise", "Petition: Filed 11/3", "Opposition: Filed 11/20", "Reply: None"]],
+          ["25STCV05555", "Not found on eCourt", ["Good faith settlement"]],
+        ]);
+        check("eCourt button on the case found", await page.locator("#undated .uc-row").first().locator(".ci-ecourt[aria-label=eCourt]").count(), 1);
+        check("Link eCourt page on the one not found", await page.locator("#undated .uc-row").nth(1).locator(".ci-ecourt-link").count(), 1);
+      }
+      if (SHOTS) { await page.locator("#undated").scrollIntoViewIfNeeded(); await page.mouse.move(5, 5); await page.waitForTimeout(200); await page.screenshot({ path: path.join(SHOTS, `No hearing date (${theme}).png`) }); }
+      if (theme === "dark") {
+        await page.locator("#undated .uc-row").first().locator(".uc-done").click();
+        await page.waitForTimeout(500);
+        check("Done goes to the foot", await page.locator("#undated .uc-row .uc-num").allTextContents(), ["25STCV05555", "24STCV01234"]);
+        await page.locator("#undated .uc-row").first().locator(".uc-remove").click();
+        await page.waitForTimeout(500);
+        check("Remove", await page.locator("#undated .uc-row .uc-num").allTextContents(), ["24STCV01234"]);
+        await page.locator("#undated .uc-row").first().locator(".uc-remove").click();
+        await page.waitForTimeout(500);
+        check("hidden once empty", await page.locator("#undated").isHidden(), true);
+      }
+      check(`no page error (${theme})`, errors, []);
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+    srv.kill();
+  }
+}
+console.log(`\n${passes} passed, ${fails} failed`);
+process.exit(fails ? 1 : 0);
