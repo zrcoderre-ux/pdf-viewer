@@ -1392,7 +1392,9 @@ export function hearingForPlace(hearings, place, now) {
 export const BRIEFING_FILE = "E-Court Briefing Status.json";
 
 /**
- * The whole file: { entries, refresh, calendar } — calendar is the next ten
+ * The whole file: { entries, refresh, calendar, cases } — cases are the
+ * cases Home added by number alone, as E-Court Suite read them
+ * (undated-cases.js); calendar is the next ten
  * court days' agendas as Copy All would copy them (calendar-sync.js reads it),
  * or null; refresh is how E-Court Suite's last
  * background or asked-for check went ({ at, state: "running" | "done" |
@@ -1404,7 +1406,9 @@ export function parseBriefingFile(text) {
   try { data = JSON.parse(String(text || "")); } catch { data = null; }
   const refresh = data && data.refresh && typeof data.refresh === "object" && typeof data.refresh.at === "number" ? data.refresh : null;
   const cal = data && data.calendar && typeof data.calendar === "object" && Array.isArray(data.calendar.days) ? data.calendar : null;
-  return { entries: parseBriefing(text), refresh, calendar: cal };
+  // The cases Home added by number, as E-Court Suite looked them up (undated-cases.js).
+  const cases = data && Array.isArray(data.cases) ? data.cases.filter((c) => c && typeof c === "object") : [];
+  return { entries: parseBriefing(text), refresh, calendar: cal, cases };
 }
 
 /** How the last check went, as Home's summary says it: { text, tone ("ok" | "warn" | "run"), title }, or null. */

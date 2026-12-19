@@ -12,6 +12,7 @@
 
 import { icon, hydrateIcons } from "./viewer/icons.js";
 import { createSplit } from "./viewer/split-view.js";
+import * as undatedLib from "./viewer/undated-cases.js";
 
 const tabsEl = document.getElementById("tabs");
 const viewsEl = document.getElementById("tab-views");
@@ -1610,12 +1611,14 @@ async function renderCaseFoldersNow() {
   const sheet = await loadSheet();
   const hv = await hearingItems(rows, sheet, dl, dlState, now);
   switchData = { hearings: sheet.hearings, items: hv.items, places: hv.places || [], sheetState: sheet.state };
-  hv.briefing = dlState === "ok" && sheet.hearings.length ? await readBriefing(dl) : { entries: [], at: 0, none: true };
+  hv.briefing = dlState === "ok" && (sheet.hearings.length || undatedList().length) ? await readBriefing(dl) : { entries: [], at: 0, none: true };
   // A hearing the sheet gives no link: one from another row of its case, or
   // the calendar E-Court Suite read (fillEcourtLinks), for its eCourt button.
   hearingLib.fillEcourtLinks(sheet.hearings, hv.briefing && !hv.briefing.none ? hv.briefing.calendar : null);
   // The hearings for E-Court Suite to check on each case's Hearings tab (moved, off).
-  if (dlState === "ok" && sheet.state === "ok") { try { await writeSheetHearings(dl, sheet.hearings, now); } catch (e) { console.warn("sheet hearings", e); } }
+  // …and the cases added by number alone, for it to look up (undated-cases.js).
+  sheetHearingsNow = sheet.state === "ok" ? sheet.hearings : null;
+  if (dlState === "ok" && (sheet.state === "ok" || undatedList().length || sheetHearingsSaid)) { try { await writeSheetHearings(dl, sheetHearingsNow, now); } catch (e) { console.warn("sheet hearings", e); } }
   // The Claude extension's workflow runs (viewer/claude-runs.js).
   // Read either way (the eCourt link still names the case's chats); shown
   // only where Claude runs are not hidden.
@@ -1674,6 +1677,7 @@ async function renderCaseFoldersNow() {
   renderTree(dl, dlState);
   showFoldersList(hv.items);
   try { await renderHearings(sheet, hv, dlState, now, line); } catch (e) { console.warn(e); }
+  try { renderUndated(hv.briefing, dlState, now); } catch (e) { console.warn("undated cases", e); }
   // Hidden where every folder is on a hearing's row; listed as before where no sheet is linked.
   section.hidden = !shown.length && sheet.state !== "none";
   const head = section.querySelector("h2");
@@ -1821,7 +1825,17 @@ function homeForm(title, note, fields, okText) {
     const lab = document.createElement("label");
     const sp = document.createElement("span");
     sp.textContent = f.label;
-    const inp = document.createElement("input");
+    let inp;
+    if (f.type === "select") {
+      inp = document.createElement("select");
+      inp.name = f.name;
+      for (const o of f.options || []) { const op = document.createElement("option"); op.value = o.value; op.textContent = o.label; inp.appendChild(op); }
+      inp.value = f.value || "";
+      lab.append(sp, inp);
+      box.appendChild(lab);
+      continue;
+    }
+    inp = document.createElement("input");
     inp.name = f.name; inp.type = f.type || "text"; inp.value = f.value || "";
     if (f.placeholder) inp.placeholder = f.placeholder;
     if (f.min) inp.min = f.min;
@@ -2005,7 +2019,7 @@ async function readBriefing(dl) {
     const key = `${f.size}|${f.lastModified}`;
     if (!briefingSeen || briefingSeen.key !== key) {
       const parsed = hearingLib.parseBriefingFile(await f.text());
-      briefingSeen = { key, entries: parsed.entries, refresh: parsed.refresh, calendar: parsed.calendar, at: f.lastModified };
+      briefingSeen = { key, entries: parsed.entries, refresh: parsed.refresh, calendar: parsed.calendar, cases: parsed.cases, at: f.lastModified };
     }
     return briefingSeen;
   } catch { return briefingSeen || { entries: [], at: 0, none: true }; }
@@ -2336,6 +2350,154 @@ document.getElementById("briefing-refresh")?.addEventListener("click", () => {
   try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {}); } catch { /* none */ }
   shellToast("E-Court Suite is reading eCourt in Chrome: the next ten court days' calendar, and the briefing. Home shows it as soon as it is done.", 6000);
 });
+
+// ---- Home: cases with no hearing date ---------------------------------------
+//
+// The owner (2026-12-18): "Add the ability to add a case by case number,
+// these are for when tings don't have ahearing date, usually a minor's
+// compromise application or good faith settlement application. It should
+// then pull the case info from ecourt by searching for that case number."
+// Add case (by Refresh from eCourt) takes the number; the list is kept on
+// this computer and handed to E-Court Suite with the sheet's hearings
+// (writeSheetHearings), which finds the case in eCourt and reports its name,
+// the petition or application, any opposition and reply since, and a hearing
+// if one has been set (viewer/undated-cases.js). The list stands under the
+// hearings, "No hearing date".
+const undatedList = () => { try { return undatedLib.parseList(localStorage.getItem(undatedLib.UNDATED_KEY)); } catch { return []; } };
+function saveUndated(list) {
+  try { localStorage.setItem(undatedLib.UNDATED_KEY, JSON.stringify(list)); } catch { /* full: kept for this look only */ }
+  undatedShown = "";
+}
+let undatedShown = "";
+/** Hand the list to E-Court Suite and have it look the cases up now (an eCourt page it knows, in Chrome). */
+async function askLookup() {
+  const dl = await downloadsDir();
+  if (!dl || !(await permitted(dl, "readwrite", true))) {
+    shellToast("Link Downloads first: E-Court Suite reads the case numbers from a file there.", 6000);
+    return false;
+  }
+  try { await writeSheetHearings(dl, sheetHearingsNow, Date.now()); }
+  catch (e) { shellToast(`The case list could not be written to Downloads: ${(e && e.message) || e}`, 7000); return false; }
+  window.open(undatedLib.LOOKUP_URL, "_blank", "noopener");
+  return true;
+}
+function addUndatedDialog() {
+  const f = homeForm("Add a case with no hearing date",
+    "Type the case number. E-Court Suite looks the case up on eCourt (in Chrome, with your eCourt sign-in) and brings back its name, the petition or application, and any opposition or reply filed since.",
+    [{ name: "caseNumber", label: "Case number", value: "", placeholder: "24STCV01234" },
+      { name: "kind", label: "Waiting on", type: "select", value: "minor", options: undatedLib.KINDS.map((k) => ({ value: k.id, label: k.label })) },
+      { name: "url", label: "eCourt address (optional, if the search misses it)", type: "url", value: "", placeholder: "https://civil.lacourt.org/ecourt/ecms/case?id=…" }], "Add");
+  f.form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const res = undatedLib.addCase(undatedList(), { caseNumber: f.val("caseNumber"), kind: f.val("kind"), url: f.val("url") });
+    if (res.error) { f.say(res.error); return; }
+    saveUndated(res.list);
+    f.close();
+    const n = res.list[res.list.length - 1].caseNumber;
+    if (await askLookup()) shellToast(`${n} is on Home under No hearing date. E-Court Suite is looking it up on eCourt in Chrome.`, 6000);
+    renderCaseFolders();
+  });
+}
+document.getElementById("undated-add")?.addEventListener("click", addUndatedDialog);
+document.getElementById("undated-lookup")?.addEventListener("click", async () => {
+  if (await askLookup()) shellToast("E-Court Suite is looking the cases up on eCourt in Chrome. Home shows them as soon as it is done.", 6000);
+});
+function linkUndatedDialog(c) {
+  const f = homeForm(`eCourt page for ${c.caseNumber}`,
+    "Open the case in eCourt, copy the page's address from Chrome, and paste it here. E-Court Suite then reads the case from that page instead of searching.",
+    [{ name: "url", label: "eCourt address", type: "url", value: c.url || "", placeholder: "https://civil.lacourt.org/ecourt/ecms/case?id=…" }], "Link");
+  f.form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const url = f.val("url");
+    if (!undatedLib.caseIdOfLink(url)) { f.say("That is not a case page's address. It reads https://civil.lacourt.org/ecourt/ecms/case?id=…"); return; }
+    saveUndated(undatedList().map((x) => (x.caseNumber === c.caseNumber ? Object.assign({}, x, { url }) : x)));
+    f.close();
+    await askLookup();
+    renderCaseFolders();
+  });
+}
+function renderUndated(briefing, dlState, now) {
+  const section = document.getElementById("undated");
+  const listEl = document.getElementById("undated-list");
+  const addBtn = document.getElementById("undated-add");
+  if (addBtn) addBtn.hidden = dlState === "none";
+  if (!section || !listEl) return;
+  const list = undatedList();
+  const lookups = undatedLib.lookupsOf(briefing && !briefing.none ? briefing : null);
+  const sig = JSON.stringify([list, list.map((c) => lookups.get(c.caseNumber) || null), Math.floor(now / 600000)]);
+  if (sig === undatedShown) return;
+  undatedShown = sig;
+  section.hidden = !list.length;
+  listEl.textContent = "";
+  const open = list.filter((c) => !c.done), done = list.filter((c) => c.done);
+  for (const c of [...open, ...done]) {
+    const v = undatedLib.caseView(c, lookups.get(c.caseNumber));
+    const row = document.createElement("div");
+    row.className = "uc-row" + (c.done ? " done" : "") + " uc-" + v.state;
+    const num = document.createElement("span");
+    num.className = "uc-num";
+    num.textContent = c.caseNumber;
+    const main = document.createElement("div");
+    main.className = "uc-main";
+    const name = document.createElement("div");
+    name.className = "uc-name";
+    name.textContent = v.name || (v.state === "waiting" ? "Looking it up on eCourt…" : "Not found on eCourt");
+    if (v.name) name.title = v.name;
+    const tags = document.createElement("div");
+    tags.className = "uc-tags";
+    if (c.kind) { const k = document.createElement("span"); k.className = "uc-kind"; k.textContent = undatedLib.kindLabel(c.kind); tags.appendChild(k); }
+    for (const p of v.papers) {
+      const t = document.createElement("span");
+      t.className = "uc-paper" + (p.tone ? " tone-" + p.tone : "");
+      t.textContent = `${p.label}: ${p.text}`;
+      if (p.title) t.title = p.title;
+      tags.appendChild(t);
+    }
+    if (v.hearing) { const h = document.createElement("span"); h.className = "uc-hearing"; h.textContent = v.hearing; h.title = "eCourt now has a hearing set in this case: add it to the hearings sheet if it is ours"; tags.appendChild(h); }
+    main.append(name, tags);
+    if (v.note) { const n = document.createElement("div"); n.className = "uc-note"; n.textContent = v.note; main.appendChild(n); }
+    if (v.latest && v.latest.length) row.title = "Latest on the docket:\n" + v.latest.join("\n") + (v.at ? `\n\nRead from eCourt ${new Date(v.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "");
+    const btns = document.createElement("span");
+    btns.className = "uc-btns";
+    if (v.url) {
+      const b = document.createElement("button");
+      b.className = "ci-ecourt";
+      b.title = `Open ${c.caseNumber} in eCourt`;
+      iconise(b, "external", "eCourt");
+      b.addEventListener("click", () => window.open(hearingLib ? hearingLib.caseWindowUrl(v.url, { caseNumber: c.caseNumber, caseName: v.name }) : v.url, "_blank", "noopener"));
+      btns.appendChild(b);
+    }
+    if (v.state === "missing" || (v.state !== "ok" && !c.url)) {
+      const b = document.createElement("button");
+      b.className = "ci-ecourt ci-ecourt-link";
+      iconise(b, "link", "Link eCourt page");
+      b.title = "Paste the case's eCourt address, for when eCourt's search does not find it";
+      b.addEventListener("click", () => linkUndatedDialog(c));
+      btns.appendChild(b);
+    }
+    const doneBtn = document.createElement("button");
+    doneBtn.className = "ci-ecourt uc-done";
+    iconise(doneBtn, c.done ? "undo" : "check", c.done ? "Not done" : "Done");
+    doneBtn.title = c.done ? "Back on the list: E-Court Suite looks it up again" : "Done: kept at the foot of the list, and no longer looked up";
+    doneBtn.addEventListener("click", () => {
+      saveUndated(undatedList().map((x) => (x.caseNumber === c.caseNumber ? Object.assign({}, x, { done: x.done ? 0 : Date.now() }) : x)));
+      renderCaseFolders();
+    });
+    const rm = document.createElement("button");
+    rm.className = "ci-ecourt uc-remove";
+    iconise(rm, "x", "Remove");
+    rm.title = `Take ${c.caseNumber} off this list`;
+    rm.addEventListener("click", () => {
+      const before = undatedList();
+      saveUndated(before.filter((x) => x.caseNumber !== c.caseNumber));
+      renderCaseFolders();
+      shellToast(`${c.caseNumber} taken off the list.`, 5000);
+    });
+    btns.append(doneBtn, rm);
+    row.append(num, main, btns);
+    listEl.appendChild(row);
+  }
+}
 
 // ---- Home: the sidebar's foot, and Check for updates ------------------------
 //
@@ -3061,21 +3223,30 @@ async function writeSheetBytes(h, bytes) {
  * calendar, which moved (and to when) or went off calendar, however far out.
  */
 let sheetHearingsSaid = null;
+let sheetHearingsNow = null; // the sheet's hearings at the last look, null where it was not read
+// The file also carries the cases added on Home by their number alone
+// (undated-cases.js, `cases`). `hearings` null (no sheet read): the file's
+// own hearings stand, so a case added keeps the sheet's list as it was.
 async function writeSheetHearings(dl, hearings, now) {
   if (!calLib) calLib = await import("./viewer/calendar-sync.js");
-  const list = calLib.sheetHearingsList(hearings, now);
-  const body = JSON.stringify(list);
+  const cases = undatedLib.casesForFile(undatedList());
+  let was;
+  const readWas = async () => {
+    if (was === undefined) { try { was = JSON.parse(await (await (await dl.getFileHandle(calLib.SHEET_HEARINGS_FILE)).getFile()).text()); } catch { was = null; } }
+    return was;
+  };
+  const list = hearings ? calLib.sheetHearingsList(hearings, now)
+    : ((await readWas()) && Array.isArray(was.hearings) ? was.hearings : []);
+  const body = JSON.stringify({ hearings: list, cases });
   if (sheetHearingsSaid === body) return;
   if (!(await permitted(dl, "readwrite", false))) return;
   if (sheetHearingsSaid === null) {
     // First look this session: the file as it stands may already say it.
-    try {
-      const was = JSON.parse(await (await (await dl.getFileHandle(calLib.SHEET_HEARINGS_FILE)).getFile()).text());
-      if (was && JSON.stringify(was.hearings) === body) { sheetHearingsSaid = body; return; }
-    } catch { /* none yet */ }
+    const w0 = await readWas();
+    if (w0 && JSON.stringify({ hearings: w0.hearings, cases: w0.cases || [] }) === body) { sheetHearingsSaid = body; return; }
   }
   const w = await (await dl.getFileHandle(calLib.SHEET_HEARINGS_FILE, { create: true })).createWritable();
-  await w.write(JSON.stringify({ version: 1, written: now, hearings: list }, null, 1));
+  await w.write(JSON.stringify({ version: 1, written: now, hearings: list, cases }, null, 1));
   await w.close();
   sheetHearingsSaid = body;
 }
