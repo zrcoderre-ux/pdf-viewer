@@ -136,6 +136,7 @@ wb.save(sys.argv[1])
         window.showOpenFilePicker = async () => [window.__sheet];
         window.showDirectoryPicker = async () => window.__downloads;
         window.__opened = [];
+        window.pdfplusNative = { folderPath: async () => "C:\\Users\\Clerk\\Downloads\\x" };
         window.open = (u) => { window.__opened.push(String(u)); return null; };
         try { localStorage.setItem("pdfViewerTheme", theme); } catch { /* ok */ }
       }, theme);
@@ -187,6 +188,7 @@ wb.save(sys.argv[1])
         check("the lookup page opened", (await page.evaluate(() => window.__opened)).filter((u) => u === U.LOOKUP_URL).length, 3);
         const FOLDER_STATUS = await page.locator("#undated .uc-row").nth(2).locator(".ci-status").textContent();
         check("the case's folder found: not \"Not downloaded\"", FOLDER_STATUS !== "Not downloaded" && FOLDER_STATUS !== "", true);
+        check("Claude run on the case with a folder", await page.locator("#undated .uc-row").evaluateAll((els) => els.map((e) => !!e.querySelector(".ci-claude"))), [false, false, true]);
         check("Open case folder on the case with a folder only", await page.locator("#undated .uc-row").evaluateAll((els) => els.map((e) => !!e.querySelector(".uc-open"))), [false, false, true]);
         check("the folder is not listed again under Case folders", await page.evaluate(() => [...document.querySelectorAll("#cases .case-row, #case-list .case-row")].some((e) => /24STCV01234 Doe Compromise/.test(e.textContent))), false);
         const rows = await page.locator("#undated .uc-row").evaluateAll((els) => els.map((e) => [e.querySelector(".uc-num").textContent, e.querySelector(".uc-name").textContent, e.querySelector(".ci-motion").textContent, [...e.querySelectorAll(".ci-brief .bc")].map((s) => s.textContent), e.querySelector(".ci-status").textContent]));

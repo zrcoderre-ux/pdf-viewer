@@ -1681,7 +1681,7 @@ async function renderCaseFoldersNow() {
   renderTree(dl, dlState);
   showFoldersList(hv.items);
   try { await renderHearings(sheet, hv, dlState, now, line); } catch (e) { console.warn(e); }
-  try { renderUndated(hv.briefing, dlState, now, hv.undated, line); alignUndated(); } catch (e) { console.warn("undated cases", e); }
+  try { renderUndated(hv.briefing, dlState, now, hv.undated, line, hv.runs); alignUndated(); } catch (e) { console.warn("undated cases", e); }
   // Hidden where every folder is on a hearing's row; listed as before where no sheet is linked.
   section.hidden = !shown.length && sheet.state !== "none";
   const head = section.querySelector("h2");
@@ -2450,7 +2450,7 @@ function linkUndatedDialog(c) {
 // "update the layout so that it matches that of a calendeared hearing"): the
 // same columns under the same heads (case number, case, motion, Mot Opp Rep,
 // status) and the same buttons under the row, eCourt first, Done at the end.
-function renderUndated(briefing, dlState, now, folders = new Map(), line = []) {
+function renderUndated(briefing, dlState, now, folders = new Map(), line = [], runs = null) {
   const section = document.getElementById("undated");
   const listEl = document.getElementById("undated-list");
   const addBtn = document.getElementById("undated-add");
@@ -2469,7 +2469,7 @@ function renderUndated(briefing, dlState, now, folders = new Map(), line = []) {
     const said = r ? (r.locked ? LOCKED_STATUS : caseLib.statusText(r.status, now)) : hearingLib.placeText(place, m.older || null);
     return { r, place, folder, said };
   };
-  const sig = JSON.stringify([list, list.map((c) => lookups.get(c.caseNumber) || null), Math.floor(now / 600000), cols,
+  const sig = JSON.stringify([list, list.map((c) => lookups.get(c.caseNumber) || null), Math.floor(now / 600000), cols, runs ? runs.key : "", showClaudeButton(),
     list.map((c) => { const f = folderOf(c); const m = folders.get(c.caseNumber) || {}; return [f.place ? f.place.kind + ":" + f.place.name : "", f.said.text, f.said.tone, f.r ? folderControlsSig(f.r, line) : "", (m.pins || []).map((n) => n.doc + ":" + n.page + ":" + n.text).join("~")].join("|"); })]);
   if (sig === undatedShown) return;
   // Not redrawn under a note being written; it is once the note is closed.
@@ -2496,6 +2496,9 @@ function renderUndated(briefing, dlState, now, folders = new Map(), line = []) {
   let alt = false;
   for (const c of [...open, ...done]) {
     const v = undatedLib.caseView(c, lookups.get(c.caseNumber));
+    // The case as a hearing would carry it, for the Claude run and its column
+    // (no hearing date: the run's date is left for the owner to fill).
+    const hgOf = { caseNumber: c.caseNumber, caseName: v.name || c.caseNumber, motion: undatedLib.motionOf(c, lookups.get(c.caseNumber)), date: 0, url: v.url || "" };
     const row = el("div", "case-row hearing-row pinned uc-row uc-" + v.state + (c.done ? " mark-done done" : "") + (alt ? " alt" : ""));
     alt = !alt;
     const item = el("div", "recent-item case-item hearing-item");
@@ -2587,6 +2590,10 @@ function renderUndated(briefing, dlState, now, folders = new Map(), line = []) {
     }
     statusCol.appendChild(st);
     item.appendChild(statusCol);
+    // The case's Claude run, in the hearings' run column (the owner,
+    // 2026-12-21: "The claude run option is missing from the no hearing date
+    // motions").
+    item.appendChild(runCell(hgOf, f.place ? f.place.name : "", runs, now));
     if (v.latest && v.latest.length) item.title = (item.title ? item.title + "\n" : "") + "Latest on the docket:\n" + v.latest.join("\n");
     row.appendChild(item);
     if (f.r) caseDraggable(row, f.r);
@@ -2616,6 +2623,7 @@ function renderUndated(briefing, dlState, now, folders = new Map(), line = []) {
       labelTools(b);
       bar.appendChild(b);
     }
+    if (f.r && !f.r.locked && showClaudeButton()) { const cb = claudeButton(hgOf, f.r); labelTools(cb); bar.appendChild(cb); }
     if (f.r && !f.r.locked) {
       if (canOpenWord() && caseLib.wordDocs(f.r.listing).length) { const w = wordButton(f.r); labelTools(w); bar.appendChild(w); }
       if (caseLib.hasShareLog(f.r.listing)) { const l = shareLogButton(f.r); labelTools(l); bar.appendChild(l); }
@@ -3022,7 +3030,7 @@ async function askClaude(hg, r, wf = null) {
   // options page, there is no drop down menu").
   const noList = !wf && !((runsSeen && runsSeen.workflows) || []).length;
   shellToast(wf
-    ? `The Claude extension sets up a run of ${wf.name} for ${hg.caseName} in Chrome: its papers come from ${r.name}, and the hearing date is filled in. Look it over and press Save and start this run.`
+    ? `The Claude extension sets up a run of ${wf.name} for ${hg.caseName} in Chrome: its papers come from ${r.name}, ${hg.date ? "and the hearing date is filled in" : "with no hearing date to fill in"}. Look it over and press Save and start this run.`
     : `The Claude extension's Options opens in Chrome with ${hg.caseName}: choose the workflow and press Create run — its papers come from ${r.name}.`
       + (noList ? ` There was no workflow menu because the Claude extension has not written its list into Downloads (${runsSeen ? "its Claude Run Status.json carries none: update the extension and reload it" : "no Claude Run Status.json there"}); the line under Options' Workflows toolbar says why.` : ""), noList ? 14000 : 8000);
 }
@@ -4577,6 +4585,9 @@ function alignUndated() {
   if (!hl || !ul || !ul.isConnected || !ul.getClientRects().length) return;
   const hcols = hl.style.getPropertyValue("--hcols");
   if (/62px 62px 62px/.test(hcols) && hl.getClientRects().length) ul.style.setProperty("--hcols", hcols);
+  // A Claude run on a case here where no hearing has one: the run column too.
+  const uc = ul.style.getPropertyValue("--hcols");
+  if (ul.querySelector(".ci-run.has") && !/--run-w/.test(uc)) ul.style.setProperty("--hcols", uc + " minmax(80px, var(--run-w, 150px))");
   ul.classList.add("measuring");
   const mine = Math.max(0, ...[...ul.querySelectorAll(".ci-status-col")].map((e) => Math.ceil(e.getBoundingClientRect().width)));
   ul.classList.remove("measuring");
