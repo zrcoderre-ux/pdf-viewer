@@ -1677,7 +1677,7 @@ async function renderCaseFoldersNow() {
   renderTree(dl, dlState);
   showFoldersList(hv.items);
   try { await renderHearings(sheet, hv, dlState, now, line); } catch (e) { console.warn(e); }
-  try { renderUndated(hv.briefing, dlState, now); } catch (e) { console.warn("undated cases", e); }
+  try { renderUndated(hv.briefing, dlState, now); alignUndated(); } catch (e) { console.warn("undated cases", e); }
   // Hidden where every folder is on a hearing's row; listed as before where no sheet is linked.
   section.hidden = !shown.length && sheet.state !== "none";
   const head = section.querySelector("h2");
@@ -2416,6 +2416,10 @@ function linkUndatedDialog(c) {
     renderCaseFolders();
   });
 }
+// Each case is drawn as a calendared hearing's row is (the owner, 2026-12-21:
+// "update the layout so that it matches that of a calendeared hearing"): the
+// same columns under the same heads (case number, case, motion, Mot Opp Rep,
+// status) and the same buttons under the row, eCourt first, Done at the end.
 function renderUndated(briefing, dlState, now) {
   const section = document.getElementById("undated");
   const listEl = document.getElementById("undated-list");
@@ -2424,79 +2428,123 @@ function renderUndated(briefing, dlState, now) {
   if (!section || !listEl) return;
   const list = undatedList();
   const lookups = undatedLib.lookupsOf(briefing && !briefing.none ? briefing : null);
-  const sig = JSON.stringify([list, list.map((c) => lookups.get(c.caseNumber) || null), Math.floor(now / 600000)]);
+  // The hearings' own columns where they have the briefing's three, so the two lists line up.
+  const hcols = document.getElementById("hearing-list")?.style.getPropertyValue("--hcols") || "";
+  const cols = /62px 62px 62px/.test(hcols) ? hcols : "24px 118px minmax(180px, 1.25fr) minmax(140px, 1fr) 62px 62px 62px minmax(96px, 230px)";
+  const sig = JSON.stringify([list, list.map((c) => lookups.get(c.caseNumber) || null), Math.floor(now / 600000), cols]);
   if (sig === undatedShown) return;
   undatedShown = sig;
   section.hidden = !list.length;
   listEl.textContent = "";
+  listEl.classList.add("has-brief");
+  listEl.style.setProperty("--hcols", cols);
+  const head = document.createElement("div");
+  head.className = "hearing-cols";
+  head.setAttribute("aria-hidden", "true");
+  for (const [t, cls] of [["", "hc-note"], ["Case number", "hc-num"], ["Case", "hc-case"], ["Motion", "hc-motion"], ["Mot", "hc-b"], ["Opp", "hc-b"], ["Rep", "hc-b"], ["Status", "hc-status"]]) {
+    const c = document.createElement("span");
+    c.className = cls;
+    c.textContent = t;
+    head.appendChild(c);
+  }
+  listEl.appendChild(head);
+  const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
   // Newest added first, done ones at the foot.
   const byNew = (a, b) => (b.added || 0) - (a.added || 0);
   const open = list.filter((c) => !c.done).sort(byNew), done = list.filter((c) => c.done).sort(byNew);
+  let alt = false;
   for (const c of [...open, ...done]) {
     const v = undatedLib.caseView(c, lookups.get(c.caseNumber));
-    const row = document.createElement("div");
-    row.className = "uc-row" + (c.done ? " done" : "") + " uc-" + v.state;
-    const num = document.createElement("span");
-    num.className = "uc-num";
-    num.textContent = c.caseNumber;
-    const main = document.createElement("div");
-    main.className = "uc-main";
-    const name = document.createElement("div");
-    name.className = "uc-name";
-    name.textContent = v.name || (v.state === "waiting" ? "Looking it up on eCourt…" : "Not found on eCourt");
-    if (v.name) name.title = v.name;
-    const tags = document.createElement("div");
-    tags.className = "uc-tags";
-    if (c.kind) { const k = document.createElement("span"); k.className = "uc-kind"; k.textContent = undatedLib.kindLabel(c.kind); tags.appendChild(k); }
-    for (const p of v.papers) {
-      const t = document.createElement("span");
-      t.className = "uc-paper" + (p.tone ? " tone-" + p.tone : "");
-      t.textContent = `${p.label}: ${p.text}`;
-      if (p.title) t.title = p.title;
-      tags.appendChild(t);
+    const row = el("div", "case-row hearing-row pinned uc-row uc-" + v.state + (c.done ? " mark-done done" : "") + (alt ? " alt" : ""));
+    alt = !alt;
+    const item = el("div", "recent-item case-item hearing-item");
+    // Note column: empty (these cases have no row in the sheet to write a note to).
+    item.appendChild(el("span", "ci-note-cell"));
+    const nameBox = el("span", "ri-name");
+    const num = el("span", "ci-num copies uc-num", c.caseNumber);
+    num.title = `Copy ${c.caseNumber}`;
+    num.setAttribute("role", "button");
+    num.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      try { await navigator.clipboard.writeText(c.caseNumber); shellToast(`Copied ${c.caseNumber}.`, 2000); }
+      catch { shellToast("The case number could not be copied.", 4000); }
+    });
+    const main = el("span", "ci-main");
+    const line = el("span", "ci-name-line");
+    const who = el("span", "ci-who");
+    const title = el("span", "ci-title");
+    if (c.done) { const tick = el("span", "ci-done-mark"); tick.innerHTML = icon("check", { size: 15, stroke: 2.5 }); tick.title = "Done"; title.appendChild(tick); }
+    const nameText = v.name || (v.state === "waiting" ? "Looking it up on eCourt…" : v.state === "ok" ? "Name not read from eCourt" : v.state === "signin" ? "eCourt sign-in needed" : "Not found on eCourt");
+    const name = el("span", "ci-case uc-name" + (v.name ? "" : " uc-unread"), nameText);
+    title.appendChild(name);
+    who.appendChild(title);
+    who.title = v.name || nameText;
+    line.appendChild(who);
+    if (v.hearing) { const t = el("span", "ci-ready-tag uc-hearing", "Hearing set"); t.title = `${v.hearing}. Add it to the hearings sheet if it is ours.`; line.appendChild(t); }
+    main.appendChild(line);
+    if (v.note) main.appendChild(el("span", "ci-where uc-note", v.note));
+    nameBox.append(num, document.createTextNode(" "), main);
+    item.appendChild(nameBox);
+    // Motion: what it waits on, the petition's own title on hover.
+    const motionCol = el("span", "ci-motion-col");
+    const lk = lookups.get(c.caseNumber);
+    const motion = el("span", "ci-motion", undatedLib.kindLabel(c.kind) || (lk && lk.petition ? lk.petition.name : "Other"));
+    if (lk && lk.petition) motion.title = lk.petition.name;
+    motionCol.appendChild(motion);
+    item.appendChild(motionCol);
+    // Mot, Opp, Rep: filed dates, as the hearings' cells show a paper on file.
+    const brief = el("span", "ci-brief uc-brief");
+    for (const cell of undatedLib.briefCells(lk && lk.state === "ok" ? lk : null, c.kind)) {
+      const x = el("span", cell.state ? "bc st-" + cell.state : "bc bc-none", cell.text);
+      x.title = cell.title;
+      brief.appendChild(x);
     }
-    if (v.hearing) { const h = document.createElement("span"); h.className = "uc-hearing"; h.textContent = v.hearing; h.title = "eCourt now has a hearing set in this case: add it to the hearings sheet if it is ours"; tags.appendChild(h); }
-    main.append(name, tags);
-    if (v.note) { const n = document.createElement("div"); n.className = "uc-note"; n.textContent = v.note; main.appendChild(n); }
-    if (v.latest && v.latest.length) row.title = "Latest on the docket:\n" + v.latest.join("\n") + (v.at ? `\n\nRead from eCourt ${new Date(v.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "");
-    const btns = document.createElement("span");
-    btns.className = "uc-btns";
+    item.appendChild(brief);
+    const statusCol = el("span", "ci-status-col");
+    const st = el("span", "ci-status " + (v.hearing ? "tone-warn" : v.state === "waiting" ? "tone-run" : v.state === "ok" ? "tone-idle" : "tone-warn"),
+      v.hearing ? v.hearing.replace(/:.*$/, "") : v.state === "waiting" ? "Looking up" : v.state === "ok" ? (c.done ? "Done" : "No hearing date") : v.state === "signin" ? "Sign in to eCourt" : "Not found");
+    st.title = v.hearing || v.note || (v.at ? `Read from eCourt ${new Date(v.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "");
+    statusCol.appendChild(st);
+    item.appendChild(statusCol);
+    if (v.latest && v.latest.length) item.title = "Latest on the docket:\n" + v.latest.join("\n");
+    row.appendChild(item);
+    // The buttons under the row, as an open hearing's: eCourt first, Done at the end.
+    const bar = el("div", "hearing-tools");
     if (v.url) {
-      const b = document.createElement("button");
-      b.className = "ci-ecourt";
-      b.title = `Open ${c.caseNumber} in eCourt`;
+      const b = el("button", "ci-ecourt");
+      b.title = `eCourt: open ${c.caseNumber}`;
       iconise(b, "external", "eCourt");
       b.addEventListener("click", () => window.open(hearingLib ? hearingLib.caseWindowUrl(v.url, { caseNumber: c.caseNumber, caseName: v.name }) : v.url, "_blank", "noopener"));
-      btns.appendChild(b);
+      labelTools(b);
+      bar.appendChild(b);
     }
     if (v.state === "missing" || (v.state !== "ok" && !c.url)) {
-      const b = document.createElement("button");
-      b.className = "ci-ecourt ci-ecourt-link";
+      const b = el("button", "ci-ecourt ci-ecourt-link");
       iconise(b, "link", "Link eCourt page");
       b.title = "Paste the case's eCourt address, for when eCourt's search does not find it";
       b.addEventListener("click", () => linkUndatedDialog(c));
-      btns.appendChild(b);
+      labelTools(b);
+      bar.appendChild(b);
     }
-    const doneBtn = document.createElement("button");
-    doneBtn.className = "ci-ecourt uc-done";
-    iconise(doneBtn, c.done ? "undo" : "check", c.done ? "Not done" : "Done");
+    const end = el("span", "ht-end");
+    const doneBtn = el("button", "ci-done uc-done" + (c.done ? " on" : ""));
+    iconise(doneBtn, "check", c.done ? "Not done" : "Done");
     doneBtn.title = c.done ? "Back on the list: E-Court Suite looks it up again" : "Done: kept at the foot of the list, and no longer looked up";
     doneBtn.addEventListener("click", () => {
       saveUndated(undatedList().map((x) => (x.caseNumber === c.caseNumber ? Object.assign({}, x, { done: x.done ? 0 : Date.now() }) : x)));
       renderCaseFolders();
     });
-    const rm = document.createElement("button");
-    rm.className = "ci-ecourt uc-remove";
+    const rm = el("button", "ci-cal uc-remove");
     iconise(rm, "x", "Remove");
     rm.title = `Take ${c.caseNumber} off this list`;
     rm.addEventListener("click", () => {
-      const before = undatedList();
-      saveUndated(before.filter((x) => x.caseNumber !== c.caseNumber));
+      saveUndated(undatedList().filter((x) => x.caseNumber !== c.caseNumber));
       renderCaseFolders();
       shellToast(`${c.caseNumber} taken off the list.`, 5000);
     });
-    btns.append(doneBtn, rm);
-    row.append(num, main, btns);
+    for (const b of [doneBtn, rm]) { labelTools(b); end.appendChild(b); }
+    bar.appendChild(end);
+    row.appendChild(bar);
     listEl.appendChild(row);
   }
 }
@@ -4234,6 +4282,25 @@ function fitColumns(listEl) {
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   if (st) listEl.style.setProperty("--status-w", clamp(st + 6, 110, 290) + "px");
   if (run) listEl.style.setProperty("--run-w", clamp(run + 2, 96, 210) + "px");
+  alignUndated();
+}
+
+// The No hearing date list above the hearings takes the hearings' columns,
+// so the two read as one table: the same tracks, and one status width, the
+// wider of the two lists' (a column the cases have no cell for stays empty).
+function alignUndated() {
+  const hl = document.getElementById("hearing-list"), ul = document.getElementById("undated-list");
+  if (!hl || !ul || !ul.isConnected || !ul.getClientRects().length) return;
+  const hcols = hl.style.getPropertyValue("--hcols");
+  if (/62px 62px 62px/.test(hcols) && hl.getClientRects().length) ul.style.setProperty("--hcols", hcols);
+  ul.classList.add("measuring");
+  const mine = Math.max(0, ...[...ul.querySelectorAll(".ci-status-col")].map((e) => Math.ceil(e.getBoundingClientRect().width)));
+  ul.classList.remove("measuring");
+  const theirs = parseFloat(hl.style.getPropertyValue("--status-w")) || 0;
+  const st = Math.min(290, Math.max(110, theirs, mine + 6)) + "px";
+  for (const l of [hl, ul]) l.style.setProperty("--status-w", st);
+  const run = hl.style.getPropertyValue("--run-w");
+  if (run) ul.style.setProperty("--run-w", run);
 }
 
 const LOCKED_STATUS = { text: "Click to allow", title: "The browser wants your leave to read this folder again.", tone: "idle" };

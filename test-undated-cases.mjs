@@ -117,7 +117,8 @@ wb.save(sys.argv[1])
 `, sheetPath]);
   const SHEET = Array.from(fs.readFileSync(sheetPath));
   const BRIEF = JSON.stringify({ version: 1, written: Date.now(), entries: [], refresh: null, calendar: null,
-    cases: [Object.assign({}, ok, { opposition: { name: "Objection to Petition", filed: "2026-11-20" } }), { caseNumber: "25STCV05555", kind: "gfs", state: "notfound", at: 8 }] });
+    cases: [Object.assign({}, ok, { opposition: { name: "Objection to Petition", filed: "2026-11-20" } }), { caseNumber: "25STCV05555", kind: "gfs", state: "notfound", at: 8 },
+      { caseNumber: "23STCV09999", kind: "gfs", state: "ok", name: "", at: 9, petition: { name: "Application for Good Faith Settlement", filed: "2026-12-01" }, docs: [], hearings: [] }] });
   const browser = await launchBrowser(chromium, CHROME);
   try {
     for (const theme of ["dark", "light"]) {
@@ -166,23 +167,29 @@ wb.save(sys.argv[1])
       }
       await add("24stcv01234", "minor");
       await add("25STCV05555", "gfs");
+      await add("23STCV09999", "gfs");
       await page.waitForSelector("#undated .uc-row", { timeout: 10000 });
       if (theme === "dark") {
         const file = await page.evaluate(async () => JSON.parse(await (await (await window.__downloads.getFileHandle("PDF+ Hearings Sheet.json")).getFile()).text()));
-        check("the file carries the cases", file.cases, [{ caseNumber: "24STCV01234", kind: "minor" }, { caseNumber: "25STCV05555", kind: "gfs" }]);
+        check("the file carries the cases", file.cases, [{ caseNumber: "24STCV01234", kind: "minor" }, { caseNumber: "25STCV05555", kind: "gfs" }, { caseNumber: "23STCV09999", kind: "gfs" }]);
         check("…beside the sheet's hearings", file.hearings.map((h) => h.caseId), ["777"]);
-        check("the lookup page opened", (await page.evaluate(() => window.__opened)).filter((u) => u === U.LOOKUP_URL).length, 2);
-        const rows = await page.locator("#undated .uc-row").evaluateAll((els) => els.map((e) => [e.querySelector(".uc-num").textContent, e.querySelector(".uc-name").textContent, [...e.querySelectorAll(".uc-tags > span")].map((s) => s.textContent)]));
-        check("rows as read", rows, [
-          ["25STCV05555", "Not found on eCourt", ["Good faith settlement"]],
-          ["24STCV01234", "JANE DOE, a minor vs RICHARD ROE", ["Minor's compromise", "Petition: Filed 11/3", "Opposition: Filed 11/20", "Reply: None"]],
+        check("the lookup page opened", (await page.evaluate(() => window.__opened)).filter((u) => u === U.LOOKUP_URL).length, 3);
+        const rows = await page.locator("#undated .uc-row").evaluateAll((els) => els.map((e) => [e.querySelector(".uc-num").textContent, e.querySelector(".uc-name").textContent, e.querySelector(".ci-motion").textContent, [...e.querySelectorAll(".ci-brief .bc")].map((s) => s.textContent), e.querySelector(".ci-status").textContent]));
+        check("rows as read, in the hearings' columns", rows, [
+          ["23STCV09999", "Name not read from eCourt", "Good faith settlement", ["✓\u200912/1", "–", "–"], "No hearing date"],
+          ["25STCV05555", "Not found on eCourt", "Good faith settlement", ["", "", ""], "Not found"],
+          ["24STCV01234", "JANE DOE, a minor vs RICHARD ROE", "Minor's compromise", ["✓\u200911/3", "✓\u200911/20", "–"], "No hearing date"],
         ]);
+        check("the hearings' column heads", await page.locator("#undated .hearing-cols span").allTextContents(), ["", "Case number", "Case", "Motion", "Mot", "Opp", "Rep", "Status"]);
+        check("the hearings' grid", await page.evaluate(() => [getComputedStyle(document.querySelector("#undated .hearing-item")).display, getComputedStyle(document.querySelector("#undated .hearing-item")).gridTemplateColumns === getComputedStyle(document.querySelector("#hearings .hearing-item")).gridTemplateColumns]), ["grid", true]);
         check("above the hearings", await page.evaluate(() => !!(document.getElementById("undated").compareDocumentPosition(document.getElementById("hearings")) & Node.DOCUMENT_POSITION_FOLLOWING)), true);
-        check("eCourt button on the case found", await page.locator("#undated .uc-row").nth(1).locator(".ci-ecourt[aria-label=eCourt]").count(), 1);
-        check("Link eCourt page on the one not found", await page.locator("#undated .uc-row").first().locator(".ci-ecourt-link").count(), 1);
+        check("eCourt button on the case found", await page.locator("#undated .uc-row").nth(2).locator(".ci-ecourt[aria-label=eCourt]").count(), 1);
+        check("Link eCourt page on the one not found", await page.locator("#undated .uc-row").nth(1).locator(".ci-ecourt-link").count(), 1);
       }
       if (SHOTS) { await page.locator("#undated").scrollIntoViewIfNeeded(); await page.mouse.move(5, 5); await page.waitForTimeout(200); await page.screenshot({ path: path.join(SHOTS, `No hearing date (${theme}).png`) }); }
       if (theme === "dark") {
+        await page.locator("#undated .uc-row").first().locator(".uc-remove").click();
+        await page.waitForTimeout(500);
         await page.locator("#undated .uc-row").nth(1).locator(".uc-done").click();
         await page.waitForTimeout(500);
         check("Done goes to the foot", await page.locator("#undated .uc-row .uc-num").allTextContents(), ["25STCV05555", "24STCV01234"]);

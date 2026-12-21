@@ -1817,4 +1817,19 @@ ecourt by searching for that case number."
   go to the top, not the bottom"): the No hearing date list stands above
   Hearings, newest added first.
 
+- **Laid out as a calendared hearing** (the owner, 2026-12-21: "update the
+  layout so that it matches that of a calendeared hearing"): the same column
+  heads and grid (`renderUndated` builds `.hearing-cols` and `.hearing-row`
+  rows; the `#hearings` CSS rules are written `:is(#hearings, #undated)`).
+  Motion is the kind; Mot/Opp/Rep are `briefCells` (`✓ 11/3` for a paper on
+  file, `–` for none, `?` for a petition not told apart on a docket that was
+  read, blank before any lookup); Status says No hearing date, Hearing set
+  <day>, Looking up, Not found or Sign in to eCourt; the buttons sit under the
+  row (eCourt or Link eCourt page; Done and Remove at the right).
+  `alignUndated` gives the list the hearings' `--hcols` and one status width,
+  the wider of the two, so the columns line up down both lists.
+- **A case read with no name** says "Name not read from eCourt", never "Not
+  found on eCourt" (the owner, 2026-12-21: "It says not found on eacourt, but
+  it includes an ecourt button that opens right on the correct page").
+
 Test: `test-undated-cases.mjs`.
