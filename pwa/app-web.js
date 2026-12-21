@@ -2385,15 +2385,41 @@ async function askLookup() {
   window.open(undatedLib.LOOKUP_URL, "_blank", "noopener");
   return true;
 }
+// An Other case's motion, described or changed.
+function undatedMotionDialog(c) {
+  const f = homeForm(`Motion in ${c.caseNumber}`, "Describe the motion, as you would on the hearings sheet.",
+    [{ name: "motion", label: "Motion", value: c.motion || "", placeholder: "e.g. Petition for writ of mandate" }], "Save");
+  f.form.elements.motion.select();
+  f.form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const m = undatedLib.motionText(f.val("motion"));
+    saveUndated(undatedList().map((x) => {
+      if (x.caseNumber !== c.caseNumber) return x;
+      const y = Object.assign({}, x);
+      if (m) y.motion = m; else delete y.motion;
+      return y;
+    }));
+    f.close();
+    renderCaseFolders();
+  });
+}
 function addUndatedDialog() {
   const f = homeForm("Add a case with no hearing date",
     "Type the case number. E-Court Suite looks the case up on eCourt (in Chrome, with your eCourt sign-in) and brings back its name, the petition or application, and any opposition or reply filed since.",
     [{ name: "caseNumber", label: "Case number", value: "", placeholder: "24STCV01234" },
       { name: "kind", label: "Waiting on", type: "select", value: "minor", options: undatedLib.KINDS.map((k) => ({ value: k.id, label: k.label })) },
+      { name: "motion", label: "Motion", value: "", placeholder: "e.g. Petition for writ of mandate" },
       { name: "url", label: "eCourt address (optional, if the search misses it)", type: "url", value: "", placeholder: "https://civil.lacourt.org/ecourt/ecms/case?id=…" }], "Add");
+  // The motion is asked only for Other (the owner, 2026-12-21: "It should let
+  // me describe the motion when not set for a hearing and it is \"other\"").
+  const motionBox = f.form.elements.motion.closest("label");
+  const kindSel = f.form.elements.kind;
+  const showMotion = () => { motionBox.hidden = kindSel.value !== ""; };
+  kindSel.addEventListener("change", () => { showMotion(); if (!motionBox.hidden) f.form.elements.motion.focus(); });
+  showMotion();
   f.form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const res = undatedLib.addCase(undatedList(), { caseNumber: f.val("caseNumber"), kind: f.val("kind"), url: f.val("url") });
+    const res = undatedLib.addCase(undatedList(), { caseNumber: f.val("caseNumber"), kind: f.val("kind"), url: f.val("url"), motion: f.val("motion") });
     if (res.error) { f.say(res.error); return; }
     saveUndated(res.list);
     f.close();
@@ -2503,8 +2529,19 @@ function renderUndated(briefing, dlState, now, folders = new Map(), line = []) {
     // Motion: what it waits on, the petition's own title on hover.
     const motionCol = el("span", "ci-motion-col");
     const lk = lookups.get(c.caseNumber);
-    const motion = el("span", "ci-motion", undatedLib.kindLabel(c.kind) || (lk && lk.petition ? lk.petition.name : "Other"));
+    const motion = el("span", "ci-motion", undatedLib.motionOf(c, lk));
     if (lk && lk.petition) motion.title = lk.petition.name;
+    // An Other case's motion is the owner's to describe, and to change: a click on it.
+    if (!c.kind) {
+      motion.classList.add("uc-motion-edit");
+      motion.setAttribute("role", "button");
+      motion.tabIndex = 0;
+      motion.title = (c.motion ? "Click to change how the motion is described" : "Click to describe the motion") + (lk && lk.petition ? `\nOn the docket: ${lk.petition.name}` : "");
+      const edit = (e) => { e.stopPropagation(); e.preventDefault(); undatedMotionDialog(c); };
+      motion.addEventListener("click", edit);
+      motion.addEventListener("dblclick", (e) => e.stopPropagation());
+      motion.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") edit(e); });
+    }
     motionCol.appendChild(motion);
     item.appendChild(motionCol);
     // Mot, Opp, Rep: filed dates, as the hearings' cells show a paper on file.

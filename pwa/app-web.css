@@ -1686,3 +1686,5 @@ body { font-variant-numeric: tabular-nums; }
 .home-app #undated .ci-status.tone-idle { color: var(--c-text-3); }
 .home-app #undated-lookup { display: inline-flex; align-items: center; gap: 5px; }
 .home-app #undated-lookup i { display: inline-flex; }
+.home-app #undated .uc-motion-edit { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-color: var(--c-text-3); }
+.home-form-dialog label[hidden] { display: none; }

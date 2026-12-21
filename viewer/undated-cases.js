@@ -61,7 +61,10 @@ export function caseIdOfLink(url) {
   return m ? m[1] : "";
 }
 
-/** The list as kept: [{ caseNumber, kind, added, url, done }], bad entries dropped. */
+/** The motion as typed for an Other case (the owner, 2026-12-21), one line, at most 200 characters. */
+export const motionText = (t) => String(t || "").replace(/\s+/g, " ").trim().slice(0, 200);
+
+/** The list as kept: [{ caseNumber, kind, added, url, done, motion }], bad entries dropped; `motion` only on an Other case. */
 export function parseList(text) {
   let a;
   try { a = JSON.parse(String(text || "[]")); } catch { return []; }
@@ -72,7 +75,10 @@ export function parseList(text) {
     const caseNumber = normCaseNumber(c && c.caseNumber);
     if (!caseNumber || seen.has(caseNumber)) continue;
     seen.add(caseNumber);
-    out.push({ caseNumber, kind: KINDS.some((k) => k.id === c.kind) ? c.kind : "", added: +c.added || 0, url: ecourtLink(c.url), done: +c.done || 0 });
+    const kind = KINDS.some((k) => k.id === c.kind) ? c.kind : "";
+    const o = { caseNumber, kind, added: +c.added || 0, url: ecourtLink(c.url), done: +c.done || 0 };
+    if (!kind && motionText(c.motion)) o.motion = motionText(c.motion);
+    out.push(o);
   }
   return out;
 }
@@ -81,13 +87,18 @@ export function parseList(text) {
  * Add a case: { list, error }. `error` says why not (said in the form).
  * A case already listed is not added twice; its kind is updated.
  */
-export function addCase(list, { caseNumber, kind, url }, now = Date.now()) {
+export function addCase(list, { caseNumber, kind, url, motion }, now = Date.now()) {
   const n = normCaseNumber(caseNumber);
   if (!n) return { list, error: "That is not a case number. Type it as eCourt shows it, e.g. 24STCV01234." };
   if (url && !ecourtLink(url)) return { list, error: "That address is not on eCourt (lacourt.org). Copy it from Chrome's address bar on the case's page, or leave it empty." };
   const had = list.find((c) => c.caseNumber === n);
   if (had) return { list, error: `${n} is already on the list.` };
-  return { list: [...list, { caseNumber: n, kind: kind || "", added: now, url: ecourtLink(url), done: 0 }], error: "" };
+  const c = { caseNumber: n, kind: kind || "", added: now, url: ecourtLink(url), done: 0 };
+  // An Other case: the motion as the owner describes it (2026-12-21: "It
+  // should let me describe the motion when not set for a hearing and it is
+  // \"other\"").
+  if (!c.kind && motionText(motion)) c.motion = motionText(motion);
+  return { list: [...list, c], error: "" };
 }
 
 /** The cases for E-Court Suite to look up (the sheet file's `cases`): not done, each with its id where a link gives one. */
@@ -100,6 +111,13 @@ export function casesForFile(list) {
     else if (c.url) o.url = c.url;
     return o;
   });
+}
+
+/** What the Motion column says: the kind, or for an Other case the motion as described, else the paper eCourt found. */
+export function motionOf(c, lookup) {
+  if (c.kind) return kindLabel(c.kind);
+  if (c.motion) return c.motion;
+  return lookup && lookup.petition ? lookup.petition.name : "Other";
 }
 
 /** The briefing file's `cases`, by case number. */
