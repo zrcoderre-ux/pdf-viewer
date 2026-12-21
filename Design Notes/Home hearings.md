@@ -1871,6 +1871,12 @@ ecourt by searching for that case number."
   (`noteText`), since there is no sheet row to write it to; and a matched
   case folder's page notes (`pageNotesOf`) under it, as on a hearing. Not
   the Add note button PR 144 removed.
+- **A Claude run** (the owner, 2026-12-21: "The claude run option is missing
+  from the no hearing date motions"): a case with a matched folder gets the
+  hearing row's Claude run button (`claudeButton`, with the case as a hearing
+  would carry it and no date, so the run's hearing date is left blank) and
+  its run in the run column (`runCell`, same 7-day rule); `alignUndated` adds
+  the run column where only these cases have a run.
 - **A case read with no name** says "Name not read from eCourt", never "Not
   found on eCourt", and a name read is shown in capitals, as the sheet's
   names stand (the owner, 2026-12-21: "The reguar case names s are in all
