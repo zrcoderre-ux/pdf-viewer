@@ -201,6 +201,14 @@ wb.save(sys.argv[1])
         await page.click(".home-form-dialog .hf-ok");
         await page.waitForTimeout(500);
         check("the motion changed", await page.locator("#undated .uc-row").first().locator(".ci-motion").textContent(), "Motion to seal");
+        // The sticky note, as a hearing's (the owner, 2026-12-21).
+        check("a sticky note on every row, empty", await page.locator("#undated .uc-row .ci-note-cell .ci-note").evaluateAll((els) => els.map((e) => e.classList.contains("has"))), [false, false, false]);
+        await page.locator("#undated .uc-row").first().locator(".ci-note").click();
+        await page.fill("#undated .uc-note-panel textarea", "Call clerk  re hearing");
+        await page.keyboard.press("Control+Enter");
+        await page.waitForTimeout(500);
+        check("the note saved with the case", await page.evaluate(() => JSON.parse(localStorage.getItem("pdfplusUndatedCases")).find((c) => c.caseNumber === "23STCV09999").note), "Call clerk re hearing");
+        check("…and its pad filled in", await page.locator("#undated .uc-row").first().locator(".ci-note").evaluate((e) => [e.classList.contains("has"), e.title.split("\n")[0]]), [true, "Note: Call clerk re hearing"]);
         check("the hearings' column heads", await page.locator("#undated .hearing-cols span").allTextContents(), ["", "Case number", "Case", "Motion", "Mot", "Opp", "Rep", "Status"]);
         check("the hearings' grid", await page.evaluate(() => [getComputedStyle(document.querySelector("#undated .hearing-item")).display, getComputedStyle(document.querySelector("#undated .hearing-item")).gridTemplateColumns === getComputedStyle(document.querySelector("#hearings .hearing-item")).gridTemplateColumns]), ["grid", true]);
         check("above the hearings", await page.evaluate(() => !!(document.getElementById("undated").compareDocumentPosition(document.getElementById("hearings")) & Node.DOCUMENT_POSITION_FOLLOWING)), true);

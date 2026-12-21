@@ -64,6 +64,9 @@ export function caseIdOfLink(url) {
 /** The motion as typed for an Other case (the owner, 2026-12-21), one line, at most 200 characters. */
 export const motionText = (t) => String(t || "").replace(/\s+/g, " ").trim().slice(0, 200);
 
+/** A case's sticky note, as a hearing's is kept: one line (the owner, 2026-12-21: "the ability to write notes just like other cases"). */
+export const noteText = (t) => String(t || "").replace(/\s+/g, " ").trim().slice(0, 2000);
+
 /** The list as kept: [{ caseNumber, kind, added, url, done, motion }], bad entries dropped; `motion` only on an Other case. */
 export function parseList(text) {
   let a;
@@ -78,6 +81,7 @@ export function parseList(text) {
     const kind = KINDS.some((k) => k.id === c.kind) ? c.kind : "";
     const o = { caseNumber, kind, added: +c.added || 0, url: ecourtLink(c.url), done: +c.done || 0 };
     if (!kind && motionText(c.motion)) o.motion = motionText(c.motion);
+    if (noteText(c.note)) o.note = noteText(c.note);
     out.push(o);
   }
   return out;

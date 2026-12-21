@@ -2470,8 +2470,10 @@ function renderUndated(briefing, dlState, now, folders = new Map(), line = []) {
     return { r, place, folder, said };
   };
   const sig = JSON.stringify([list, list.map((c) => lookups.get(c.caseNumber) || null), Math.floor(now / 600000), cols,
-    list.map((c) => { const f = folderOf(c); return [f.place ? f.place.kind + ":" + f.place.name : "", f.said.text, f.said.tone, f.r ? folderControlsSig(f.r, line) : ""].join("|"); })]);
+    list.map((c) => { const f = folderOf(c); const m = folders.get(c.caseNumber) || {}; return [f.place ? f.place.kind + ":" + f.place.name : "", f.said.text, f.said.tone, f.r ? folderControlsSig(f.r, line) : "", (m.pins || []).map((n) => n.doc + ":" + n.page + ":" + n.text).join("~")].join("|"); })]);
   if (sig === undatedShown) return;
+  // Not redrawn under a note being written; it is once the note is closed.
+  if (noteEditing && listEl.contains(document.activeElement)) return;
   undatedShown = sig;
   section.hidden = !list.length;
   listEl.textContent = "";
@@ -2497,8 +2499,8 @@ function renderUndated(briefing, dlState, now, folders = new Map(), line = []) {
     const row = el("div", "case-row hearing-row pinned uc-row uc-" + v.state + (c.done ? " mark-done done" : "") + (alt ? " alt" : ""));
     alt = !alt;
     const item = el("div", "recent-item case-item hearing-item");
-    // Note column: empty (these cases have no row in the sheet to write a note to).
-    item.appendChild(el("span", "ci-note-cell"));
+    const noteCell = el("span", "ci-note-cell");
+    item.appendChild(noteCell);
     const nameBox = el("span", "ri-name");
     const num = el("span", "ci-num copies uc-num", c.caseNumber);
     num.title = `Copy ${c.caseNumber}`;
@@ -2637,7 +2639,97 @@ function renderUndated(briefing, dlState, now, folders = new Map(), line = []) {
     for (const b of [doneBtn, rm]) { labelTools(b); end.appendChild(b); }
     bar.appendChild(end);
     row.appendChild(bar);
+    // The sticky note, as a hearing's row has it (the owner, 2026-12-21: "No
+    // hearing date cases should have the ability to write notes just like
+    // other cases"): outlined where there is none, filled in where there is,
+    // a click opens it under the row. Kept with the case on this list (there
+    // is no sheet row to write it to), and the case folder's page notes
+    // listed under it as on a hearing.
+    {
+      const key = "undated:" + c.caseNumber;
+      const has = !!c.note;
+      const who = v.name || c.caseNumber;
+      const pad = el("span", "ci-note" + (has ? " has" : ""));
+      pad.innerHTML = icon("sticky-note", { size: 16 });
+      pad.title = has ? `Note: ${c.note}\n(click to read or change it)` : "Add a note (kept with this case on Home)";
+      pad.setAttribute("role", "button");
+      pad.setAttribute("aria-label", (has ? "The note on " : "Add a note on ") + who);
+      noteCell.appendChild(pad);
+      const noteEl = el("div", "hearing-note uc-note-panel");
+      noteEl.hidden = !notesOpen.has(key);
+      pad.classList.toggle("open", !noteEl.hidden);
+      const ta = el("textarea", "note-text");
+      ta.rows = 2;
+      ta.value = c.note || "";
+      ta.placeholder = "A note on this case…";
+      ta.setAttribute("aria-label", "Note on " + who);
+      const btns = el("div", "note-btns");
+      const mk = (label, cls, fn) => { const x = el("button", cls, label); x.addEventListener("click", (e) => { e.stopPropagation(); fn(); }); btns.appendChild(x); return x; };
+      const close = () => { noteEl.hidden = true; pad.classList.remove("open"); notesOpen.delete(key); noteEditing = ""; };
+      const setNote = (t) => {
+        saveUndated(undatedList().map((x) => {
+          if (x.caseNumber !== c.caseNumber) return x;
+          const y = Object.assign({}, x);
+          if (t) y.note = t; else delete y.note;
+          return y;
+        }));
+        renderCaseFolders();
+      };
+      mk("Save", "note-save", () => { const t = undatedLib.noteText(ta.value); close(); if (t !== (c.note || "")) setNote(t); });
+      if (has) mk("Remove note", "link-btn note-remove", () => { close(); setNote(""); });
+      mk("Cancel", "link-btn", () => { ta.value = c.note || ""; close(); });
+      btns.appendChild(el("span", "note-hint", "Ctrl+Enter saves · kept with this case on Home"));
+      ta.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); btns.querySelector(".note-save").click(); }
+        else if (e.key === "Escape") { e.preventDefault(); ta.value = c.note || ""; close(); }
+      });
+      ta.addEventListener("focus", () => { noteEditing = key; });
+      noteEl.append(ta, btns);
+      const pins = (folders.get(c.caseNumber) || {}).pins || [];
+      if (pins.length) {
+        const chip = el("span", "ci-pins");
+        chip.innerHTML = icon("pin", { size: 13 });
+        chip.append(String(pins.length));
+        chip.title = `${pins.length} note${pins.length === 1 ? "" : "s"} pinned to pages of this case folder (click to list them)`;
+        chip.setAttribute("role", "button");
+        chip.addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); if (noteEl.hidden) pad.click(); });
+        item.querySelector(".ci-who").before(chip);
+        const box = el("div", "page-notes");
+        const hd = el("div", "page-notes-head", `Page notes (${pins.length})`);
+        hd.title = "Notes pinned to pages in the reader (📌 Notes), kept in Page Notes.json in the case folder, in the pseudonyms";
+        box.appendChild(hd);
+        let lastDoc = null;
+        for (const n of pins) {
+          if (n.doc !== lastDoc) { box.appendChild(el("div", "page-notes-doc", notesLib.docLabel(n.doc))); lastDoc = n.doc; }
+          const x = el("button", "page-note-row");
+          x.title = "Open the case folder at this page";
+          x.append(el("span", "page-note-p", "p. " + n.page), el("span", "page-note-t", n.text));
+          x.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (!f.folder) return;
+            try { localStorage.setItem(PAGE_NOTE_GO_KEY, JSON.stringify({ folder: f.folder.name, doc: n.doc, page: n.page, at: Date.now() })); } catch { /* storage full: the folder still opens */ }
+            openIt();
+          });
+          box.appendChild(x);
+        }
+        noteEl.appendChild(box);
+      }
+      pad.addEventListener("click", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        noteEl.hidden = !noteEl.hidden;
+        pad.classList.toggle("open", !noteEl.hidden);
+        if (noteEl.hidden) { notesOpen.delete(key); noteEditing = ""; }
+        else {
+          if (!noteEl.isConnected) row.after(noteEl);
+          notesOpen.add(key); noteEditing = key;
+          setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
+        }
+      });
+      row.__noteEl = noteEl;
+    }
     listEl.appendChild(row);
+    if (row.__noteEl && !row.__noteEl.hidden) listEl.appendChild(row.__noteEl);
   }
 }
 
@@ -4358,7 +4450,8 @@ async function undatedPlaces(rows, hv, dl, dlState, now) {
       break;
     }
     if (r) hv.matched.add(r);
-    out.set(c.caseNumber, { place, r, older });
+    const fh = r ? r.handle : place && (place.kind === "folder" || place.kind === "opened") ? place.handle : null;
+    out.set(c.caseNumber, { place, r, older, pins: fh ? await pageNotesOf(fh) : [] });
   }
   return out;
 }
