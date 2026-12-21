@@ -169,15 +169,16 @@ wb.save(sys.argv[1])
         check("the lookup page opened", (await page.evaluate(() => window.__opened)).filter((u) => u === U.LOOKUP_URL).length, 2);
         const rows = await page.locator("#undated .uc-row").evaluateAll((els) => els.map((e) => [e.querySelector(".uc-num").textContent, e.querySelector(".uc-name").textContent, [...e.querySelectorAll(".uc-tags > span")].map((s) => s.textContent)]));
         check("rows as read", rows, [
-          ["24STCV01234", "JANE DOE, a minor vs RICHARD ROE", ["Minor's compromise", "Petition: Filed 11/3", "Opposition: Filed 11/20", "Reply: None"]],
           ["25STCV05555", "Not found on eCourt", ["Good faith settlement"]],
+          ["24STCV01234", "JANE DOE, a minor vs RICHARD ROE", ["Minor's compromise", "Petition: Filed 11/3", "Opposition: Filed 11/20", "Reply: None"]],
         ]);
-        check("eCourt button on the case found", await page.locator("#undated .uc-row").first().locator(".ci-ecourt[aria-label=eCourt]").count(), 1);
-        check("Link eCourt page on the one not found", await page.locator("#undated .uc-row").nth(1).locator(".ci-ecourt-link").count(), 1);
+        check("above the hearings", await page.evaluate(() => !!(document.getElementById("undated").compareDocumentPosition(document.getElementById("hearings")) & Node.DOCUMENT_POSITION_FOLLOWING)), true);
+        check("eCourt button on the case found", await page.locator("#undated .uc-row").nth(1).locator(".ci-ecourt[aria-label=eCourt]").count(), 1);
+        check("Link eCourt page on the one not found", await page.locator("#undated .uc-row").first().locator(".ci-ecourt-link").count(), 1);
       }
       if (SHOTS) { await page.locator("#undated").scrollIntoViewIfNeeded(); await page.mouse.move(5, 5); await page.waitForTimeout(200); await page.screenshot({ path: path.join(SHOTS, `No hearing date (${theme}).png`) }); }
       if (theme === "dark") {
-        await page.locator("#undated .uc-row").first().locator(".uc-done").click();
+        await page.locator("#undated .uc-row").nth(1).locator(".uc-done").click();
         await page.waitForTimeout(500);
         check("Done goes to the foot", await page.locator("#undated .uc-row .uc-num").allTextContents(), ["25STCV05555", "24STCV01234"]);
         await page.locator("#undated .uc-row").first().locator(".uc-remove").click();
