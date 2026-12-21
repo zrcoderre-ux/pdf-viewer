@@ -1791,7 +1791,7 @@ ecourt by searching for that case number."
   the latest petition or application of the kind, any opposition or
   objection since and a reply after that, a hearing set, and the latest five
   filings (`lookupCase` in E-Court's `lib/case-status.js`).
-- **No hearing date** (`#undated`, under the hearings, `renderUndated`,
+- **No hearing date** (`#undated`, above the hearings since 2026-12-21, `renderUndated`,
   `caseView`): each case's number, name, kind and papers; a hearing eCourt
   has set since in amber; the latest filings on hover. eCourt, Link eCourt
   page (where the search did not find it, or before any answer), Done (to
@@ -1809,5 +1809,9 @@ ecourt by searching for that case number."
   address on lacourt.org; only the `…/ecourt/ecms/case?id=<n>` form gives an
   id here (`caseIdOfLink`), and any other goes to E-Court Suite whole as
   `url`, which fetches it and reads the case's id off the page (3.49.58).
+
+- **At the top** (the owner, 2026-12-21: "No hearing dates that I add should
+  go to the top, not the bottom"): the No hearing date list stands above
+  Hearings, newest added first.
 
 Test: `test-undated-cases.mjs`.

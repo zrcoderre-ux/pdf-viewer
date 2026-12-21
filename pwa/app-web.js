@@ -2429,7 +2429,9 @@ function renderUndated(briefing, dlState, now) {
   undatedShown = sig;
   section.hidden = !list.length;
   listEl.textContent = "";
-  const open = list.filter((c) => !c.done), done = list.filter((c) => c.done);
+  // Newest added first, done ones at the foot.
+  const byNew = (a, b) => (b.added || 0) - (a.added || 0);
+  const open = list.filter((c) => !c.done).sort(byNew), done = list.filter((c) => c.done).sort(byNew);
   for (const c of [...open, ...done]) {
     const v = undatedLib.caseView(c, lookups.get(c.caseNumber));
     const row = document.createElement("div");
