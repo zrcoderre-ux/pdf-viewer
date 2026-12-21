@@ -52,6 +52,11 @@ const pasted = " https://civil.lacourt.org/ecourt/ecms/caseView?caseid=555&tab=1
 r = U.addCase([], { caseNumber: "24STCV01234", url: pasted });
 check("a caseid= address taken", [r.error, r.list[0] && r.list[0].url], ["", "https://civil.lacourt.org/ecourt/ecms/caseView?caseid=555&tab=1"]);
 check("…sent whole, no id read off it", U.casesForFile(r.list), [{ caseNumber: "24STCV01234", kind: "", url: "https://civil.lacourt.org/ecourt/ecms/caseView?caseid=555&tab=1" }]);
+// The owner's own case page address (2026-12-21): …/ecourt/ecms/case?caseId=<n>.
+const real = "https://civil.lacourt.org/ecourt/ecms/case?caseId=1234567";
+r = U.addCase([], { caseNumber: "24STCV01234", url: real });
+check("his case page address taken, sent whole", [r.error, U.casesForFile(r.list)], ["", [{ caseNumber: "24STCV01234", kind: "", url: real }]]);
+check("caseId= is not read as the plain id", U.caseIdOfLink(real), "");
 check("the case?id= form gives its id", U.caseIdOfLink("https://civil.lacourt.org/ecourt/ecms/case?formId=279&id=4242"), "4242");
 check("no scheme still taken", U.ecourtLink("civil.lacourt.org/ecourt/ecms/case?id=7"), "https://civil.lacourt.org/ecourt/ecms/case?id=7");
 check("parse drops junk and doubles", U.parseList(JSON.stringify([{ caseNumber: "24STCV01234", kind: "gfs" }, { caseNumber: "24stcv01234" }, { caseNumber: "x" }, null])).map((c) => c.caseNumber + ":" + c.kind), ["24STCV01234:gfs"]);
