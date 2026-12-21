@@ -2408,8 +2408,8 @@ function linkUndatedDialog(c) {
     [{ name: "url", label: "eCourt address", type: "url", value: c.url || "", placeholder: "https://civil.lacourt.org/ecourt/ecms/case?id=…" }], "Link");
   f.form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const url = f.val("url");
-    if (!undatedLib.caseIdOfLink(url)) { f.say("That is not a case page's address. It reads https://civil.lacourt.org/ecourt/ecms/case?id=…"); return; }
+    const url = undatedLib.ecourtLink(f.val("url"));
+    if (!url) { f.say("That address is not on eCourt (lacourt.org). Copy it from Chrome's address bar on the case's page."); return; }
     saveUndated(undatedList().map((x) => (x.caseNumber === c.caseNumber ? Object.assign({}, x, { url }) : x)));
     f.close();
     await askLookup();

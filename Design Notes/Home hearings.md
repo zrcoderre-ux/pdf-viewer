@@ -1803,4 +1803,11 @@ ecourt by searching for that case number."
   what it tried (`[LACourt] case lookup`), and a pasted link always works.
   The case's folder is not matched to these rows.
 
+- **Any eCourt address is taken** (the owner, 2026-12-21: a case page's
+  address was refused, "but it is a cases page"; "the caseid= in the url is
+  not the case number, it is some other number"). `ecourtLink` takes any
+  address on lacourt.org; only the `…/ecourt/ecms/case?id=<n>` form gives an
+  id here (`caseIdOfLink`), and any other goes to E-Court Suite whole as
+  `url`, which fetches it and reads the case's id off the page (3.49.58).
+
 Test: `test-undated-cases.mjs`.
