@@ -1612,6 +1612,10 @@ async function renderCaseFoldersNow() {
   const hv = await hearingItems(rows, sheet, dl, dlState, now);
   switchData = { hearings: sheet.hearings, items: hv.items, places: hv.places || [], sheetState: sheet.state };
   hv.briefing = dlState === "ok" && (sheet.hearings.length || undatedList().length) ? await readBriefing(dl) : { entries: [], at: 0, none: true };
+  // The cases with no hearing date, each matched to its case folder as a
+  // hearing is (the owner, 2026-12-21: "they should be matched with their
+  // foulders in downloads").
+  try { hv.undated = await undatedPlaces(rows, hv, dl, dlState, now); } catch (e) { console.warn("undated folders", e); hv.undated = new Map(); }
   // A hearing the sheet gives no link: one from another row of its case, or
   // the calendar E-Court Suite read (fillEcourtLinks), for its eCourt button.
   hearingLib.fillEcourtLinks(sheet.hearings, hv.briefing && !hv.briefing.none ? hv.briefing.calendar : null);
@@ -1677,7 +1681,7 @@ async function renderCaseFoldersNow() {
   renderTree(dl, dlState);
   showFoldersList(hv.items);
   try { await renderHearings(sheet, hv, dlState, now, line); } catch (e) { console.warn(e); }
-  try { renderUndated(hv.briefing, dlState, now); alignUndated(); } catch (e) { console.warn("undated cases", e); }
+  try { renderUndated(hv.briefing, dlState, now, hv.undated, line); alignUndated(); } catch (e) { console.warn("undated cases", e); }
   // Hidden where every folder is on a hearing's row; listed as before where no sheet is linked.
   section.hidden = !shown.length && sheet.state !== "none";
   const head = section.querySelector("h2");
@@ -2420,7 +2424,7 @@ function linkUndatedDialog(c) {
 // "update the layout so that it matches that of a calendeared hearing"): the
 // same columns under the same heads (case number, case, motion, Mot Opp Rep,
 // status) and the same buttons under the row, eCourt first, Done at the end.
-function renderUndated(briefing, dlState, now) {
+function renderUndated(briefing, dlState, now, folders = new Map(), line = []) {
   const section = document.getElementById("undated");
   const listEl = document.getElementById("undated-list");
   const addBtn = document.getElementById("undated-add");
@@ -2431,7 +2435,16 @@ function renderUndated(briefing, dlState, now) {
   // The hearings' own columns where they have the briefing's three, so the two lists line up.
   const hcols = document.getElementById("hearing-list")?.style.getPropertyValue("--hcols") || "";
   const cols = /62px 62px 62px/.test(hcols) ? hcols : "24px 118px minmax(180px, 1.25fr) minmax(140px, 1fr) 62px 62px 62px minmax(96px, 230px)";
-  const sig = JSON.stringify([list, list.map((c) => lookups.get(c.caseNumber) || null), Math.floor(now / 600000), cols]);
+  // Where each case's folder stands (undatedPlaces), as a hearing's pill says it.
+  const folderOf = (c) => {
+    const m = folders.get(c.caseNumber) || {};
+    const r = m.r || null, place = m.place || null;
+    const folder = r ? r.handle : place && (place.kind === "folder" || place.kind === "opened") ? place.handle : null;
+    const said = r ? (r.locked ? LOCKED_STATUS : caseLib.statusText(r.status, now)) : hearingLib.placeText(place, m.older || null);
+    return { r, place, folder, said };
+  };
+  const sig = JSON.stringify([list, list.map((c) => lookups.get(c.caseNumber) || null), Math.floor(now / 600000), cols,
+    list.map((c) => { const f = folderOf(c); return [f.place ? f.place.kind + ":" + f.place.name : "", f.said.text, f.said.tone, f.r ? folderControlsSig(f.r, line) : ""].join("|"); })]);
   if (sig === undatedShown) return;
   undatedShown = sig;
   section.hidden = !list.length;
@@ -2503,15 +2516,51 @@ function renderUndated(briefing, dlState, now) {
     }
     item.appendChild(brief);
     const statusCol = el("span", "ci-status-col");
-    const st = el("span", "ci-status " + (v.hearing ? "tone-warn" : v.state === "waiting" ? "tone-run" : v.state === "ok" ? "tone-idle" : "tone-warn"),
-      v.hearing ? v.hearing.replace(/:.*$/, "") : v.state === "waiting" ? "Looking up" : v.state === "ok" ? (c.done ? "Done" : "No hearing date") : v.state === "signin" ? "Sign in to eCourt" : "Not found");
-    st.title = v.hearing || v.note || (v.at ? `Read from eCourt ${new Date(v.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "");
+    // Where its case folder stands, as a hearing's row says it (the owner,
+    // 2026-12-21: matched with its folder in Downloads); until eCourt has
+    // answered, what the lookup says instead.
+    const f = folderOf(c);
+    const looked = v.state === "ok" ? null
+      : v.state === "waiting" ? { text: "Looking up", tone: "run" } : v.state === "signin" ? { text: "Sign in to eCourt", tone: "warn" } : { text: "Not found", tone: "warn" };
+    const said = looked || f.said;
+    const st = el("span", "ci-status tone-" + said.tone, said.text);
+    st.title = [looked ? v.note : said.title, v.hearing, v.at ? `Read from eCourt ${new Date(v.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : ""].filter(Boolean).join("\n");
+    if (c.done && !f.r) st.hidden = true;
+    // "Not downloaded" opens the case in eCourt to download it, as on a hearing's row.
+    if (!looked && !f.place && !c.done && v.url) {
+      st.classList.add("ci-status-link");
+      st.setAttribute("role", "button");
+      st.tabIndex = 0;
+      st.title += "\nClick to open the case in eCourt; E-Court Suite presses its Documents button there.";
+      const go = (e) => { e.stopPropagation(); e.preventDefault(); window.open(hearingLib.caseWindowUrl(v.url, { caseNumber: c.caseNumber, caseName: v.name }, [], { docs: true }), "_blank", "noopener"); };
+      st.addEventListener("click", go);
+      st.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") go(e); });
+    }
+    const openIt = async () => {
+      if (!f.folder) return;
+      if (!(await permitted(f.folder, "readwrite", true))) return;
+      try { await openCaseFolder(f.folder, { inWindow: true }); }
+      catch { shellToast(`“${f.place.name}” could not be opened — it may have been moved or deleted.`, 5000); renderCaseFolders(); }
+    };
+    if (f.folder) {
+      item.title = `Case folder: ${f.place.name}. Double-click the case to open it.`;
+      item.addEventListener("dblclick", (e) => { if (e.target.closest(".ci-num, .ci-status-link")) return; openIt(); });
+    }
     statusCol.appendChild(st);
     item.appendChild(statusCol);
-    if (v.latest && v.latest.length) item.title = "Latest on the docket:\n" + v.latest.join("\n");
+    if (v.latest && v.latest.length) item.title = (item.title ? item.title + "\n" : "") + "Latest on the docket:\n" + v.latest.join("\n");
     row.appendChild(item);
-    // The buttons under the row, as an open hearing's: eCourt first, Done at the end.
+    if (f.r) caseDraggable(row, f.r);
+    // The buttons under the row, as an open hearing's: Open case folder and
+    // eCourt first, the folder's own (Word, Log to share), Done at the end.
     const bar = el("div", "hearing-tools");
+    if (f.folder) {
+      const open = el("button", "ht-open uc-open");
+      open.innerHTML = `${icon("folder", { size: 16 })}<span>Open case folder</span>`;
+      open.title = `Open ${f.place.name}, the whole case folder, in a window of its own (or double-click the case)`;
+      open.addEventListener("click", (e) => { e.stopPropagation(); openIt(); });
+      bar.appendChild(open);
+    }
     if (v.url) {
       const b = el("button", "ci-ecourt");
       b.title = `eCourt: open ${c.caseNumber}`;
@@ -2527,6 +2576,10 @@ function renderUndated(briefing, dlState, now) {
       b.addEventListener("click", () => linkUndatedDialog(c));
       labelTools(b);
       bar.appendChild(b);
+    }
+    if (f.r && !f.r.locked) {
+      if (canOpenWord() && caseLib.wordDocs(f.r.listing).length) { const w = wordButton(f.r); labelTools(w); bar.appendChild(w); }
+      if (caseLib.hasShareLog(f.r.listing)) { const l = shareLogButton(f.r); labelTools(l); bar.appendChild(l); }
     }
     const end = el("span", "ht-end");
     const doneBtn = el("button", "ci-done uc-done" + (c.done ? " on" : ""));
@@ -4183,11 +4236,56 @@ async function isInDownloads(dl, h) {
   if (!dl || !h || typeof dl.resolve !== "function") return false;
   try { const p = await dl.resolve(h); return Array.isArray(p) && p.length > 0; } catch { return false; }
 }
-async function hearingItems(rows, sheet, dl, dlState, now) {
-  const empty = { items: [], all: [], open: [], shownAll: [], downloaded: 0, pastCount: 0, matched: new Set() };
-  if (!sheet.hearings.length) return empty;
-  // Where each case may stand: the folders listed (opened here, today's in
-  // Downloads), then everything else in Downloads, by name.
+/**
+ * Each case with no hearing date matched to where it stands, as a hearing is
+ * (findPlace: its case number in a folder's name or files, else its name);
+ * a folder nothing was written in for two months is an earlier motion's
+ * (placeStale, counted from today). Returns caseNumber -> { place, r, older },
+ * `r` the folder's row (added to `rows`, and to `hv.matched` so the folder is
+ * not listed again under Case folders).
+ */
+async function undatedPlaces(rows, hv, dl, dlState, now) {
+  const out = new Map();
+  const list = undatedList();
+  if (!list.length) return out;
+  const places = hv.places && hv.places.length ? hv.places : await homePlaces(rows, dl, dlState);
+  if (!hv.places || !hv.places.length) hv.places = places;
+  const lookups = undatedLib.lookupsOf(hv.briefing && !hv.briefing.none ? hv.briefing : null);
+  for (const c of list) {
+    const lk = lookups.get(c.caseNumber);
+    const hg = { caseNumber: c.caseNumber, caseName: (lk && lk.name) || "", motion: undatedLib.kindLabel(c.kind) };
+    const aside = new Set();
+    let place = null, r = null, older = null;
+    for (;;) {
+      place = hearingLib.findPlace(hg, places.filter((p) => !aside.has(p)));
+      r = place ? place.row || null : null;
+      const isFolder = !!place && (place.kind === "folder" || place.kind === "opened");
+      const listing = r ? r.listing : isFolder && place.handle ? await cachedListing(place.handle, now) : null;
+      if (isFolder && listing && hearingLib.placeStale(hg, caseLib.lastActivity(listing), now)) {
+        if (!older) older = { name: place.name, at: caseLib.lastActivity(listing) };
+        aside.add(place);
+        continue;
+      }
+      if (!r && isFolder && place.handle && listing) {
+        r = { name: place.name, handle: place.handle, listing, opened: 0, today: false, parent: place.parent || null, root: place.root || null, chain: place.chain || [place.name], inTree: !!place.inTree };
+        rows.push(r);
+        place.row = r;
+      }
+      break;
+    }
+    if (r) hv.matched.add(r);
+    out.set(c.caseNumber, { place, r, older });
+  }
+  return out;
+}
+
+/**
+ * Where each case may stand: the folders listed (opened here, today's in
+ * Downloads), then everything else in Downloads, by name, then the folders
+ * on the Folders list. The hearings and the cases with no hearing date are
+ * matched against the same places.
+ */
+async function homePlaces(rows, dl, dlState) {
   const places = rows.map(placeOfRow);
   if (dlState === "ok") {
     let idx = [];
@@ -4201,6 +4299,13 @@ async function hearingItems(rows, sheet, dl, dlState, now) {
     for (const r of rows) if (r.name === p.name) { try { if (await r.handle.isSameEntry(p.handle)) { dup = true; break; } } catch { /* gone */ } }
     if (!dup && !places.some((x) => x.kind === "folder" && x.handle && x.name === p.name && x.root === p.root && x.chain.join("/") === p.chain.join("/"))) places.push({ ...p });
   }
+  return places;
+}
+
+async function hearingItems(rows, sheet, dl, dlState, now) {
+  const empty = { items: [], all: [], open: [], shownAll: [], downloaded: 0, pastCount: 0, matched: new Set() };
+  if (!sheet.hearings.length) return empty;
+  const places = await homePlaces(rows, dl, dlState);
   const all = hearingLib.upcoming(sheet.hearings, now, { all: true });
   const open = all.filter((h) => !h.mark);
   // A hearing marked done stays listed, with its ✓, until it has passed (the

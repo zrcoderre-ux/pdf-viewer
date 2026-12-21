@@ -1835,6 +1835,18 @@ ecourt by searching for that case number."
   eCourt's, so E-Court Suite's `sendBehind` can put that window behind. It had
   opened as a tab of the Chrome window in front, which `sendBehind` leaves
   alone.
+- **Matched to its case folder** (the owner, 2026-12-21: "they should be
+  matched with their foulders in downloads"): `undatedPlaces` matches each
+  case against the same places a hearing is matched against (`homePlaces`:
+  the folders listed, Downloads, the Folders list) with `findPlace` (its case
+  number in a folder's name or files, else its name), setting aside a folder
+  nothing was written in for two months (`placeStale`, counted from today).
+  The Status column then says where the folder stands, as a hearing's pill
+  does (PDF-Linker's status, or Not downloaded, which opens eCourt with its
+  Documents pressed); while the lookup has not answered it says that instead.
+  A matched folder gets Open case folder (and a double-click), Word and Log
+  to share, can be dragged, and is no longer listed under Case folders. No
+  Find its folder… here: a case with no folder found has none to point.
 - **A case read with no name** says "Name not read from eCourt", never "Not
   found on eCourt", and a name read is shown in capitals, as the sheet's
   names stand (the owner, 2026-12-21: "The reguar case names s are in all
