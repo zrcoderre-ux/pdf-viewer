@@ -1828,6 +1828,13 @@ ecourt by searching for that case number."
   row (eCourt or Link eCourt page; Done and Remove at the right).
   `alignUndated` gives the list the hearings' `--hcols` and one status width,
   the wider of the two, so the columns line up down both lists.
+- **The lookup page opens behind** (the owner, 2026-12-21: "The ecourt pop
+  up for adding new cases should be like the regular look up again
+  (backgrounded)"): the desktop app opens `LOOKUP_URL` in a Chrome window of
+  its own (`NEW_WINDOW_LINK` in `desktop/main.js`), as it does Refresh from
+  eCourt's, so E-Court Suite's `sendBehind` can put that window behind. It had
+  opened as a tab of the Chrome window in front, which `sendBehind` leaves
+  alone.
 - **A case read with no name** says "Name not read from eCourt", never "Not
   found on eCourt", and a name read is shown in capitals, as the sheet's
   names stand (the owner, 2026-12-21: "The reguar case names s are in all

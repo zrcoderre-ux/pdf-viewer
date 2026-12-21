@@ -207,6 +207,12 @@ const NEW_WINDOW_LINK = (u) => u.protocol === "https:" && (
   (/^civil\.lacourt\.org$/i.test(u.hostname) && /^\/ecourt\//i.test(u.pathname))
   // Refresh from eCourt (pwa/app-web.js REFRESH_URL).
   || (/^civil\.lacourt\.org$/i.test(u.hostname) && u.hash === "#lac-refresh-briefing")
+  // Home's case lookup (viewer/undated-cases.js LOOKUP_URL, Add case and
+  // Look up again): a window of its own too, which E-Court Suite sends behind
+  // as it does the refresh's (the owner, 2026-12-21: "The ecourt pop up for
+  // adding new cases should be like the regular look up again
+  // (backgrounded)"). As a tab of the window in front it stayed in front.
+  || (/^civil\.lacourt\.org$/i.test(u.hostname) && u.hash === "#lac-lookup-cases")
   // Any claude.ai page but the root (the Claude button's marker): a run's chat
   // may sit at /chat/, /cowork/, /code/ or an address claude.ai has not used
   // yet, and one left out opened as a tab of the current window (the owner,
