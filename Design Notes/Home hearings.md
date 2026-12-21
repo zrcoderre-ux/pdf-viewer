@@ -1809,6 +1809,9 @@ ecourt by searching for that case number."
   address on lacourt.org; only the `…/ecourt/ecms/case?id=<n>` form gives an
   id here (`caseIdOfLink`), and any other goes to E-Court Suite whole as
   `url`, which fetches it and reads the case's id off the page (3.49.58).
+  The owner's address bar shows `…/ecourt/ecms/case?caseId=<n>` ("with a 7
+  digit number after (not sure if the number of digits is universal)");
+  E-Court Suite 3.49.59 reads the case in that form, any length of number.
 
 - **At the top** (the owner, 2026-12-21: "No hearing dates that I add should
   go to the top, not the bottom"): the No hearing date list stands above
