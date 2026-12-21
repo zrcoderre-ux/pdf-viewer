@@ -1877,6 +1877,14 @@ ecourt by searching for that case number."
   would carry it and no date, so the run's hearing date is left blank) and
   its run in the run column (`runCell`, same 7-day rule); `alignUndated` adds
   the run column where only these cases have a run.
+- **Inside the section, which is titled Motions** (the owner, 2026-12-21:
+  "Instead of its own section, move no hearing dates to the hearings
+  section, at the top, above the dated hearings", then "Instead of titling
+  it hearings, title it motions"): `#undated` is a block at the top of
+  `#hearings`, under its head and above the summary, filters and dated list,
+  with a band of its own ("No hearing date", the count open and done, and
+  the ⟳ eCourt button). Only the heading's word changed; the ids, the code's
+  names and the other wording still say hearings.
 - **A case read with no name** says "Name not read from eCourt", never "Not
   found on eCourt", and a name read is shown in capitals, as the sheet's
   names stand (the owner, 2026-12-21: "The reguar case names s are in all

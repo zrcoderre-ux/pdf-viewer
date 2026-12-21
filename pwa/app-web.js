@@ -2476,6 +2476,8 @@ function renderUndated(briefing, dlState, now, folders = new Map(), line = [], r
   if (noteEditing && listEl.contains(document.activeElement)) return;
   undatedShown = sig;
   section.hidden = !list.length;
+  const countEl = document.getElementById("undated-count");
+  if (countEl) { const n = list.filter((c) => !c.done).length; countEl.textContent = list.length ? `${n} open${list.length > n ? ` · ${list.length - n} done` : ""}` : ""; }
   listEl.textContent = "";
   listEl.classList.add("has-brief");
   listEl.style.setProperty("--hcols", cols);
