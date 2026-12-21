@@ -44,7 +44,16 @@ let r = U.addCase([], { caseNumber: "24stcv01234", kind: "minor" }, 5);
 check("added", r, { list: [{ caseNumber: "24STCV01234", kind: "minor", added: 5, url: "", done: 0 }], error: "" });
 check("not twice", U.addCase(r.list, { caseNumber: "24STCV01234" }).error, "24STCV01234 is already on the list.");
 check("bad number said", !!U.addCase([], { caseNumber: "hello" }).error, true);
-check("a link that is no case page refused", !!U.addCase([], { caseNumber: "24STCV01234", url: "https://civil.lacourt.org/ecourt/ecms/agenda" }).error, true);
+check("an address off eCourt refused", !!U.addCase([], { caseNumber: "24STCV01234", url: "https://example.com/case?id=1" }).error, true);
+// The owner, 2026-12-21: a case page's address was refused; its caseid= is
+// eCourt's own number. Any eCourt address is taken, and one not in the
+// case?id= form goes to E-Court Suite whole.
+const pasted = " https://civil.lacourt.org/ecourt/ecms/caseView?caseid=555&tab=1 ";
+r = U.addCase([], { caseNumber: "24STCV01234", url: pasted });
+check("a caseid= address taken", [r.error, r.list[0] && r.list[0].url], ["", "https://civil.lacourt.org/ecourt/ecms/caseView?caseid=555&tab=1"]);
+check("…sent whole, no id read off it", U.casesForFile(r.list), [{ caseNumber: "24STCV01234", kind: "", url: "https://civil.lacourt.org/ecourt/ecms/caseView?caseid=555&tab=1" }]);
+check("the case?id= form gives its id", U.caseIdOfLink("https://civil.lacourt.org/ecourt/ecms/case?formId=279&id=4242"), "4242");
+check("no scheme still taken", U.ecourtLink("civil.lacourt.org/ecourt/ecms/case?id=7"), "https://civil.lacourt.org/ecourt/ecms/case?id=7");
 check("parse drops junk and doubles", U.parseList(JSON.stringify([{ caseNumber: "24STCV01234", kind: "gfs" }, { caseNumber: "24stcv01234" }, { caseNumber: "x" }, null])).map((c) => c.caseNumber + ":" + c.kind), ["24STCV01234:gfs"]);
 check("parse of nothing", U.parseList(null), []);
 

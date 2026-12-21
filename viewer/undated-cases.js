@@ -34,9 +34,30 @@ export function normCaseNumber(s) {
   const n = String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   return CASE_NO_RE.test(n) ? n : "";
 }
-/** The eCourt case id in a case page's address, or "". */
+/**
+ * An eCourt address as pasted: trimmed of spaces, quotes and angle brackets,
+ * "" where it is not on lacourt.org. Any page of the site is taken (the
+ * owner, 2026-12-21: a case page's address was refused by the old, narrower
+ * check); E-Court Suite reads the case off it.
+ */
+export function ecourtLink(url) {
+  const t = String(url || "").trim().replace(/^[<"'\s]+|[>"'\s]+$/g, "");
+  try {
+    const u = new URL(/^[a-z]+:\/\//i.test(t) ? t : "https://" + t);
+    return /^https?:$/.test(u.protocol) && /(^|\.)lacourt\.org$/i.test(u.hostname) ? u.href : "";
+  } catch { return ""; }
+}
+/**
+ * eCourt's own id for the case (not its case number) where the address is the
+ * case page as E-Court Suite links it (…/ecourt/ecms/case?id=<n>), else "".
+ * Any other address (a caseId= or another page of the case) goes to E-Court
+ * Suite whole, which reads the case's id off that page (the owner,
+ * 2026-12-21: "the caseid= in the url is not the case number, it is some
+ * other number").
+ */
 export function caseIdOfLink(url) {
-  const m = String(url || "").match(/^https:\/\/[^/]*lacourt\.org\/ecourt\/ecms\/case\?(?:[^#]*&)?id=(\d+)/i);
+  const t = ecourtLink(url);
+  const m = t && t.match(/\/ecourt\/ecms\/case\?(?:[^#]*&)?id=(\d+)/i);
   return m ? m[1] : "";
 }
 
@@ -51,7 +72,7 @@ export function parseList(text) {
     const caseNumber = normCaseNumber(c && c.caseNumber);
     if (!caseNumber || seen.has(caseNumber)) continue;
     seen.add(caseNumber);
-    out.push({ caseNumber, kind: KINDS.some((k) => k.id === c.kind) ? c.kind : "", added: +c.added || 0, url: caseIdOfLink(c.url) ? String(c.url) : "", done: +c.done || 0 });
+    out.push({ caseNumber, kind: KINDS.some((k) => k.id === c.kind) ? c.kind : "", added: +c.added || 0, url: ecourtLink(c.url), done: +c.done || 0 });
   }
   return out;
 }
@@ -63,10 +84,10 @@ export function parseList(text) {
 export function addCase(list, { caseNumber, kind, url }, now = Date.now()) {
   const n = normCaseNumber(caseNumber);
   if (!n) return { list, error: "That is not a case number. Type it as eCourt shows it, e.g. 24STCV01234." };
-  if (url && !caseIdOfLink(url)) return { list, error: "The eCourt address is not a case page's. Open the case in eCourt and copy its address, or leave it empty." };
+  if (url && !ecourtLink(url)) return { list, error: "That address is not on eCourt (lacourt.org). Copy it from Chrome's address bar on the case's page, or leave it empty." };
   const had = list.find((c) => c.caseNumber === n);
   if (had) return { list, error: `${n} is already on the list.` };
-  return { list: [...list, { caseNumber: n, kind: kind || "", added: now, url: url || "", done: 0 }], error: "" };
+  return { list: [...list, { caseNumber: n, kind: kind || "", added: now, url: ecourtLink(url), done: 0 }], error: "" };
 }
 
 /** The cases for E-Court Suite to look up (the sheet file's `cases`): not done, each with its id where a link gives one. */
@@ -75,6 +96,8 @@ export function casesForFile(list) {
     const o = { caseNumber: c.caseNumber, kind: c.kind || "" };
     const id = caseIdOfLink(c.url);
     if (id) o.caseId = id;
+    // An address naming no id the plain way: E-Court Suite reads it off the page.
+    else if (c.url) o.url = c.url;
     return o;
   });
 }
