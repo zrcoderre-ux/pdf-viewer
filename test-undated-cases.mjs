@@ -143,6 +143,9 @@ wb.save(sys.argv[1])
         await put(root, "Hearings.xlsx", new Uint8Array(SHEET));
         const dl = await root.getDirectoryHandle("Downloads", { create: true });
         await put(dl, "E-Court Briefing Status.json", BRIEF);
+        // The minor's compromise case's folder in Downloads (matched by its number).
+        const cf = await dl.getDirectoryHandle("24STCV01234 Doe Compromise", { create: true });
+        await put(cf, "Petition 24STCV01234.pdf", "%PDF-1.4\n%%EOF\n");
         window.__sheet = await root.getFileHandle("Hearings.xlsx");
         window.__downloads = dl;
       }, { SHEET, BRIEF });
@@ -174,11 +177,15 @@ wb.save(sys.argv[1])
         check("the file carries the cases", file.cases, [{ caseNumber: "24STCV01234", kind: "minor" }, { caseNumber: "25STCV05555", kind: "gfs" }, { caseNumber: "23STCV09999", kind: "gfs" }]);
         check("…beside the sheet's hearings", file.hearings.map((h) => h.caseId), ["777"]);
         check("the lookup page opened", (await page.evaluate(() => window.__opened)).filter((u) => u === U.LOOKUP_URL).length, 3);
+        const FOLDER_STATUS = await page.locator("#undated .uc-row").nth(2).locator(".ci-status").textContent();
+        check("the case's folder found: not \"Not downloaded\"", FOLDER_STATUS !== "Not downloaded" && FOLDER_STATUS !== "", true);
+        check("Open case folder on the case with a folder only", await page.locator("#undated .uc-row").evaluateAll((els) => els.map((e) => !!e.querySelector(".uc-open"))), [false, false, true]);
+        check("the folder is not listed again under Case folders", await page.evaluate(() => [...document.querySelectorAll("#cases .case-row, #case-list .case-row")].some((e) => /24STCV01234 Doe Compromise/.test(e.textContent))), false);
         const rows = await page.locator("#undated .uc-row").evaluateAll((els) => els.map((e) => [e.querySelector(".uc-num").textContent, e.querySelector(".uc-name").textContent, e.querySelector(".ci-motion").textContent, [...e.querySelectorAll(".ci-brief .bc")].map((s) => s.textContent), e.querySelector(".ci-status").textContent]));
         check("rows as read, in the hearings' columns", rows, [
-          ["23STCV09999", "Name not read from eCourt", "Good faith settlement", ["✓\u200912/1", "–", "–"], "No hearing date"],
+          ["23STCV09999", "Name not read from eCourt", "Good faith settlement", ["✓\u200912/1", "–", "–"], "Not downloaded"],
           ["25STCV05555", "Not found on eCourt", "Good faith settlement", ["", "", ""], "Not found"],
-          ["24STCV01234", "JANE DOE, A MINOR VS RICHARD ROE", "Minor's compromise", ["✓\u200911/3", "✓\u200911/20", "–"], "No hearing date"],
+          ["24STCV01234", "JANE DOE, A MINOR VS RICHARD ROE", "Minor's compromise", ["✓\u200911/3", "✓\u200911/20", "–"], FOLDER_STATUS],
         ]);
         check("the hearings' column heads", await page.locator("#undated .hearing-cols span").allTextContents(), ["", "Case number", "Case", "Motion", "Mot", "Opp", "Rep", "Status"]);
         check("the hearings' grid", await page.evaluate(() => [getComputedStyle(document.querySelector("#undated .hearing-item")).display, getComputedStyle(document.querySelector("#undated .hearing-item")).gridTemplateColumns === getComputedStyle(document.querySelector("#hearings .hearing-item")).gridTemplateColumns]), ["grid", true]);
