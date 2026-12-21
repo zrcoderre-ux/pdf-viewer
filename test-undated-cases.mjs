@@ -61,6 +61,12 @@ check("the case?id= form gives its id", U.caseIdOfLink("https://civil.lacourt.or
 check("no scheme still taken", U.ecourtLink("civil.lacourt.org/ecourt/ecms/case?id=7"), "https://civil.lacourt.org/ecourt/ecms/case?id=7");
 check("parse drops junk and doubles", U.parseList(JSON.stringify([{ caseNumber: "24STCV01234", kind: "gfs" }, { caseNumber: "24stcv01234" }, { caseNumber: "x" }, null])).map((c) => c.caseNumber + ":" + c.kind), ["24STCV01234:gfs"]);
 check("parse of nothing", U.parseList(null), []);
+// The owner, 2026-12-21: describe the motion of an Other case.
+r = U.addCase([], { caseNumber: "24STCV01234", kind: "", motion: "  Petition for writ\n of mandate " }, 5);
+check("an Other case keeps its motion", [r.list[0].motion, U.motionOf(r.list[0], null)], ["Petition for writ of mandate", "Petition for writ of mandate"]);
+check("…a kind's case does not", U.addCase([], { caseNumber: "24STCV01234", kind: "gfs", motion: "x" }).list[0].motion, undefined);
+check("…kept through a parse", U.parseList(JSON.stringify(r.list))[0].motion, "Petition for writ of mandate");
+check("Other with none: the paper found, else Other", [U.motionOf({ kind: "" }, { petition: { name: "Motion to Seal" } }), U.motionOf({ kind: "" }, null)], ["Motion to Seal", "Other"]);
 
 console.log("2. E-Court Suite's side");
 const list = [
@@ -153,10 +159,12 @@ wb.save(sys.argv[1])
       await page.waitForTimeout(500);
       await page.evaluate(() => document.getElementById("hearings-link").click());
       await page.waitForSelector(".hearing-row", { timeout: 20000 });
-      const add = async (num, kind) => {
+      const add = async (num, kind, motion) => {
         await page.click("#undated-add");
         await page.fill(".home-form-dialog input[name=caseNumber]", num);
+        if (theme === "dark" && num === "24stcv01234") check("Motion asked only for Other", await page.locator(".home-form-dialog input[name=motion]").isVisible(), false);
         await page.selectOption(".home-form-dialog select[name=kind]", kind);
+        if (motion) await page.fill(".home-form-dialog input[name=motion]", motion);
         await page.click(".home-form-dialog .hf-ok");
         await page.waitForTimeout(700);
       };
@@ -170,11 +178,11 @@ wb.save(sys.argv[1])
       }
       await add("24stcv01234", "minor");
       await add("25STCV05555", "gfs");
-      await add("23STCV09999", "gfs");
+      await add("23STCV09999", "", "Petition for writ of mandate");
       await page.waitForSelector("#undated .uc-row", { timeout: 10000 });
       if (theme === "dark") {
         const file = await page.evaluate(async () => JSON.parse(await (await (await window.__downloads.getFileHandle("PDF+ Hearings Sheet.json")).getFile()).text()));
-        check("the file carries the cases", file.cases, [{ caseNumber: "24STCV01234", kind: "minor" }, { caseNumber: "25STCV05555", kind: "gfs" }, { caseNumber: "23STCV09999", kind: "gfs" }]);
+        check("the file carries the cases", file.cases, [{ caseNumber: "24STCV01234", kind: "minor" }, { caseNumber: "25STCV05555", kind: "gfs" }, { caseNumber: "23STCV09999", kind: "" }]);
         check("…beside the sheet's hearings", file.hearings.map((h) => h.caseId), ["777"]);
         check("the lookup page opened", (await page.evaluate(() => window.__opened)).filter((u) => u === U.LOOKUP_URL).length, 3);
         const FOLDER_STATUS = await page.locator("#undated .uc-row").nth(2).locator(".ci-status").textContent();
@@ -183,10 +191,16 @@ wb.save(sys.argv[1])
         check("the folder is not listed again under Case folders", await page.evaluate(() => [...document.querySelectorAll("#cases .case-row, #case-list .case-row")].some((e) => /24STCV01234 Doe Compromise/.test(e.textContent))), false);
         const rows = await page.locator("#undated .uc-row").evaluateAll((els) => els.map((e) => [e.querySelector(".uc-num").textContent, e.querySelector(".uc-name").textContent, e.querySelector(".ci-motion").textContent, [...e.querySelectorAll(".ci-brief .bc")].map((s) => s.textContent), e.querySelector(".ci-status").textContent]));
         check("rows as read, in the hearings' columns", rows, [
-          ["23STCV09999", "Name not read from eCourt", "Good faith settlement", ["✓\u200912/1", "–", "–"], "Not downloaded"],
+          ["23STCV09999", "Name not read from eCourt", "Petition for writ of mandate", ["✓\u200912/1", "–", "–"], "Not downloaded"],
           ["25STCV05555", "Not found on eCourt", "Good faith settlement", ["", "", ""], "Not found"],
           ["24STCV01234", "JANE DOE, A MINOR VS RICHARD ROE", "Minor's compromise", ["✓\u200911/3", "✓\u200911/20", "–"], FOLDER_STATUS],
         ]);
+        check("only the Other case's motion can be changed", await page.locator("#undated .uc-row").evaluateAll((els) => els.map((e) => !!e.querySelector(".uc-motion-edit"))), [true, false, false]);
+        await page.locator("#undated .uc-row").first().locator(".uc-motion-edit").click();
+        await page.fill(".home-form-dialog input[name=motion]", "Motion to seal");
+        await page.click(".home-form-dialog .hf-ok");
+        await page.waitForTimeout(500);
+        check("the motion changed", await page.locator("#undated .uc-row").first().locator(".ci-motion").textContent(), "Motion to seal");
         check("the hearings' column heads", await page.locator("#undated .hearing-cols span").allTextContents(), ["", "Case number", "Case", "Motion", "Mot", "Opp", "Rep", "Status"]);
         check("the hearings' grid", await page.evaluate(() => [getComputedStyle(document.querySelector("#undated .hearing-item")).display, getComputedStyle(document.querySelector("#undated .hearing-item")).gridTemplateColumns === getComputedStyle(document.querySelector("#hearings .hearing-item")).gridTemplateColumns]), ["grid", true]);
         check("above the hearings", await page.evaluate(() => !!(document.getElementById("undated").compareDocumentPosition(document.getElementById("hearings")) & Node.DOCUMENT_POSITION_FOLLOWING)), true);

@@ -1855,6 +1855,15 @@ ecourt by searching for that case number."
   A matched folder gets Open case folder (and a double-click), Word and Log
   to share, can be dragged, and is no longer listed under Case folders. No
   Find its folder… here: a case with no folder found has none to point.
+- **An Other case's motion is described** (the owner, 2026-12-21: "It should
+  let me describe the motion when not set for a hearing and it is
+  \"other\""): Add case asks for it when Waiting on is Other (the field is
+  hidden for the two kinds), kept as `motion` on the list entry
+  (`motionText`, one line, 200 characters), shown in the Motion column
+  (`motionOf`: the description, else the paper eCourt found, else "Other"),
+  and changed by a click on it (`undatedMotionDialog`). It stays on this
+  computer: E-Court Suite is not told, and still picks the paper by its own
+  rule (my choice, not confirmed).
 - **A case read with no name** says "Name not read from eCourt", never "Not
   found on eCourt", and a name read is shown in capitals, as the sheet's
   names stand (the owner, 2026-12-21: "The reguar case names s are in all
