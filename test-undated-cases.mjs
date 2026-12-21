@@ -178,7 +178,7 @@ wb.save(sys.argv[1])
         check("rows as read, in the hearings' columns", rows, [
           ["23STCV09999", "Name not read from eCourt", "Good faith settlement", ["✓\u200912/1", "–", "–"], "No hearing date"],
           ["25STCV05555", "Not found on eCourt", "Good faith settlement", ["", "", ""], "Not found"],
-          ["24STCV01234", "JANE DOE, a minor vs RICHARD ROE", "Minor's compromise", ["✓\u200911/3", "✓\u200911/20", "–"], "No hearing date"],
+          ["24STCV01234", "JANE DOE, A MINOR VS RICHARD ROE", "Minor's compromise", ["✓\u200911/3", "✓\u200911/20", "–"], "No hearing date"],
         ]);
         check("the hearings' column heads", await page.locator("#undated .hearing-cols span").allTextContents(), ["", "Case number", "Case", "Motion", "Mot", "Opp", "Rep", "Status"]);
         check("the hearings' grid", await page.evaluate(() => [getComputedStyle(document.querySelector("#undated .hearing-item")).display, getComputedStyle(document.querySelector("#undated .hearing-item")).gridTemplateColumns === getComputedStyle(document.querySelector("#hearings .hearing-item")).gridTemplateColumns]), ["grid", true]);

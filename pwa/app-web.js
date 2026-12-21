@@ -2474,7 +2474,9 @@ function renderUndated(briefing, dlState, now) {
     const who = el("span", "ci-who");
     const title = el("span", "ci-title");
     if (c.done) { const tick = el("span", "ci-done-mark"); tick.innerHTML = icon("check", { size: 15, stroke: 2.5 }); tick.title = "Done"; title.appendChild(tick); }
-    const nameText = v.name || (v.state === "waiting" ? "Looking it up on eCourt…" : v.state === "ok" ? "Name not read from eCourt" : v.state === "signin" ? "eCourt sign-in needed" : "Not found on eCourt");
+    // In capitals, as the hearings sheet's names stand (the owner, 2026-12-21:
+    // "The reguar case names s are in all caps but the added ones are not").
+    const nameText = (v.name && v.name.toUpperCase()) || (v.state === "waiting" ? "Looking it up on eCourt…" : v.state === "ok" ? "Name not read from eCourt" : v.state === "signin" ? "eCourt sign-in needed" : "Not found on eCourt");
     const name = el("span", "ci-case uc-name" + (v.name ? "" : " uc-unread"), nameText);
     title.appendChild(name);
     who.appendChild(title);
