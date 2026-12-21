@@ -213,7 +213,8 @@ wb.save(sys.argv[1])
         check("…and its pad filled in", await page.locator("#undated .uc-row").first().locator(".ci-note").evaluate((e) => [e.classList.contains("has"), e.title.split("\n")[0]]), [true, "Note: Call clerk re hearing"]);
         check("the hearings' column heads", await page.locator("#undated .hearing-cols span").allTextContents(), ["", "Case number", "Case", "Motion", "Mot", "Opp", "Rep", "Status"]);
         check("the hearings' grid", await page.evaluate(() => [getComputedStyle(document.querySelector("#undated .hearing-item")).display, getComputedStyle(document.querySelector("#undated .hearing-item")).gridTemplateColumns === getComputedStyle(document.querySelector("#hearings .hearing-item")).gridTemplateColumns]), ["grid", true]);
-        check("above the hearings", await page.evaluate(() => !!(document.getElementById("undated").compareDocumentPosition(document.getElementById("hearings")) & Node.DOCUMENT_POSITION_FOLLOWING)), true);
+        check("in Hearings, above the dated hearings", await page.evaluate(() => { const u = document.getElementById("undated"); return [document.getElementById("hearings").contains(u), !!(u.compareDocumentPosition(document.getElementById("hearing-list")) & Node.DOCUMENT_POSITION_FOLLOWING), !!(u.compareDocumentPosition(document.getElementById("hearings-summary")) & Node.DOCUMENT_POSITION_FOLLOWING)]; }), [true, true, true]);
+        check("its band counts the cases", await page.locator("#undated-count").textContent(), "3 open");
         check("eCourt button on the case found", await page.locator("#undated .uc-row").nth(2).locator(".ci-ecourt[aria-label=eCourt]").count(), 1);
         check("Link eCourt page on the one not found", await page.locator("#undated .uc-row").nth(1).locator(".ci-ecourt-link").count(), 1);
       }

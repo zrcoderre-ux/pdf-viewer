@@ -1688,3 +1688,9 @@ body { font-variant-numeric: tabular-nums; }
 .home-app #undated-lookup i { display: inline-flex; }
 .home-app #undated .uc-motion-edit { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-color: var(--c-text-3); }
 .home-form-dialog label[hidden] { display: none; }
+/* No hearing date, at the top of Hearings: a band like a day's, then its rows. */
+.home-app #undated { margin: 4px 0 18px; }
+.home-app #undated .undated-head { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
+.home-app #undated .uh-title { font-size: 16px; font-weight: 600; color: var(--c-text); }
+.home-app #undated .uh-count { font-size: 14px; color: var(--c-text-3); }
+.home-app #undated .uh-gap { flex: 1; }
