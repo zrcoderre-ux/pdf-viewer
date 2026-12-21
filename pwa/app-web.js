@@ -2628,6 +2628,13 @@ function renderUndated(briefing, dlState, now, folders = new Map(), line = []) {
 // where nothing but the card shows, and it goes back to the foot when the
 // card closes. The box is moved whole, never taken apart: the shim finds its
 // parts inside it.
+//
+// Then (2026-12-21): the card showed at Home's top left, across the window
+// from the icon, and the owner: "it should be closer to the button i just
+// clicked". So #home-updates is a popup under #strip-updates (placeUpdates,
+// right edges lined up), closed by Esc or a click outside it, except while
+// the update downloads, installs or counts down to its restart; the icon
+// opens it again.
 function footAbout() {
   const foot = document.getElementById("home-foot");
   const top = document.getElementById("home-updates");
@@ -2637,11 +2644,44 @@ function footAbout() {
     const want = card && !card.hidden && top ? top : foot;
     if (want && box.parentElement !== want) {
       if (want === foot) foot.insertBefore(box, foot.firstChild); else top.appendChild(box);
-      if (want === top) top.scrollIntoView({ block: "nearest" });
+      if (want === top) top.classList.remove("dismissed");
     }
   }
+  placeUpdates();
   syncUpdates();
 }
+// The card's popup, under the Check for updates icon, its right edge lined up
+// with the icon's (CSS keeps a place near the top right if the icon is hidden).
+function placeUpdates() {
+  const top = document.getElementById("home-updates");
+  const btn = document.getElementById("strip-updates");
+  if (!top || !top.firstElementChild) return;
+  const r = btn && !btn.hidden ? btn.getBoundingClientRect() : null;
+  if (!r || !r.width) { top.style.top = top.style.right = ""; return; }
+  top.style.top = `${Math.round(r.bottom + 6)}px`;
+  top.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
+}
+// Not while the update downloads, installs or counts down to its restart: the
+// card holds its Cancel.
+function updatesBusy() {
+  const get = document.querySelector("#home-updates .pa-get");
+  return !!get && (get.disabled || /^Restarting/.test(get.textContent || ""));
+}
+function dismissUpdates() {
+  const top = document.getElementById("home-updates");
+  if (top && top.firstElementChild && !updatesBusy()) top.classList.add("dismissed");
+}
+window.addEventListener("resize", placeUpdates);
+document.addEventListener("keydown", (e) => {
+  const top = document.getElementById("home-updates");
+  if (e.key === "Escape" && top && top.firstElementChild && !top.classList.contains("dismissed")) dismissUpdates();
+});
+document.addEventListener("mousedown", (e) => {
+  const top = document.getElementById("home-updates");
+  const btn = document.getElementById("strip-updates");
+  if (!top || top.contains(e.target) || (btn && btn.contains(e.target))) return;
+  dismissUpdates();
+});
 let updatesObserved = null, updatesSaid = "";
 function syncUpdates() {
   const btn = document.getElementById("strip-updates");
@@ -2664,6 +2704,13 @@ function syncUpdates() {
   if (said !== updatesSaid) { updatesSaid = said; if (said && said !== "Checking…") shellToast(said, 6000); }
 }
 document.getElementById("strip-updates")?.addEventListener("click", () => {
+  const top = document.getElementById("home-updates");
+  // A release's card closed by a click outside: the icon shows it again.
+  if (top && top.firstElementChild && top.classList.contains("dismissed")) {
+    top.classList.remove("dismissed");
+    placeUpdates();
+    return;
+  }
   document.querySelector(".pdfplus-about .pa-check")?.click();
 });
 {

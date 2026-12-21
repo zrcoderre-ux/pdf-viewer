@@ -828,14 +828,15 @@ body.dragging.has-tabs:not(.home-open) #tab-views::after {
 @media (max-width: 960px) { .home-app.no-folders > .home-main { padding-left: 16px; } }
 
 /* A release found: the shim's box moved up to #home-updates while its card
-   is open (app-web.js, footAbout), only the card shown. Otherwise the box is
-   in the foot and this takes no room. */
-.home-updates:empty { display: none; }
-.home-updates { max-width: var(--work-max, 1560px); padding: 10px 0 8px; }
-.home-app.no-folders .home-updates { margin-left: auto; margin-right: auto; }
+   is open (app-web.js, footAbout), only the card shown, as a popup under the
+   Check for updates icon (the owner, 2026-12-21: "it should be closer to the
+   button i just clicked"); placeUpdates sets its top and right. Otherwise the
+   box is in the foot and this takes no room. */
+.home-updates:empty, .home-updates.dismissed { display: none; }
+.home-updates { position: fixed; top: 48px; right: 12px; z-index: 85; width: min(440px, calc(100vw - 24px)); margin: 0; padding: 0; }
 .home-updates .pdfplus-about { margin-top: 0; font-size: 12px; }
 .home-updates .pdfplus-about > .pa-row:first-child, .home-updates .pdfplus-about .pa-source { display: none; }
-.home-updates .pdfplus-about .pa-update { margin-top: 0; padding: 10px 12px; }
+.home-updates .pdfplus-about .pa-update { margin-top: 0; padding: 10px 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28); }
 /* Check for updates is the strip's icon (#strip-updates): the shim's own
    link and its status (said in a toast) are not shown in the foot. */
 .home-foot .pdfplus-about .pa-check, .home-foot .pdfplus-about .pa-status { display: none; }

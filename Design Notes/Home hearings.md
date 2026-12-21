@@ -1650,6 +1650,14 @@ browser parts; `test-workup-button.mjs` opens Hooli's buttons with a click.
   moved whole, never taken apart, since the shim finds its parts inside it.
   desktop/shim.js is unchanged (it still puts the box in `#home-updates`;
   `footAbout` takes it down).
+- 2026-12-21: the card showed at Home's top left, across the window from the
+  icon, and the owner: "it should be closer to the button i just clicked".
+  `#home-updates` is now a fixed popup (z-index 85, 440px wide) that
+  `placeUpdates` sets under `#strip-updates`, right edges lined up, again on
+  a resize. Esc or a mousedown outside it adds `.dismissed` (hidden, the box
+  left in place), except while `.pa-get` is disabled (downloading,
+  installing) or counts down to the restart (`updatesBusy`), since the card
+  holds its Cancel; the icon then shows the card again rather than checking.
 
 ## "Not downloaded" opens eCourt (2026-12-18)
 
