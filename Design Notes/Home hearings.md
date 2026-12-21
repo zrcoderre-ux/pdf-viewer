@@ -1795,7 +1795,7 @@ ecourt by searching for that case number."
   `caseView`): each case's number, name, kind and papers; a hearing eCourt
   has set since in amber; the latest filings on hover. eCourt, Link eCourt
   page (where the search did not find it, or before any answer), Done (to
-  the foot, no longer looked up) and Remove. Look up again asks at once.
+  the foot, no longer looked up) and Remove. The ⟳ eCourt button (Look up again until 2026-12-21, the owner: "a refresh symbol with an ecourt label") asks at once.
 - **Not known yet:** eCourt's search page was never seen from here, so the
   search is found on the page (`caseSearchFields`: a field named or
   labelled for the case number, else a search form) and its answer read for
