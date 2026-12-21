@@ -1829,7 +1829,9 @@ ecourt by searching for that case number."
   `alignUndated` gives the list the hearings' `--hcols` and one status width,
   the wider of the two, so the columns line up down both lists.
 - **A case read with no name** says "Name not read from eCourt", never "Not
-  found on eCourt" (the owner, 2026-12-21: "It says not found on eacourt, but
+  found on eCourt", and a name read is shown in capitals, as the sheet's
+  names stand (the owner, 2026-12-21: "The reguar case names s are in all
+  caps but the added ones are not") (the owner, 2026-12-21: "It says not found on eacourt, but
   it includes an ecourt button that opens right on the correct page").
 
 Test: `test-undated-cases.mjs`.
