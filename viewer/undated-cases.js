@@ -153,3 +153,23 @@ export function caseView(c, lookup) {
   const hearing = h ? `Hearing set ${md(h.day)}: ${h.type}` : "";
   return { name: String(lookup.name || ""), state: "ok", papers, hearing, url, note: "", latest: (lookup.latest || []).map((d) => `${md(d.filed)} ${d.name}`), at: +lookup.at || 0 };
 }
+
+/**
+ * The Mot, Opp and Rep cells of a case's row, as a calendared hearing's
+ * cells read (✓ and the day filed, "–" for nothing on file): the petition or
+ * application, an opposition or objection since it, a reply after that. With
+ * no lookup yet every cell is blank. A petition not found on the docket is
+ * "?": the case was read but its paper not told apart.
+ */
+export function briefCells(lookup, kind) {
+  const paper = kind === "minor" ? "Petition" : kind === "gfs" ? "Application" : "Moving paper";
+  if (!lookup) return [0, 1, 2].map(() => ({ text: "", state: "", title: "" }));
+  const cell = (p, label, none) => p
+    ? { text: `✓\u2009${md(p.filed)}`, state: "filed", title: `${p.name}, filed ${md(p.filed)}` }
+    : { text: "–", state: "", title: none || `No ${label.toLowerCase()} on the docket` };
+  return [
+    lookup.petition ? cell(lookup.petition, paper) : { text: "?", state: "missing", title: `${paper} not found on the docket` },
+    cell(lookup.opposition, "Opposition", lookup.petition ? "No opposition or objection on the docket since it was filed" : ""),
+    lookup.opposition ? cell(lookup.reply, "Reply", "No reply on the docket since the opposition") : { text: "–", state: "", title: "No reply expected without an opposition" },
+  ];
+}
