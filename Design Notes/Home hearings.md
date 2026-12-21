@@ -1864,6 +1864,13 @@ ecourt by searching for that case number."
   and changed by a click on it (`undatedMotionDialog`). It stays on this
   computer: E-Court Suite is not told, and still picks the paper by its own
   rule (my choice, not confirmed).
+- **A sticky note on every row** (the owner, 2026-12-21: "No hearing date
+  cases should have the ability to write notes just like other cases"): the
+  hearing row's own note (pad in the note column, panel under the row, Save,
+  Remove note, Ctrl+Enter, Esc), kept as `note` on the list entry
+  (`noteText`), since there is no sheet row to write it to; and a matched
+  case folder's page notes (`pageNotesOf`) under it, as on a hearing. Not
+  the Add note button PR 144 removed.
 - **A case read with no name** says "Name not read from eCourt", never "Not
   found on eCourt", and a name read is shown in capitals, as the sheet's
   names stand (the owner, 2026-12-21: "The reguar case names s are in all
