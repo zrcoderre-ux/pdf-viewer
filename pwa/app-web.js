@@ -1615,7 +1615,12 @@ async function renderCaseFoldersNow() {
   // The cases with no hearing date, each matched to its case folder as a
   // hearing is (the owner, 2026-12-21: "they should be matched with their
   // foulders in downloads").
-  try { hv.undated = await undatedPlaces(rows, hv, dl, dlState, now); } catch (e) { console.warn("undated folders", e); hv.undated = new Map(); }
+  try { await syncUndatedTab(sheet, hv.briefing, now); } catch (e) { console.warn("No hearing date tab", e); }
+  try { hv.undated = await undatedItems(rows, hv, dl, dlState, now); } catch (e) { console.warn("undated cases", e); hv.undated = []; }
+  hv.items = [...hv.undated, ...(hv.items || [])];
+  if (!hv.matched) hv.matched = new Set();
+  switchData.items = hv.items;
+  switchData.hearings = [...hv.undated.map((it) => it.hg), ...sheet.hearings];
   // A hearing the sheet gives no link: one from another row of its case, or
   // the calendar E-Court Suite read (fillEcourtLinks), for its eCourt button.
   hearingLib.fillEcourtLinks(sheet.hearings, hv.briefing && !hv.briefing.none ? hv.briefing.calendar : null);
@@ -1681,7 +1686,6 @@ async function renderCaseFoldersNow() {
   renderTree(dl, dlState);
   showFoldersList(hv.items);
   try { await renderHearings(sheet, hv, dlState, now, line); } catch (e) { console.warn(e); }
-  try { renderUndated(hv.briefing, dlState, now, hv.undated, line, hv.runs); alignUndated(); } catch (e) { console.warn("undated cases", e); }
   // Hidden where every folder is on a hearing's row; listed as before where no sheet is linked.
   section.hidden = !shown.length && sheet.state !== "none";
   const head = section.querySelector("h2");
@@ -2046,7 +2050,9 @@ async function readBriefing(dl) {
 // `sameDay`): every upcoming row not off calendar, set by renderHearings.
 let briefRows = null;
 /** The briefing entries a hearing's row shows: one per motion set that day (hearing-sheet.js, briefingsFor). */
-const briefingsOf = (hg, briefing) => (briefing && !briefing.none ? hearingLib.briefingsFor(hg, briefing.entries, briefRows) : []);
+// A case with no hearing date has no briefing entry: its docket's rises
+// alone (undatedDocketOf), so a new filing is flagged as on a hearing.
+const briefingsOf = (hg, briefing) => (hg.undated ? undatedLib.docketEntry(undatedDocket, hg.caseNumber) : briefing && !briefing.none ? hearingLib.briefingsFor(hg, briefing.entries, briefRows) : []);
 /**
  * The row's briefing column: chips, or a faint dash where the extension has
  * said nothing of the hearing yet. A case with more than one motion set that
@@ -2160,7 +2166,7 @@ function briefingCell(hg, briefing, now) {
 }
 /** What the row's briefing column draws: E-Court Suite's entries, else the dates worked out from the hearing day. */
 const briefShown = (hg, briefing) => {
-  if (hg.mark === "off") return [];
+  if (hg.mark === "off" || hg.undated) return [];
   const reported = briefingsOf(hg, briefing);
   return reported.length ? reported : hearingLib.computedBriefingsFor(hg);
 };
@@ -2396,11 +2402,13 @@ document.getElementById("briefing-refresh")?.addEventListener("click", async () 
 // if one has been set (viewer/undated-cases.js). The list stands under the
 // hearings, "No hearing date".
 const undatedList = () => { try { return undatedLib.parseList(localStorage.getItem(undatedLib.UNDATED_KEY)); } catch { return []; } };
-function saveUndated(list) {
+function saveUndated(list, { ask = true } = {}) {
   try { localStorage.setItem(undatedLib.UNDATED_KEY, JSON.stringify(list)); } catch { /* full: kept for this look only */ }
-  undatedShown = "";
+  hearingsShown = "";
+  // The leave to write the list into the workbook's tab, asked while the
+  // click that changed it still counts (syncUndatedTab writes it at the look).
+  if (ask) sheetHandle().then((h) => (h ? permitted(h, "readwrite", true) : false)).then((ok) => { if (ok) renderCaseFolders(); }).catch(() => {});
 }
-let undatedShown = "";
 /** Hand the list to E-Court Suite and have it look the cases up now (an eCourt page it knows, in Chrome). */
 async function askLookup() {
   const dl = await downloadsDir();
@@ -2471,322 +2479,54 @@ function linkUndatedDialog(c) {
     renderCaseFolders();
   });
 }
-// Each case is drawn as a calendared hearing's row is (the owner, 2026-12-21:
-// "update the layout so that it matches that of a calendeared hearing"): the
-// same columns under the same heads (case number, case, motion, Mot Opp Rep,
-// status) and the same buttons under the row, eCourt first, Done at the end.
-function renderUndated(briefing, dlState, now, folders = new Map(), line = [], runs = null) {
-  const section = document.getElementById("undated");
-  const listEl = document.getElementById("undated-list");
-  const addBtn = document.getElementById("undated-add");
-  if (addBtn) addBtn.hidden = dlState === "none";
-  if (!section || !listEl) return;
-  const list = undatedList();
-  const lookups = undatedLib.lookupsOf(briefing && !briefing.none ? briefing : null);
-  // The hearings' own columns where they have the briefing's three, so the two lists line up.
-  const hcols = document.getElementById("hearing-list")?.style.getPropertyValue("--hcols") || "";
-  const cols = /62px 62px 62px/.test(hcols) ? hcols : "24px 118px minmax(180px, 1.25fr) minmax(140px, 1fr) 62px 62px 62px minmax(96px, 230px)";
-  // Where each case's folder stands (undatedPlaces), as a hearing's pill says it.
-  const folderOf = (c) => {
-    const m = folders.get(c.caseNumber) || {};
-    const r = m.r || null, place = m.place || null;
-    const folder = r ? r.handle : place && (place.kind === "folder" || place.kind === "opened") ? place.handle : null;
-    const said = r ? (r.locked ? LOCKED_STATUS : caseLib.statusText(r.status, now)) : hearingLib.placeText(place, m.older || null);
-    return { r, place, folder, said };
-  };
-  const sig = JSON.stringify([list, list.map((c) => lookups.get(c.caseNumber) || null), Math.floor(now / 600000), cols, runs ? runs.key : "", showClaudeButton(),
-    list.map((c) => { const f = folderOf(c); const m = folders.get(c.caseNumber) || {}; return [f.place ? f.place.kind + ":" + f.place.name : "", f.said.text, f.said.tone, f.r ? folderControlsSig(f.r, line) + (caseLib.showsLeaks(f.r.status) ? "/leaks" : "") : "", (m.pins || []).map((n) => n.doc + ":" + n.page + ":" + n.text).join("~")].join("|"); })]);
-  if (sig === undatedShown) return;
-  // Not redrawn under a note being written; it is once the note is closed.
-  if (noteEditing && listEl.contains(document.activeElement)) return;
-  undatedShown = sig;
-  section.hidden = !list.length;
-  const countEl = document.getElementById("undated-count");
-  if (countEl) { const n = list.filter((c) => !c.done).length; countEl.textContent = list.length ? `${n} open${list.length > n ? ` · ${list.length - n} done` : ""}` : ""; }
-  listEl.textContent = "";
-  listEl.classList.add("has-brief");
-  listEl.style.setProperty("--hcols", cols);
-  const head = document.createElement("div");
-  head.className = "hearing-cols";
-  head.setAttribute("aria-hidden", "true");
-  for (const [t, cls] of [["", "hc-note"], ["Case number", "hc-num"], ["Case", "hc-case"], ["Motion", "hc-motion"], ["Mot", "hc-b"], ["Opp", "hc-b"], ["Rep", "hc-b"], ["Status", "hc-status"]]) {
-    const c = document.createElement("span");
-    c.className = cls;
-    c.textContent = t;
-    head.appendChild(c);
+/** Change one case on the list (`patch`, a key set to undefined taken off) and draw Home again. */
+function patchUndated(caseNumber, patch) {
+  saveUndated(undatedList().map((x) => {
+    if (x.caseNumber !== caseNumber) return x;
+    const y = Object.assign({}, x, patch);
+    for (const k of Object.keys(patch)) if (patch[k] === undefined || patch[k] === "") delete y[k];
+    return y;
+  }));
+  renderCaseFolders();
+}
+/** A case with no hearing date's Done and Remove, at the right end of its buttons. */
+function undatedEndButtons(hg) {
+  const c = hg.undated;
+  const doneBtn = document.createElement("button");
+  doneBtn.className = "ci-done uc-done" + (c.done ? " on" : "");
+  iconise(doneBtn, "check", c.done ? "Not done" : "Done");
+  doneBtn.title = c.done ? "Back on the list: E-Court Suite looks it up again" : "Done: marked done, and no longer looked up on eCourt";
+  doneBtn.addEventListener("click", (e) => { e.stopPropagation(); patchUndated(c.caseNumber, { done: c.done ? undefined : Date.now() }); });
+  const rm = document.createElement("button");
+  rm.className = "ci-cal uc-remove";
+  iconise(rm, "x", "Remove");
+  rm.title = `Take ${c.caseNumber} off the list`;
+  rm.addEventListener("click", (e) => {
+    e.stopPropagation();
+    saveUndated(undatedList().filter((x) => x.caseNumber !== c.caseNumber));
+    renderCaseFolders();
+    shellToast(`${c.caseNumber} taken off the list.`, 5000);
+  });
+  return [doneBtn, rm];
+}
+/**
+ * A case with no hearing date's Mot, Opp and Rep cells, as a hearing's read
+ * (undated-cases.js briefCells: the papers' filed dates, and a good faith
+ * settlement's contest period, "~" while it runs).
+ */
+function undatedBriefCell(hg, now) {
+  const cell = document.createElement("span");
+  cell.className = "ci-brief uc-brief";
+  const cells = undatedLib.briefCells(hg.lookup, hg.undated.kind, now);
+  for (const c of cells) {
+    const x = document.createElement("span");
+    x.className = (c.state ? "bc st-" + c.state : "bc bc-none") + (c.computed ? " computed" : "");
+    x.textContent = c.text;
+    x.title = c.title;
+    cell.appendChild(x);
   }
-  listEl.appendChild(head);
-  const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
-  // Newest added first, done ones at the foot.
-  const byNew = (a, b) => (b.added || 0) - (a.added || 0);
-  const open = list.filter((c) => !c.done).sort(byNew), done = list.filter((c) => c.done).sort(byNew);
-  let alt = false;
-  for (const c of [...open, ...done]) {
-    const v = undatedLib.caseView(c, lookups.get(c.caseNumber));
-    // The case as a hearing would carry it, for the Claude run and its column
-    // (no hearing date: the run's date is left for the owner to fill).
-    const hgOf = { caseNumber: c.caseNumber, caseName: v.name || c.caseNumber, motion: undatedLib.motionOf(c, lookups.get(c.caseNumber)), date: 0, url: v.url || "" };
-    const row = el("div", "case-row hearing-row pinned uc-row uc-" + v.state + (c.done ? " mark-done done" : "") + (alt ? " alt" : ""));
-    alt = !alt;
-    const item = el("div", "recent-item case-item hearing-item");
-    const noteCell = el("span", "ci-note-cell");
-    item.appendChild(noteCell);
-    const nameBox = el("span", "ri-name");
-    const num = el("span", "ci-num copies uc-num", c.caseNumber);
-    num.title = `Copy ${c.caseNumber}`;
-    num.setAttribute("role", "button");
-    num.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      try { await navigator.clipboard.writeText(c.caseNumber); shellToast(`Copied ${c.caseNumber}.`, 2000); }
-      catch { shellToast("The case number could not be copied.", 4000); }
-    });
-    const main = el("span", "ci-main");
-    const line = el("span", "ci-name-line");
-    const who = el("span", "ci-who");
-    const title = el("span", "ci-title");
-    if (c.done) { const tick = el("span", "ci-done-mark"); tick.innerHTML = icon("check", { size: 15, stroke: 2.5 }); tick.title = "Done"; title.appendChild(tick); }
-    // In capitals, as the hearings sheet's names stand (the owner, 2026-12-21:
-    // "The reguar case names s are in all caps but the added ones are not").
-    const nameText = (v.name && v.name.toUpperCase()) || (v.state === "waiting" ? "Looking it up on eCourt…" : v.state === "ok" ? "Name not read from eCourt" : v.state === "signin" ? "eCourt sign-in needed" : "Not found on eCourt");
-    const name = el("span", "ci-case uc-name" + (v.name ? "" : " uc-unread"), nameText);
-    title.appendChild(name);
-    who.appendChild(title);
-    who.title = v.name || nameText;
-    line.appendChild(who);
-    // A LEAKS sheet in the case folder, as on a hearing's row (the owner,
-    // 2026-12-21: "non calendared cases lack leak detection"). The folder is
-    // matched further down (folderOf), so the chip is added there.
-    if (v.hearing) { const t = el("span", "ci-ready-tag uc-hearing", "Hearing set"); t.title = `${v.hearing}. Add it to the hearings sheet if it is ours.`; line.appendChild(t); }
-    main.appendChild(line);
-    if (v.note) main.appendChild(el("span", "ci-where uc-note", v.note));
-    nameBox.append(num, document.createTextNode(" "), main);
-    item.appendChild(nameBox);
-    // Motion: what it waits on, the petition's own title on hover.
-    const motionCol = el("span", "ci-motion-col");
-    const lk = lookups.get(c.caseNumber);
-    const motion = el("span", "ci-motion", undatedLib.motionOf(c, lk));
-    if (lk && lk.petition) motion.title = lk.petition.name;
-    // An Other case's motion is the owner's to describe, and to change: a click on it.
-    if (!c.kind) {
-      motion.classList.add("uc-motion-edit");
-      motion.setAttribute("role", "button");
-      motion.tabIndex = 0;
-      motion.title = (c.motion ? "Click to change how the motion is described" : "Click to describe the motion") + (lk && lk.petition ? `\nOn the docket: ${lk.petition.name}` : "");
-      const edit = (e) => { e.stopPropagation(); e.preventDefault(); undatedMotionDialog(c); };
-      motion.addEventListener("click", edit);
-      motion.addEventListener("dblclick", (e) => e.stopPropagation());
-      motion.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") edit(e); });
-    }
-    motionCol.appendChild(motion);
-    item.appendChild(motionCol);
-    // Mot, Opp, Rep: filed dates, as the hearings' cells show a paper on file.
-    const brief = el("span", "ci-brief uc-brief");
-    for (const cell of undatedLib.briefCells(lk && lk.state === "ok" ? lk : null, c.kind)) {
-      const x = el("span", cell.state ? "bc st-" + cell.state : "bc bc-none", cell.text);
-      x.title = cell.title;
-      brief.appendChild(x);
-    }
-    item.appendChild(brief);
-    const statusCol = el("span", "ci-status-col");
-    // Where its case folder stands, as a hearing's row says it (the owner,
-    // 2026-12-21: matched with its folder in Downloads); until eCourt has
-    // answered, what the lookup says instead.
-    const f = folderOf(c);
-    const looked = v.state === "ok" ? null
-      : v.state === "waiting" ? { text: "Looking up", tone: "run" } : v.state === "signin" ? { text: "Sign in to eCourt", tone: "warn" } : { text: "Not found", tone: "warn" };
-    const said = looked || f.said;
-    const st = el("span", "ci-status tone-" + said.tone, said.text);
-    st.title = [looked ? v.note : said.title, v.hearing, v.at ? `Read from eCourt ${new Date(v.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : ""].filter(Boolean).join("\n");
-    if (c.done && !f.r) st.hidden = true;
-    // "Not downloaded" opens the case in eCourt to download it, as on a hearing's row.
-    if (!looked && !f.place && !c.done && v.url) {
-      st.classList.add("ci-status-link");
-      st.setAttribute("role", "button");
-      st.tabIndex = 0;
-      st.title += "\nClick to open the case in eCourt; E-Court Suite presses its Documents button there.";
-      const go = (e) => { e.stopPropagation(); e.preventDefault(); window.open(hearingLib.caseWindowUrl(v.url, { caseNumber: c.caseNumber, caseName: v.name }, [], { docs: true }), "_blank", "noopener"); };
-      st.addEventListener("click", go);
-      st.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") go(e); });
-    }
-    const openIt = async () => {
-      if (!f.folder) return;
-      if (!(await permitted(f.folder, "readwrite", true))) return;
-      try { await openCaseFolder(f.folder, { inWindow: true }); }
-      catch { shellToast(`“${f.place.name}” could not be opened — it may have been moved or deleted.`, 5000); renderCaseFolders(); }
-    };
-    if (f.r && !f.r.locked && caseLib.showsLeaks(f.r.status)) line.appendChild(leaksChip(f.folder ? () => openIt() : null));
-    // Where the folder stands in PDF-Linker's line, as on a hearing's row.
-    if (f.r && f.r.rank) {
-      const tag = el("span", "ci-place ci-place-glance", caseLib.ordinal(f.r.rank));
-      tag.title = caseLib.lineTitle(f.r.rank, f.r.name);
-      statusCol.prepend(tag);
-    }
-    if (f.folder) {
-      item.title = `Case folder: ${f.place.name}. Double-click the case to open it.`;
-      item.addEventListener("dblclick", (e) => { if (e.target.closest(".ci-num, .ci-status-link")) return; openIt(); });
-    }
-    statusCol.appendChild(st);
-    item.appendChild(statusCol);
-    // The case's Claude run, in the hearings' run column (the owner,
-    // 2026-12-21: "The claude run option is missing from the no hearing date
-    // motions").
-    item.appendChild(runCell(hgOf, f.place ? f.place.name : "", runs, now));
-    if (v.latest && v.latest.length) item.title = (item.title ? item.title + "\n" : "") + "Latest on the docket:\n" + v.latest.join("\n");
-    row.appendChild(item);
-    if (f.r) caseDraggable(row, f.r);
-    // The buttons under the row, as an open hearing's: Open case folder and
-    // eCourt first, the folder's own (Word, Log to share), Done at the end.
-    const bar = el("div", "hearing-tools");
-    if (f.folder) {
-      const open = el("button", "ht-open uc-open");
-      open.innerHTML = `${icon("folder", { size: 16 })}<span>Open case folder</span>`;
-      open.title = `Open ${f.place.name}, the whole case folder, in a window of its own (or double-click the case)`;
-      open.addEventListener("click", (e) => { e.stopPropagation(); openIt(); });
-      bar.appendChild(open);
-    }
-    if (v.url) {
-      const b = el("button", "ci-ecourt");
-      b.title = `eCourt: open ${c.caseNumber}`;
-      iconise(b, "external", "eCourt");
-      b.addEventListener("click", () => window.open(hearingLib.caseWindowUrl(v.url, hgOf, caseRunChats(hgOf)), "_blank", "noopener"));
-      labelTools(b);
-      bar.appendChild(b);
-    }
-    if (v.state === "missing" || (v.state !== "ok" && !c.url)) {
-      const b = el("button", "ci-ecourt ci-ecourt-link");
-      iconise(b, "link", "Link eCourt page");
-      b.title = "Paste the case's eCourt address, for when eCourt's search does not find it";
-      b.addEventListener("click", () => linkUndatedDialog(c));
-      labelTools(b);
-      bar.appendChild(b);
-    }
-    if (f.r && !f.r.locked && showClaudeButton()) { const cb = claudeButton(hgOf, f.r); labelTools(cb); bar.appendChild(cb); }
-    if (f.r && !f.r.locked) {
-      if (canOpenWord() && caseLib.wordDocs(f.r.listing).length) { const w = wordButton(f.r); labelTools(w); bar.appendChild(w); }
-      if (caseLib.hasShareLog(f.r.listing)) { const l = shareLogButton(f.r); labelTools(l); bar.appendChild(l); }
-    }
-    // Workup Search, where a workup names the case, as on a hearing's row.
-    const workSlot = el("span", "ht-workup-slot");
-    bar.appendChild(workSlot);
-    addWorkupButton(hgOf, bar, (wb, n) => {
-      iconise(wb, "file-text", n > 1 ? `Workup (${n})` : "Workup");
-      labelTools(wb);
-      if (workSlot.isConnected) workSlot.replaceWith(wb); else bar.appendChild(wb);
-    });
-    // PDF-Linker's line (prioritize, run next) and Take over, as on a hearing's row.
-    if (f.r && !f.r.locked && f.r.listing) { const lc = lineControls(f.r); if (lc.childNodes.length) { if (lc.querySelector(".ci-line-add")) labelTools(lc); bar.appendChild(lc); } }
-    if (f.r && !f.r.locked && f.r.status && f.r.status.state === "stalled") bar.appendChild(takeOverButton(f.r));
-    const end = el("span", "ht-end");
-    const doneBtn = el("button", "ci-done uc-done" + (c.done ? " on" : ""));
-    iconise(doneBtn, "check", c.done ? "Not done" : "Done");
-    doneBtn.title = c.done ? "Back on the list: E-Court Suite looks it up again" : "Done: kept at the foot of the list, and no longer looked up";
-    doneBtn.addEventListener("click", () => {
-      saveUndated(undatedList().map((x) => (x.caseNumber === c.caseNumber ? Object.assign({}, x, { done: x.done ? 0 : Date.now() }) : x)));
-      renderCaseFolders();
-    });
-    const rm = el("button", "ci-cal uc-remove");
-    iconise(rm, "x", "Remove");
-    rm.title = `Take ${c.caseNumber} off this list`;
-    rm.addEventListener("click", () => {
-      saveUndated(undatedList().filter((x) => x.caseNumber !== c.caseNumber));
-      renderCaseFolders();
-      shellToast(`${c.caseNumber} taken off the list.`, 5000);
-    });
-    for (const b of [doneBtn, rm]) { labelTools(b); end.appendChild(b); }
-    bar.appendChild(end);
-    row.appendChild(bar);
-    // The sticky note, as a hearing's row has it (the owner, 2026-12-21: "No
-    // hearing date cases should have the ability to write notes just like
-    // other cases"): outlined where there is none, filled in where there is,
-    // a click opens it under the row. Kept with the case on this list (there
-    // is no sheet row to write it to), and the case folder's page notes
-    // listed under it as on a hearing.
-    {
-      const key = "undated:" + c.caseNumber;
-      const has = !!c.note;
-      const who = v.name || c.caseNumber;
-      const pad = el("span", "ci-note" + (has ? " has" : ""));
-      pad.innerHTML = icon("sticky-note", { size: 16 });
-      pad.title = has ? `Note: ${c.note}\n(click to read or change it)` : "Add a note (kept with this case on Home)";
-      pad.setAttribute("role", "button");
-      pad.setAttribute("aria-label", (has ? "The note on " : "Add a note on ") + who);
-      noteCell.appendChild(pad);
-      const noteEl = el("div", "hearing-note uc-note-panel");
-      noteEl.hidden = !notesOpen.has(key);
-      pad.classList.toggle("open", !noteEl.hidden);
-      const ta = el("textarea", "note-text");
-      ta.rows = 2;
-      ta.value = c.note || "";
-      ta.placeholder = "A note on this case…";
-      ta.setAttribute("aria-label", "Note on " + who);
-      const btns = el("div", "note-btns");
-      const mk = (label, cls, fn) => { const x = el("button", cls, label); x.addEventListener("click", (e) => { e.stopPropagation(); fn(); }); btns.appendChild(x); return x; };
-      const close = () => { noteEl.hidden = true; pad.classList.remove("open"); notesOpen.delete(key); noteEditing = ""; };
-      const setNote = (t) => {
-        saveUndated(undatedList().map((x) => {
-          if (x.caseNumber !== c.caseNumber) return x;
-          const y = Object.assign({}, x);
-          if (t) y.note = t; else delete y.note;
-          return y;
-        }));
-        renderCaseFolders();
-      };
-      mk("Save", "note-save", () => { const t = undatedLib.noteText(ta.value); close(); if (t !== (c.note || "")) setNote(t); });
-      if (has) mk("Remove note", "link-btn note-remove", () => { close(); setNote(""); });
-      mk("Cancel", "link-btn", () => { ta.value = c.note || ""; close(); });
-      btns.appendChild(el("span", "note-hint", "Ctrl+Enter saves · kept with this case on Home"));
-      ta.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); btns.querySelector(".note-save").click(); }
-        else if (e.key === "Escape") { e.preventDefault(); ta.value = c.note || ""; close(); }
-      });
-      ta.addEventListener("focus", () => { noteEditing = key; });
-      noteEl.append(ta, btns);
-      const pins = (folders.get(c.caseNumber) || {}).pins || [];
-      if (pins.length) {
-        const chip = el("span", "ci-pins");
-        chip.innerHTML = icon("pin", { size: 13 });
-        chip.append(String(pins.length));
-        chip.title = `${pins.length} note${pins.length === 1 ? "" : "s"} pinned to pages of this case folder (click to list them)`;
-        chip.setAttribute("role", "button");
-        chip.addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); if (noteEl.hidden) pad.click(); });
-        item.querySelector(".ci-who").before(chip);
-        const box = el("div", "page-notes");
-        const hd = el("div", "page-notes-head", `Page notes (${pins.length})`);
-        hd.title = "Notes pinned to pages in the reader (📌 Notes), kept in Page Notes.json in the case folder, in the pseudonyms";
-        box.appendChild(hd);
-        let lastDoc = null;
-        for (const n of pins) {
-          if (n.doc !== lastDoc) { box.appendChild(el("div", "page-notes-doc", notesLib.docLabel(n.doc))); lastDoc = n.doc; }
-          const x = el("button", "page-note-row");
-          x.title = "Open the case folder at this page";
-          x.append(el("span", "page-note-p", "p. " + n.page), el("span", "page-note-t", n.text));
-          x.addEventListener("click", (e) => {
-            e.stopPropagation();
-            if (!f.folder) return;
-            try { localStorage.setItem(PAGE_NOTE_GO_KEY, JSON.stringify({ folder: f.folder.name, doc: n.doc, page: n.page, at: Date.now() })); } catch { /* storage full: the folder still opens */ }
-            openIt();
-          });
-          box.appendChild(x);
-        }
-        noteEl.appendChild(box);
-      }
-      pad.addEventListener("click", (e) => {
-        e.stopPropagation();
-        e.preventDefault();
-        noteEl.hidden = !noteEl.hidden;
-        pad.classList.toggle("open", !noteEl.hidden);
-        if (noteEl.hidden) { notesOpen.delete(key); noteEditing = ""; }
-        else {
-          if (!noteEl.isConnected) row.after(noteEl);
-          notesOpen.add(key); noteEditing = key;
-          setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
-        }
-      });
-      row.__noteEl = noteEl;
-    }
-    listEl.appendChild(row);
-    if (row.__noteEl && !row.__noteEl.hidden) listEl.appendChild(row.__noteEl);
-  }
+  if (hg.view && hg.view.at) cell.title = `Read from eCourt ${caseLib.whenText(hg.view.at, now)}`;
+  return cell;
 }
 
 // ---- Home: the sidebar's foot, and Check for updates ------------------------
@@ -3374,7 +3114,11 @@ async function loadSheet() {
     const key = `${h.name}|${file.size}|${file.lastModified}`;
     if (!sheetSeen || sheetSeen.key !== key) {
       const { hearings, sheets } = await hearingLib.readHearings(file);
-      sheetSeen = { key, hearings, sheets, readAt: file.lastModified };
+      // The cases with no hearing date's own tab (undated-tab.js), null where there is none.
+      if (!tabLib) tabLib = await import("./viewer/undated-tab.js");
+      let undatedTab = null;
+      try { undatedTab = await tabLib.readUndatedTab(file); } catch (e) { console.warn("No hearing date tab", e); }
+      sheetSeen = { key, hearings, sheets, readAt: file.lastModified, undatedTab };
     }
     return { state: "ok", name: h.name, ...sheetSeen, hearings: withEdits(sheetSeen.hearings) };
   } catch (e) {
@@ -3481,6 +3225,8 @@ async function setHearingMark(hg, mark, what = mark === "off" ? "off calendar" :
  * setHearingNote), waiting while Excel holds the workbook.
  */
 async function setHearingNoteText(hg, note) {
+  // A case with no hearing date keeps its note on the list (and its tab of the sheet).
+  if (hg.undated) { patchUndated(hg.caseNumber, { note: undatedLib.noteText(note) }); return; }
   const h = await sheetHandle();
   if (!h) return;
   if (!(await permitted(h, "readwrite", true))) { shellToast(`PDF+ may not write into ${h.name}, so the note was not saved.`, 6000); return; }
@@ -3540,6 +3286,54 @@ function calNotify(title, lines) {
   } catch { /* the toast said it */ }
 }
 async function bytesOf(file) { return new Uint8Array(await file.arrayBuffer()); }
+
+// ---- Home: the cases with no hearing date, in the workbook's own tab ---------
+//
+// The owner (2026-12-22), asked where in the Excel sheet these cases should
+// go: "A tab of their own". The workbook's "No hearing date" tab
+// (viewer/undated-tab.js) carries each case: number, name, motion, note, Done
+// and its eCourt address. The list on this computer is the working copy; at
+// each look it and the tab are brought together (tabPlan): a tab changed in
+// Excel is taken, a list changed here is written (the tab whole; nothing
+// else in the workbook changes), and a tab met for the first time is merged
+// with the list. Excel holds a workbook it has open against writing: the
+// write waits, Home says so, and every look tries again.
+let tabLib = null;
+const UNDATED_TAB_SAID = "pdfplusUndatedTabSaid";
+let undatedTabWaiting = "";
+async function syncUndatedTab(sheet, briefing, now) {
+  if (sheet.state !== "ok" || !sheetSeen || !tabLib) return;
+  const tab = sheetSeen.undatedTab || null;
+  const lookups = undatedLib.lookupsOf(briefing && !briefing.none ? briefing : null);
+  const names = new Map([...lookups].filter(([, l]) => l && l.state === "ok" && l.name).map(([n, l]) => [n, String(l.name).toUpperCase()]));
+  const list = undatedList();
+  const mine = tabLib.tabRows(list, names);
+  let said = "";
+  try { said = localStorage.getItem(UNDATED_TAB_SAID) || ""; } catch { said = ""; }
+  const say = (k) => { try { localStorage.setItem(UNDATED_TAB_SAID, k); } catch { /* said again next look */ } };
+  const plan = tabLib.tabPlan(tab, mine, said);
+  if (plan.adopt) {
+    const next = tabLib.listFromTab(tab, list, now, { merge: !!plan.merge });
+    saveUndated(next, { ask: false });
+    say(tabLib.tabKey(tab));
+    return;
+  }
+  if (!plan.write) { if (tab && said !== tabLib.tabKey(tab)) say(tabLib.tabKey(tab)); undatedTabWaiting = ""; return; }
+  const h = await sheetHandle();
+  if (!h || calBusy || editsBusy) return;
+  if (!(await permitted(h, "readwrite", false))) { undatedTabWaiting = `PDF+ may not write into ${h.name} yet: mark a case Done, or add one, to give it leave`; return; }
+  calBusy = true;
+  try {
+    const out = await tabLib.writeUndatedTab(await bytesOf(await h.getFile()), mine);
+    const err = await writeSheetBytes(h, out);
+    if (err) { undatedTabWaiting = `${h.name} looks open in Excel (${err})`; return; }
+    say(tabLib.tabKey(mine));
+    undatedTabWaiting = "";
+    sheetSeen = null;
+  } catch (e) {
+    undatedTabWaiting = (e && e.message) || String(e);
+  } finally { calBusy = false; }
+}
 async function writeSheetBytes(h, bytes) {
   let w = null;
   try {
@@ -3971,7 +3765,7 @@ const notesOpen = new Set();
 // The rows whose tags past the first two were shown with a click on "+N", by noteKey.
 const tagsOpen = new Set();
 let noteEditing = ""; // the note being written: the list is not redrawn under it
-const noteKey = (hg) => `${hg.sheet}|${hg.row}|${hg.caseName}`;
+const noteKey = (hg) => (hg.undated ? "undated:" + hg.caseNumber : `${hg.sheet}|${hg.row}|${hg.caseName}`);
 
 // The case selected on the Hearings list (its buttons open with it), by
 // noteKey; kept across redraws, cleared by Escape or a second click.
@@ -4163,7 +3957,8 @@ function caseSwitchEntries() {
     const it = switchData.items.find((x) => x.hg === hg);
     const place = it && isFolderPlace(it.place) ? it.place : null;
     if (place) taken.add(place);
-    return { kind: "hearing", hg, number: hg.caseNumber || "", name: hg.caseName || "", motion: hg.motion || "", folder: place ? place.name : "", date: hg.date || 0, mark: hg.mark || "" };
+    // A case with no hearing date ranks as the calendar's lowest day: today's.
+    return { kind: "hearing", hg, number: hg.caseNumber || "", name: hg.undated ? (hg.named ? hg.caseName : "") : hg.caseName || "", motion: hg.motion || "", folder: place ? place.name : "", date: hg.undated ? new Date().setHours(0, 0, 0, 0) : hg.date || 0, mark: hg.mark || "" };
   });
   const seen = new Set();
   for (const p of switchData.places) {
@@ -4278,7 +4073,7 @@ async function openCaseSwitch() {
         name.textContent = lead && lead.test(en.name) ? en.name.replace(lead, "") : en.name;
         const when = hg.date ? hearingLib.dayText(hg.date, now) : hg.dateText || "No date";
         sub.textContent = [when, en.motion, en.mark === "done" ? "Done" : en.mark === "off" ? "Off calendar" : "", en.folder && en.folder !== en.name ? "Folder: " + en.folder : ""].filter(Boolean).join(" · ");
-        el.title = `Go to this hearing on Home (Enter)${en.folder ? "; open its case folder (Ctrl+Enter)" : "; look for its case folder (Ctrl+Enter)"}\nFrom the hearings sheet: ${hg.sheet}, row ${hg.row}.`;
+        el.title = `Go to this hearing on Home (Enter)${en.folder ? "; open its case folder (Ctrl+Enter)" : "; look for its case folder (Ctrl+Enter)"}${hg.undated ? "\nAdded by its case number, with no hearing date." : `\nFrom the hearings sheet: ${hg.sheet}, row ${hg.row}.`}`;
         if (hearingLib.ecourtUrlOf(hg)) btn("external", "eCourt", "Open this case's eCourt page in a Chrome window", "ecourt");
         btn(en.folder ? "folder" : "search", en.folder ? "Folder" : "Find folder…", en.folder ? `Open ${en.folder}, the whole case folder, in a window of its own (Ctrl+Enter)` : "Pick this case's folder (Ctrl+Enter)", "open");
       } else {
@@ -4469,48 +4264,62 @@ async function isInDownloads(dl, h) {
   try { const p = await dl.resolve(h); return Array.isArray(p) && p.length > 0; } catch { return false; }
 }
 /**
- * Each case with no hearing date matched to where it stands, as a hearing is
- * (findPlace: its case number in a folder's name or files, else its name);
- * a folder nothing was written in for two months is an earlier motion's
- * (placeStale, counted from today). Returns caseNumber -> { place, r, older },
- * `r` the folder's row (added to `rows`, and to `hv.matched` so the folder is
- * not listed again under Case folders).
+ * The cases with no hearing date as items of the hearing list (the owner,
+ * 2026-12-22: "just treat \"No hearing date\" like the lowest value on the
+ * calendar ... That way we don't need to have a separate stat line or header
+ * row for them"), each matched to where it stands as a hearing is
+ * (matchPlace: a folder picked with Find its folder…, else its case number in
+ * a folder's name or files, else its name). Each carries a hearing as the
+ * rows read one (`hg`, with `undated`: the case as kept, and `view`: what
+ * eCourt said of it, undated-cases.js caseView); `r` joins `hv.matched`, so
+ * the folder is not listed again under Case folders.
  */
-async function undatedPlaces(rows, hv, dl, dlState, now) {
-  const out = new Map();
+async function undatedItems(rows, hv, dl, dlState, now) {
   const list = undatedList();
-  if (!list.length) return out;
+  if (!list.length) return [];
   const places = hv.places && hv.places.length ? hv.places : await homePlaces(rows, dl, dlState);
   if (!hv.places || !hv.places.length) hv.places = places;
   const lookups = undatedLib.lookupsOf(hv.briefing && !hv.briefing.none ? hv.briefing : null);
-  for (const c of list) {
+  const links = await hearingLinks();
+  noteUndatedDockets(list, lookups, now);
+  const owners = new Set([...(hv.items || [])].filter((it) => it.controls).map((it) => it.r));
+  // Newest added first, as they were listed; Done ones stay in place with their ✓.
+  const out = [];
+  for (const c of [...list].sort((a, b) => (b.added || 0) - (a.added || 0))) {
     const lk = lookups.get(c.caseNumber);
-    const hg = { caseNumber: c.caseNumber, caseName: (lk && lk.name) || "", motion: undatedLib.kindLabel(c.kind) };
-    const aside = new Set();
-    let place = null, r = null, older = null;
-    for (;;) {
-      place = hearingLib.findPlace(hg, places.filter((p) => !aside.has(p)));
-      r = place ? place.row || null : null;
-      const isFolder = !!place && (place.kind === "folder" || place.kind === "opened");
-      const listing = r ? r.listing : isFolder && place.handle ? await cachedListing(place.handle, now) : null;
-      if (isFolder && listing && hearingLib.placeStale(hg, caseLib.lastActivity(listing), now)) {
-        if (!older) older = { name: place.name, at: caseLib.lastActivity(listing) };
-        aside.add(place);
-        continue;
-      }
-      if (!r && isFolder && place.handle && listing) {
-        r = { name: place.name, handle: place.handle, listing, opened: 0, today: false, parent: place.parent || null, root: place.root || null, chain: place.chain || [place.name], inTree: !!place.inTree };
-        rows.push(r);
-        place.row = r;
-      }
-      break;
-    }
+    const view = undatedLib.caseView(c, lk);
+    const nameText = (view.name && view.name.toUpperCase()) || (view.state === "waiting" ? "Looking it up on eCourt…" : view.state === "ok" ? "Name not read from eCourt" : view.state === "signin" ? "eCourt sign-in needed" : "Not found on eCourt");
+    const hg = {
+      undated: c, view, lookup: lk && lk.state === "ok" ? lk : null,
+      caseNumber: c.caseNumber, caseName: nameText, named: !!view.name,
+      motion: undatedLib.motionOf(c, lk), date: 0, dateText: UNDATED_DAY,
+      mark: c.done ? "done" : "", note: c.note || "", url: view.url || "", sheet: "", row: 0,
+    };
+    // Matched by its number, and by the name eCourt gave where it gave one.
+    const { place, r, older } = await matchPlace({ ...hg, caseName: view.name || "" }, places, links, rows, now);
+    const fh = r ? r.handle : place && (place.kind === "folder" || place.kind === "opened") ? place.handle || (place.row && place.row.handle) : null;
+    const item = { hg, place, r, older, controls: false, inDl: dlState === "ok" && fh ? await isInDownloads(dl, fh) : false };
+    if (r && !owners.has(r)) { owners.add(r); item.controls = true; }
     if (r) hv.matched.add(r);
-    const fh = r ? r.handle : place && (place.kind === "folder" || place.kind === "opened") ? place.handle : null;
-    out.set(c.caseNumber, { place, r, older, pins: fh ? await pageNotesOf(fh) : [] });
+    item.pins = fh ? await pageNotesOf(fh) : [];
+    out.push(item);
   }
   return out;
 }
+// Each case's docket count as eCourt last gave it, and each rise since
+// (undated-cases.js noteDocket), for the new-filing flag; kept on this
+// computer, like the list.
+const UNDATED_DOCKET_KEY = "pdfplusUndatedDocket";
+let undatedDocket = null;
+function noteUndatedDockets(list, lookups, now) {
+  if (!undatedDocket) { try { undatedDocket = JSON.parse(localStorage.getItem(UNDATED_DOCKET_KEY) || "{}") || {}; } catch { undatedDocket = {}; } }
+  let moved = false;
+  for (const c of list) if (undatedLib.noteDocket(undatedDocket, c.caseNumber, lookups.get(c.caseNumber), now)) moved = true;
+  for (const k of Object.keys(undatedDocket)) if (!list.some((c) => c.caseNumber === k)) { delete undatedDocket[k]; moved = true; }
+  if (moved) { try { localStorage.setItem(UNDATED_DOCKET_KEY, JSON.stringify(undatedDocket)); } catch { /* kept for this session */ } }
+}
+/** The day band the cases with no hearing date stand under, first on the list. */
+const UNDATED_DAY = "No hearing date";
 
 /**
  * Where each case may stand: the folders listed (opened here, today's in
@@ -4535,6 +4344,54 @@ async function homePlaces(rows, dl, dlState) {
   return places;
 }
 
+/**
+ * Where a hearing's case stands: { place, r, older }. A folder the operator
+ * pointed it at (locateCase) first, else findPlace, a folder nothing was
+ * written in for two months set aside (placeStale). A folder found that
+ * `rows` lacks joins it. Hearings and the cases with no hearing date alike.
+ */
+async function matchPlace(hg, places, links, rows, now) {
+  // A folder the operator pointed this hearing at (locateCase) is its own,
+  // whatever its name; one gone or unreadable is no place.
+  let place = null, r = null, older = null;
+  const link = links.find((l) => l.key === linkKey(hg));
+  let linked = null;
+  if (link) {
+    for (const p of places) {
+      const h = p.handle || (p.row && p.row.handle);
+      if (!h || p.name !== link.handle.name) continue;
+      try { if (await h.isSameEntry(link.handle)) { linked = p; break; } } catch { /* gone */ }
+    }
+    if (!linked && (await permitted(link.handle, "read", false)) && (await cachedListing(link.handle, now))) {
+      linked = { name: link.handle.name, kind: "folder", handle: link.handle, parent: null, root: null, chain: [link.handle.name], linked: true };
+      places.push(linked);
+    }
+  }
+  // A folder nothing was written in for two months is an earlier motion's
+  // in the same case (hearing-sheet.js placeStale): set aside, and the next
+  // place looked for. A link made within that time stands whatever the
+  // folder's age; an older one was made for the earlier motion too.
+  const linkHolds = !!link && now - (link.at || 0) <= hearingLib.PLACE_STALE_MS;
+  const aside = new Set();
+  for (;;) {
+    place = linked && !aside.has(linked) ? linked : hearingLib.findPlace(hg, places.filter((p) => !aside.has(p)));
+    r = place ? place.row || null : null;
+    const isFolder = !!place && (place.kind === "folder" || place.kind === "opened");
+    const listing = r ? r.listing : isFolder && place.handle ? await cachedListing(place.handle, now) : null;
+    if (isFolder && listing && !(place === linked && linkHolds) && hearingLib.placeStale(hg, caseLib.lastActivity(listing), now)) {
+      if (!older) older = { name: place.name, at: caseLib.lastActivity(listing) };
+      aside.add(place);
+      continue;
+    }
+    if (!r && isFolder && place.handle && listing) {
+      r = { name: place.name, handle: place.handle, listing, opened: 0, today: false, parent: place.parent || null, root: place.root || null, chain: place.chain || [place.name], inTree: !!place.inTree };
+      rows.push(r);
+      place.row = r;
+    }
+    break;
+  }
+  return { place, r, older };
+}
 async function hearingItems(rows, sheet, dl, dlState, now) {
   const empty = { items: [], all: [], open: [], shownAll: [], downloaded: 0, pastCount: 0, matched: new Set() };
   if (!sheet.hearings.length) return empty;
@@ -4555,45 +4412,7 @@ async function hearingItems(rows, sheet, dl, dlState, now) {
   const owner = new Map();
   const links = await hearingLinks();
   for (const hg of list) {
-    // A folder the operator pointed this hearing at (locateCase) is its own,
-    // whatever its name; one gone or unreadable is no place.
-    let place = null, r = null, older = null;
-    const link = links.find((l) => l.key === linkKey(hg));
-    let linked = null;
-    if (link) {
-      for (const p of places) {
-        const h = p.handle || (p.row && p.row.handle);
-        if (!h || p.name !== link.handle.name) continue;
-        try { if (await h.isSameEntry(link.handle)) { linked = p; break; } } catch { /* gone */ }
-      }
-      if (!linked && (await permitted(link.handle, "read", false)) && (await cachedListing(link.handle, now))) {
-        linked = { name: link.handle.name, kind: "folder", handle: link.handle, parent: null, root: null, chain: [link.handle.name], linked: true };
-        places.push(linked);
-      }
-    }
-    // A folder nothing was written in for two months is an earlier motion's
-    // in the same case (hearing-sheet.js placeStale): set aside, and the next
-    // place looked for. A link made within that time stands whatever the
-    // folder's age; an older one was made for the earlier motion too.
-    const linkHolds = !!link && now - (link.at || 0) <= hearingLib.PLACE_STALE_MS;
-    const aside = new Set();
-    for (;;) {
-      place = linked && !aside.has(linked) ? linked : hearingLib.findPlace(hg, places.filter((p) => !aside.has(p)));
-      r = place ? place.row || null : null;
-      const isFolder = !!place && (place.kind === "folder" || place.kind === "opened");
-      const listing = r ? r.listing : isFolder && place.handle ? await cachedListing(place.handle, now) : null;
-      if (isFolder && listing && !(place === linked && linkHolds) && hearingLib.placeStale(hg, caseLib.lastActivity(listing), now)) {
-        if (!older) older = { name: place.name, at: caseLib.lastActivity(listing) };
-        aside.add(place);
-        continue;
-      }
-      if (!r && isFolder && place.handle && listing) {
-        r = { name: place.name, handle: place.handle, listing, opened: 0, today: false, parent: place.parent || null, root: place.root || null, chain: place.chain || [place.name], inTree: !!place.inTree };
-        rows.push(r);
-        place.row = r;
-      }
-      break;
-    }
+    const { place, r, older } = await matchPlace(hg, places, links, rows, now);
     const fh = r ? r.handle : place && (place.kind === "folder" || place.kind === "opened") ? place.handle || (place.row && place.row.handle) : null;
     const item = { hg, place, r, older, controls: false, inDl: dlState === "ok" && fh ? await isInDownloads(dl, fh) : false };
     if (r && !owner.has(r)) { owner.set(r, item); item.controls = true; }
@@ -4622,28 +4441,6 @@ function fitColumns(listEl) {
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   if (st) listEl.style.setProperty("--status-w", clamp(st + 6, 110, 290) + "px");
   if (run) listEl.style.setProperty("--run-w", clamp(run + 2, 96, 210) + "px");
-  alignUndated();
-}
-
-// The No hearing date list above the hearings takes the hearings' columns,
-// so the two read as one table: the same tracks, and one status width, the
-// wider of the two lists' (a column the cases have no cell for stays empty).
-function alignUndated() {
-  const hl = document.getElementById("hearing-list"), ul = document.getElementById("undated-list");
-  if (!hl || !ul || !ul.isConnected || !ul.getClientRects().length) return;
-  const hcols = hl.style.getPropertyValue("--hcols");
-  if (/62px 62px 62px/.test(hcols) && hl.getClientRects().length) ul.style.setProperty("--hcols", hcols);
-  // A Claude run on a case here where no hearing has one: the run column too.
-  const uc = ul.style.getPropertyValue("--hcols");
-  if (ul.querySelector(".ci-run.has") && !/--run-w/.test(uc)) ul.style.setProperty("--hcols", uc + " minmax(80px, var(--run-w, 150px))");
-  ul.classList.add("measuring");
-  const mine = Math.max(0, ...[...ul.querySelectorAll(".ci-status-col")].map((e) => Math.ceil(e.getBoundingClientRect().width)));
-  ul.classList.remove("measuring");
-  const theirs = parseFloat(hl.style.getPropertyValue("--status-w")) || 0;
-  const st = Math.min(290, Math.max(110, theirs, mine + 6)) + "px";
-  for (const l of [hl, ul]) l.style.setProperty("--status-w", st);
-  const run = hl.style.getPropertyValue("--run-w");
-  if (run) ul.style.setProperty("--run-w", run);
 }
 
 const LOCKED_STATUS = { text: "Click to allow", title: "The browser wants your leave to read this folder again.", tone: "idle" };
@@ -4782,7 +4579,14 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   const sumEl = document.getElementById("hearings-summary");
   if (!section || !listEl) return;
   section.hidden = false;
-  const { items, all, open, shownAll, downloaded } = hv;
+  const { items, all, shownAll } = hv;
+  // The cases with no hearing date count as hearings do (the owner,
+  // 2026-12-22: "No hearing date" is the calendar's lowest value): in the
+  // filters, To work up and Downloaded.
+  const und = items.filter((it) => it.hg.undated);
+  const isDlIt = ({ place }) => !!place && (place.kind === "folder" || place.kind === "opened");
+  const open = [...und.filter((it) => !it.hg.mark).map((it) => it.hg), ...(hv.open || [])];
+  const downloaded = (hv.downloaded || 0) + und.filter((it) => !it.hg.mark && isDlIt(it)).length;
   briefRows = (all || []).filter((h) => h.mark !== "off");
   noteBlockHearings(all);
   const folderSt = (r) => (r.locked ? LOCKED_STATUS : caseLib.statusText(r.status, now));
@@ -4801,14 +4605,21 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   // open rule, the goal line, N and the day bands all read it.
   hearingLib.setNoBriefingPhrases(noBriefingPhrases());
   const readyOf = new Map();
-  for (const it of items) readyOf.set(it, it.hg.mark ? null : hearingLib.readiness(briefShown(it.hg, hv.briefing), now));
+  for (const it of items) {
+    if (it.hg.mark) { readyOf.set(it, null); continue; }
+    // A case with no hearing date: ready once its paper is on file and
+    // nothing more is coming (undated-cases.js readinessOf).
+    if (it.hg.undated) { const st = undatedLib.readinessOf(it.hg.undated, it.hg.lookup, now); readyOf.set(it, st ? { state: st, check: false } : null); continue; }
+    readyOf.set(it, hearingLib.readiness(briefShown(it.hg, hv.briefing), now));
+  }
   const sig = [load.sig, hearingLib.noBriefingPhrasesNow().join("|"), [...unfoldedDays].join(","),
     items.map((it) => { const rd = readyOf.get(it); return rd ? rd.state[0] + (rd.check ? "!" : "") + (rd.answered ? "a" : "") : "-"; }).join(""), sheet.state, sheet.name, sheet.error ? 1 : 0, sheet.readAt, hearingsAll, hearingsPast, hv.pastCount, dlState, downloaded, all.length, open.length,
     (calLog || []).map((e) => e.id + (e.undone ? "u" : "") + (e.cleared ? "c" : "") + (e.resolved ? "r" : "")).join(","), calState.waiting, calState.why, calState.refused.length, calShut() ? "calshut" : "calopen",
     hv.runs ? hv.runs.key : "", Math.floor(now / 120000),
     (hearingEdits || []).length, editsError ? 1 : 0, hv.briefing ? hv.briefing.key || (hv.briefing.none ? "none" : "") : "",
-    Math.floor(now / 600000), showClaudeButton() ? "claude" : "", homeKeysOn() ? "keys" : "", hearingFilter, pinOff() ? "nopin" : "",
+    Math.floor(now / 600000), undatedTabWaiting, showClaudeButton() ? "claude" : "", homeKeysOn() ? "keys" : "", hearingFilter, pinOff() ? "nopin" : "",
     ...items.map((it) => { const { hg, place, r, controls, inDl } = it; return [it.older ? it.older.name : "", hg.sheet, hg.row, hg.date, hg.caseName, hg.motion, hg.mark, hg.waiting ? 1 : 0, hg.note, hg.noteWaiting ? 1 : 0, inDl ? 1 : 0, hearingLib.ecourtUrlOf(hg), hg.submitted, hg.submittedText,
+      hg.undated ? JSON.stringify([hg.undated, hg.view, hg.lookup]) : "",
       place ? place.kind + ":" + place.name + ":" + (r && r.inTree ? r.chain.join("/") : "") : "", r ? [folderSt(r).text, folderSt(r).tone, folderSt(r).sub || ""].join("/") : "",
       controls ? folderControlsSig(r, line) : "", (it.pins || []).map((n) => n.doc + ":" + n.page + ":" + n.text).join("~"), tookOf(it) ? tookOf(it).minutes + "/" + tookOf(it).without : "", (() => { const f = hv.newFiling && hv.newFiling.get(it); return f ? [f.missing, f.since, f.now, f.what.join("/")].join(":") : ""; })()].join("|"); })].join("\n");
   if (sig === hearingsShown) return;
@@ -4823,10 +4634,13 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   setupNeeded("sheet", sheet.state === "none" || sheet.state === "locked");
   const refreshBtn = document.getElementById("briefing-refresh");
   if (refreshBtn) refreshBtn.hidden = !sheet.hearings.length && !undatedList().length;
+  // Add case… (a case with no hearing date) needs Downloads, where E-Court Suite reads the list.
+  const addBtn = document.getElementById("undated-add");
+  if (addBtn) addBtn.hidden = dlState === "none";
   setupNeeded("downloads", dlState !== "ok");
   const allBtn = document.getElementById("hearings-all");
   const offCount = all.filter((h) => h.mark === "off").length;
-  const doneCount = all.filter((h) => h.mark === "done").length;
+  const doneCount = all.filter((h) => h.mark === "done").length + und.filter((it) => it.hg.mark === "done").length;
   const marked = offCount;
   allBtn.hidden = !offCount;
   allBtn.textContent = hearingsAll ? "Hide off calendar" : `Show off calendar (${offCount})`;
@@ -4849,7 +4663,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   // with no report, or only worked-out dates (Check eCourt), is not counted,
   // since nothing says it was filed.
   const readyFrom = new Date(now).setHours(0, 0, 0, 0);
-  const isReady = (it) => { const rd = readyOf.get(it); return !it.hg.mark && !!it.hg.date && it.hg.date >= readyFrom && !!rd && rd.state === "ready" && !rd.check && briefingsOf(it.hg, hv.briefing).length > 0; };
+  const isReady = (it) => { const rd = readyOf.get(it); return !it.hg.mark && (it.hg.undated || (!!it.hg.date && it.hg.date >= readyFrom)) && !!rd && rd.state === "ready" && !rd.check && (it.hg.undated || briefingsOf(it.hg, hv.briefing).length > 0); };
   const counts = {
     ready: items.filter(isReady).length,
     notdl: notDl,
@@ -4909,6 +4723,14 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       sumEl.appendChild(note);
     }
   }
+  if (undatedTabWaiting && und.length) {
+    sumEl.hidden = false;
+    const w = document.createElement("span");
+    w.className = "hs-warn";
+    w.textContent = "The No hearing date tab is waiting to be written";
+    w.title = undatedTabWaiting + ". Home tries again at each look.";
+    sumEl.appendChild(w);
+  }
   const waiting = (hearingEdits || []).length;
   if (waiting) {
     sumEl.hidden = false;
@@ -4959,15 +4781,16 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     p.appendChild(go);
     listEl.appendChild(p);
   };
-  if (sheet.state === "none") return emptyWith("Link your Excel sheet of upcoming hearings, and each one is listed here with whether its case is downloaded.", "Link hearings sheet…", "hearings-link");
-  if (sheet.state === "locked") return emptyWith(`The browser wants your leave to read ${sheet.name} again.`, "Allow hearings sheet", "hearings-link");
+  // No sheet (or none readable): said, and the cases with no hearing date still listed.
+  if (sheet.state === "none") { emptyWith("Link your Excel sheet of upcoming hearings, and each one is listed here with whether its case is downloaded.", "Link hearings sheet…", "hearings-link"); if (!und.length) return; }
+  if (sheet.state === "locked") { emptyWith(`The browser wants your leave to read ${sheet.name} again.`, "Allow hearings sheet", "hearings-link"); if (!und.length) return; }
   if (sheet.state === "error") {
     const p = document.createElement("p");
     p.className = "case-empty hearings-error";
     p.textContent = `${sheet.name} could not be read just now (${sheet.error}).${sheet.hearings.length ? " These are from the last read." : ""}`;
     listEl.appendChild(p);
   }
-  if (sheet.state === "ok" && !sheet.sheets.length) return empty(`No sheet in ${sheet.name} has a header row with Date and Case Name columns.`);
+  if (sheet.state === "ok" && !sheet.sheets.length) { empty(`No sheet in ${sheet.name} has a header row with Date and Case Name columns.`); if (!und.length) return; }
   if (!items.length) { if (sheet.state === "ok") empty(marked ? "Every upcoming hearing is off calendar." : "No hearings from today on in the sheet."); return; }
 
   // A summary pill picked: only the hearings it counts.
@@ -4999,7 +4822,9 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   // openHearings): buttons open only on the cases to work next, over the rows
   // shown (a summary filter's matches only). Only the first ready case's
   // Open case folder button is filled.
-  const ruleRows = rowItems.map((it) => ({ it, date: it.hg.date, mark: it.hg.mark, state: readyOf.get(it) ? readyOf.get(it).state : "" }));
+  // A case with no hearing date stands as the calendar's lowest day: today, for the open rule.
+  const today0 = new Date(now).setHours(0, 0, 0, 0);
+  const ruleRows = rowItems.map((it) => ({ it, date: it.hg.undated ? today0 : it.hg.date, mark: it.hg.mark, state: readyOf.get(it) ? readyOf.get(it).state : "" }));
   const openSet = hearingLib.openHearings(ruleRows, now);
   const openIts = new Set([...openSet].map((x) => x.it));
   const firstReady = ruleRows.find((x) => openSet.has(x) && x.state === "ready");
@@ -5007,7 +4832,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   // One line a hearing, under a header naming the columns once: the
   // briefing's three columns only where any hearing has a briefing to show.
   const dashes = hv.briefing && !hv.briefing.none && rowItems.some(({ hg }) => hg.caseNumber && hg.mark !== "done" && hg.mark !== "off" && !briefShown(hg, hv.briefing).length);
-  const hasBrief = !!dashes || rowItems.some(({ hg }) => briefShown(hg, hv.briefing).length > 0);
+  const hasBrief = !!dashes || rowItems.some(({ hg }) => briefShown(hg, hv.briefing).length > 0 || !!hg.undated);
   const hasRuns = !!(hv.runs && runsLib && rowItems.some(({ hg, place }) => runsOfHearing(hg, hv.runs.runs, place ? place.name : "").length));
   listEl.classList.toggle("has-brief", hasBrief);
   listEl.classList.toggle("has-claude", showClaudeButton());
@@ -5041,7 +4866,6 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   // Every other case a shade apart (the owner, 2026-11-24: "a subtle color
   // shift between cases"), starting again under each day.
   let altRow = false;
-  const today0 = new Date(now).setHours(0, 0, 0, 0);
   // Each day's hearings, for its band: how many, how many done, how many
   // waiting on a reply; and whether it folds to its band (every hearing on
   // it done, and none wanting a look: a new filing, LEAKS, a note
@@ -5061,7 +4885,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   }
   const dayKeyOf = (k) => String(k);
   const folds = (k) => { const d = days.get(k); return !!d && hearingFilter !== "done" && d.n > 0 && d.done === d.n && !d.keep && !unfoldedDays.has(dayKeyOf(k)); };
-  const goalAt = hearingLib.goalDay(ruleRows.filter((x) => x.date), now);
+  const goalAt = hearingLib.goalDay(ruleRows.filter((x) => x.date && !x.it.hg.undated), now);
   let pastHead = false;
   for (const it of rowItems) {
     const { hg, place, r, controls, inDl } = it;
@@ -5110,7 +4934,8 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       main.textContent = hg.date ? hearingLib.dayLongText(hg.date, now) : hg.dateText;
       head.appendChild(main);
       const rel = hg.date ? hearingLib.dayRelText(hg.date, now) : "";
-      const count = d.done === d.n && d.n ? `all ${d.n} done` : d.done ? `${d.done} of ${d.n} done` : `${d.n} hearing${d.n === 1 ? "" : "s"}`;
+      const unit = hg.undated ? "case" : "hearing";
+      const count = d.done === d.n && d.n ? `all ${d.n} done` : d.done ? `${d.done} of ${d.n} done` : `${d.n} ${unit}${d.n === 1 ? "" : "s"}`;
       for (const t of [rel, count, d.reply ? `${d.reply} waiting on reply` : ""]) {
         if (!t) continue;
         const x = document.createElement("span");
@@ -5130,6 +4955,9 @@ async function renderHearings(sheet, hv, dlState, now, line) {
         if (off === 0) head.classList.add("today");
         else if (off === 1) head.classList.add("tomorrow");
         head.title = new Date(hg.date).toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+      } else if (hg.undated) {
+        head.classList.add("undated-day");
+        head.title = "Cases added by number with no hearing date (Add case…), first as the calendar's earliest day. E-Court Suite looks each up on eCourt; they are kept in the hearings workbook's own No hearing date tab.";
       } else if (hg.dateCell) {
         head.title = `The Date cell of row ${hg.row} on the hearings sheet's “${hg.sheet}” tab holds ${hg.dateCell}, which is no hearing date. Put the hearing's date there, and these cases go under it.`;
       }
@@ -5172,7 +5000,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     // chronologically, the order should go briefing status, download
     // status/pdf linker status, run status"): the briefing, where the case
     // folder stands, then the Claude run.
-    statusCol.before(briefingCell(hg, hv.briefing, now));
+    statusCol.before(hg.undated ? undatedBriefCell(hg, now) : briefingCell(hg, hv.briefing, now));
     statusCol.after(runCell(hg, place ? place.name : "", hv.runs, now));
     // The case number in a column of its own, the name beside it (the
     // owner's review, 2026-11-18: number and name each line up to be read
@@ -5200,11 +5028,15 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     b.querySelector(".ci-case").textContent = lead && lead.test(hg.caseName) ? hg.caseName.replace(lead, "") : hg.caseName;
     b.querySelector(".ri-name").title = hg.caseName;
     b.querySelector(".ci-who").title = hg.caseName;
+    if (hg.undated) {
+      row.classList.add("uc-row", "uc-" + hg.view.state);
+      if (!hg.named) b.querySelector(".ci-case").classList.add("uc-unread");
+    }
     if (hg.mark === "done") {
       const tick = document.createElement("span");
       tick.className = "ci-done-mark";
       tick.innerHTML = icon("check", { size: 15, stroke: 2.5 });
-      tick.title = "Done: marked green in the sheet";
+      tick.title = hg.undated ? "Done" : "Done: marked green in the sheet";
       tick.setAttribute("aria-label", "Done");
       b.querySelector(".ci-title").before(tick);
     }
@@ -5218,7 +5050,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       const pad = document.createElement("span");
       pad.className = "ci-note" + (has ? " has" : "") + (hg.noteWaiting ? " waiting" : "");
       pad.innerHTML = icon("sticky-note", { size: 16 });
-      pad.title = has ? `Note: ${hg.note}\n(click to read or change it)` : "Add a note (kept in the sheet's Date column)";
+      pad.title = has ? `Note: ${hg.note}\n(click to read or change it)` : hg.undated ? "Add a note (kept in the sheet's No hearing date tab)" : "Add a note (kept in the sheet's Date column)";
       pad.setAttribute("role", "button");
       pad.setAttribute("aria-label", (has ? "The note on " : "Add a note on ") + hg.caseName);
       b.querySelector(".ci-note-cell").appendChild(pad);
@@ -5237,12 +5069,12 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       btns.className = "note-btns";
       const mk = (label, cls, fn) => { const x = document.createElement("button"); x.className = cls; x.textContent = label; x.addEventListener("click", (e) => { e.stopPropagation(); fn(); }); btns.appendChild(x); return x; };
       const close = () => { noteEl.hidden = true; pad.classList.remove("open"); notesOpen.delete(key); noteEditing = ""; };
-      mk("Save", "note-save", () => { const v = ta.value.replace(/\s+/g, " ").trim(); close(); if (v !== (hg.note || "")) setHearingNoteText(hg, v); });
+      mk("Save", "note-save", () => { const v = hg.undated ? undatedLib.noteText(ta.value) : ta.value.replace(/\s+/g, " ").trim(); close(); if (v !== (hg.note || "")) setHearingNoteText(hg, v); });
       if (has) mk("Remove note", "link-btn note-remove", () => { close(); setHearingNoteText(hg, ""); });
       mk("Cancel", "link-btn", () => { ta.value = hg.note || ""; close(); });
       const hint = document.createElement("span");
       hint.className = "note-hint";
-      hint.textContent = hg.noteWaiting ? `Waiting to be written into ${sheet.name} (open in Excel?)` : "Ctrl+Enter saves · kept in the sheet's Date column";
+      hint.textContent = hg.noteWaiting ? `Waiting to be written into ${sheet.name} (open in Excel?)` : hg.undated ? "Ctrl+Enter saves · kept in the sheet's No hearing date tab" : "Ctrl+Enter saves · kept in the sheet's Date column";
       btns.appendChild(hint);
       ta.addEventListener("keydown", (e) => {
         if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); btns.querySelector(".note-save").click(); }
@@ -5369,7 +5201,28 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       tag.className = "ci-motion";
       tag.textContent = hg.motion;
       tag.title = hg.motion;
+      if (hg.lookup && hg.lookup.petition) tag.title = hg.lookup.petition.name;
+      // An Other case's motion is the owner's to describe, and to change: a click on it.
+      if (hg.undated && !hg.undated.kind) {
+        const c = hg.undated;
+        tag.classList.add("uc-motion-edit");
+        tag.setAttribute("role", "button");
+        tag.tabIndex = 0;
+        tag.title = (c.motion ? "Click to change how the motion is described" : "Click to describe the motion") + (hg.lookup && hg.lookup.petition ? `\nOn the docket: ${hg.lookup.petition.name}` : "");
+        const edit = (e) => { e.stopPropagation(); e.preventDefault(); undatedMotionDialog(c); };
+        tag.addEventListener("click", edit);
+        tag.addEventListener("dblclick", (e) => e.stopPropagation());
+        tag.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") edit(e); });
+      }
       b.querySelector(".ci-motion-col").appendChild(tag);
+    }
+    // A hearing eCourt has set since: said by the name, to put it on the sheet.
+    if (hg.undated && hg.view.hearing && !hg.mark) {
+      const t = document.createElement("span");
+      t.className = "ci-ready-tag uc-hearing";
+      t.textContent = "Hearing set";
+      t.title = `${hg.view.hearing}. Add it to the hearings sheet if it is ours.`;
+      b.querySelector(".ci-name-line").appendChild(t);
     }
     // How settled its briefing is, where that keeps it from counting: a
     // neutral tag (readiness).
@@ -5389,6 +5242,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     // The case folder's name is on the hover only: the row is that folder.
     const folderSaid = folder ? place.name + (r && r.inTree ? ` (in ${r.chain.length > 1 ? r.chain[r.chain.length - 2] : r.root.name})` : "") : "";
     if (st && st.sub) where.push(st.sub);
+    if (hg.undated && hg.view.note) where.push(hg.view.note);
     b.querySelector(".ci-where").textContent = where.join(" · ");
     // Two tags at most beside the name, then "+N" with the rest on its hover
     // (a click shows them); LEAKS and a new filing always show.
@@ -5426,6 +5280,8 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     statusCol.appendChild(pill);
     const said = hg.mark === "off" && moved && moved.to !== undefined ? { text: moved.to ? `Moved to ${hearingLib.shortDate(calLib.dayAt(moved.to), now)}` : "Moved", tone: "off", title: `The case's Hearings tab says “${moved.status || "continued"}”${moved.to ? `; the hearing is written into the sheet under ${new Date(calLib.dayAt(moved.to)).toLocaleDateString()}` : ""}. Marked red in the sheet.` }
         : hg.mark === "off" ? { text: "Off calendar", tone: "off", title: "Marked red in the sheet: off calendar, or nothing to work up." }
+        // A case with no hearing date: what the lookup says until eCourt has answered.
+        : hg.undated && hg.view.state !== "ok" && !hg.mark ? { text: hg.view.state === "waiting" ? "Looking up" : hg.view.state === "signin" ? "Sign in to eCourt" : "Not found", tone: hg.view.state === "waiting" ? "run" : "warn", title: hg.view.note }
         : st || hearingLib.placeText(place, it.older);
     pill.textContent = said.text;
     pill.classList.add("tone-" + said.tone);
@@ -5436,7 +5292,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     pill.title = said.title || said.text;
     // "Not downloaded" opens the case in eCourt at once, to download it,
     // without the row's buttons opened first (the owner, 2026-12-18).
-    if (!place && !st && !hg.mark && hearingLib.ecourtUrlOf(hg)) {
+    if (!place && !st && !hg.mark && hearingLib.ecourtUrlOf(hg) && !(hg.undated && hg.view.state !== "ok")) {
       pill.classList.add("ci-status-link");
       pill.setAttribute("role", "button");
       pill.tabIndex = 0;
@@ -5448,7 +5304,8 @@ async function renderHearings(sheet, hv, dlState, now, line) {
     }
     const placeSaid = hearingLib.placeText(place, it.older);
     b.title = (folder ? `Case folder: ${folderSaid}\nClick the case for its buttons; double-click to open ${place.name}, the whole case folder.` : "Click the case for its buttons, Find its folder among them; double-click to look for it at once.")
-      + `\n${placeSaid.title}` + (st && st.title ? "\n" + st.title : hg.mark ? "\n" + said.title : "") + `\nFrom the hearings sheet: ${hg.sheet}, row ${hg.row}; case number read: ${hg.caseNumber || "none"}.`
+      + `\n${placeSaid.title}` + (st && st.title ? "\n" + st.title : hg.mark ? "\n" + said.title : "")
+      + (hg.undated ? `\nAdded by its case number, with no hearing date.${hg.view.latest && hg.view.latest.length ? "\nLatest on the docket:\n" + hg.view.latest.join("\n") : ""}` : `\nFrom the hearings sheet: ${hg.sheet}, row ${hg.row}; case number read: ${hg.caseNumber || "none"}.`)
       + (hg.waiting ? `\nMarked ${hg.mark === "off" ? "off" : "on"} calendar here; not yet written into ${sheet.name} (open in Excel?).` : "");
     const openIt = async () => {
       if (folder) {
@@ -5524,7 +5381,15 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       open.addEventListener("click", (e) => { e.stopPropagation(); openIt(); });
       bar.appendChild(open);
       if (hearingLib.ecourtUrlOf(hg)) add(ecourtButton(hg));
-      else { const gap = document.createElement("span"); gap.className = "ht-slot-empty"; gap.setAttribute("aria-hidden", "true"); bar.appendChild(gap); }
+      else if (hg.undated) {
+        // Not found on eCourt: its page linked by hand.
+        const lb = document.createElement("button");
+        lb.className = "ci-ecourt ci-ecourt-link";
+        iconise(lb, "link", "Link eCourt page");
+        lb.title = "Paste the case's eCourt address, for when eCourt's search does not find it";
+        lb.addEventListener("click", (e) => { e.stopPropagation(); linkUndatedDialog(hg.undated); });
+        add(lb);
+      } else { const gap = document.createElement("span"); gap.className = "ht-slot-empty"; gap.setAttribute("aria-hidden", "true"); bar.appendChild(gap); }
       const editable = sheet.state === "ok" || sheet.state === "error";
       // No Add note button here (the owner, 2026-12-14: it "seems redundant
       // with the existing note"): the row's sticky note is the one way to a
@@ -5547,7 +5412,13 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       });
       if (own && r.listing) { const lc = lineControls(r); if (lc.childNodes.length) { if (lc.querySelector(".ci-line-add")) labelTools(lc); bar.appendChild(lc); } }
       if (own && r.status && r.status.state === "stalled") add(takeOverButton(r), false);
-      if (editable) {
+      if (hg.undated) {
+        // Done and Remove: kept with the case's own list (and its tab of the sheet), not a hearing's row.
+        const end = document.createElement("span");
+        end.className = "ht-end";
+        for (const el of undatedEndButtons(hg)) { labelTools(el); end.appendChild(el); }
+        bar.appendChild(end);
+      } else if (editable) {
         const end = document.createElement("span");
         end.className = "ht-end";
         for (const el of [doneButton(hg), calendarButton(hg)]) { labelTools(el); end.appendChild(el); }
