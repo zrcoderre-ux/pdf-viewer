@@ -819,6 +819,16 @@ it. Case folders rows now carry the same `.ci-name-line` as hearing rows.
 `test-case-folders.mjs` (2, 6) and `test-hearing-sheet.mjs` (8: the sheet put
 in and taken out of a hearing's folder) check it.
 
+Since 2026-12-22 the tag is a button (the owner: "make LEAKS a clickable
+button that opens the case folder in pdf+"), on every row that shows it: a
+hearing's, a case with no hearing date, and a Case folders row. `leaksChip`
+takes the row's own opener (the hearing's and the undated case's `openIt`, a
+Case folders row's own click), so the tag and the row open the folder the same
+way. It stands inside the row's button, so it is a `role=button` span that
+keeps its click and double-click to itself: it neither opens the row's
+buttons nor counts toward the row's double-click. `test-hearing-sheet.mjs` and
+`test-undated-cases.mjs` click it.
+
 ### The Claude button picks the workflow (2026-11-20)
 
 The owner: "Let's change the claude run button to a drop down menu that lets
