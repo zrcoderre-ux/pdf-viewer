@@ -1893,6 +1893,19 @@ ecourt by searching for that case number."
   too (E-Court Suite's `inject` runs `refresh/lookup.js`, forced); with none,
   it opens the lookup page alone (`askLookup`). Shown where either list has
   something.
+- **Leak detection and the folder's line** (the owner, 2026-12-21:
+  "non calendared cases lack leak detection fix that, and note any other
+  differences"): a matched folder's LEAKS chip (`leaksChip`,
+  `caseLib.showsLeaks`), its place in PDF-Linker's line (the ordinal by the
+  status, `lineControls`, Take over when stalled), Workup
+  (`addWorkupButton`), and the eCourt link naming the case's run chats
+  (`caseRunChats`), as on a hearing's row. Still different, as listed to
+  the owner that day: no Find its folder…, no new-filing flag, no
+  "still in Downloads" mark after Done, no time per case, not in the
+  filters (Not downloaded, To work up, Ready) or Weeks ahead, not reached
+  by Find case or the keyboard keys, buttons always shown (no click to
+  open), Done and the note kept on this computer instead of the sheet, and
+  Mot/Opp/Rep showing papers filed, never due dates.
 - **A case read with no name** says "Name not read from eCourt", never "Not
   found on eCourt", and a name read is shown in capitals, as the sheet's
   names stand (the owner, 2026-12-21: "The reguar case names s are in all
