@@ -150,14 +150,14 @@ export function caseView(c, lookup) {
     return { name: "", state: "waiting", papers: [], hearing: "", url, note: "Waiting for E-Court Suite to look it up on eCourt (it needs an eCourt tab open in Chrome)." };
   }
   const st = lookup.state;
-  if (st === "signin") return { name: "", state: "signin", papers: [], hearing: "", url, note: "eCourt wants you to sign in. Sign in, then press ⟳ eCourt above the list." };
+  if (st === "signin") return { name: "", state: "signin", papers: [], hearing: "", url, note: "eCourt wants you to sign in. Sign in, then press ⟳ eCourt at the top of Motions." };
   if (st === "notfound" || st === "several" || st === "nosearch") {
     const why = st === "several" ? "eCourt's search found more than one case for that number"
       : st === "nosearch" ? "E-Court Suite found no search box on eCourt to use"
         : "eCourt's search did not find it";
     return { name: "", state: "missing", papers: [], hearing: "", url, note: `${why}. Check the number, or link the case's eCourt page.` };
   }
-  if (st !== "ok") return { name: "", state: "failed", papers: [], hearing: "", url, note: `eCourt could not be read for it${lookup.why ? ` (${lookup.why})` : ""}. Try ⟳ eCourt above the list in a while.` };
+  if (st !== "ok") return { name: "", state: "failed", papers: [], hearing: "", url, note: `eCourt could not be read for it${lookup.why ? ` (${lookup.why})` : ""}. Try ⟳ eCourt at the top of Motions in a while.` };
   const papers = [];
   const kind = kindLabel(c.kind) && c.kind ? kindLabel(c.kind) : "Application";
   if (lookup.petition) {

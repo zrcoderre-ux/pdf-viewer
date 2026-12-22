@@ -129,13 +129,13 @@
       </section>
 
       <section id="hearings" class="home-recent home-hearings" hidden>
-        <div class="recent-head"><h2>Motions</h2><span id="hearings-goal" class="hearings-goal" hidden></span><span class="case-head-btns"><button id="undated-add" class="link-btn" hidden title="Add a case by its case number alone, for one with no hearing date (a minor's compromise or a good faith settlement): E-Court Suite looks it up on eCourt">Add case…</button><button id="briefing-refresh" class="link-btn" hidden title="Ask E-Court Suite to read eCourt now (in Chrome, with your eCourt sign-in): the next ten court days' calendar for the sheet, and the next five days' briefing">Refresh from eCourt</button><button id="hearings-all" class="link-btn" hidden>Show off calendar</button><button id="hearings-past" class="link-btn" hidden>Show previous</button></span></div>
+        <div class="recent-head"><h2>Motions</h2><span id="hearings-goal" class="hearings-goal" hidden></span><span class="case-head-btns"><button id="undated-add" class="link-btn" hidden title="Add a case by its case number alone, for one with no hearing date (a minor's compromise or a good faith settlement): E-Court Suite looks it up on eCourt">Add case…</button><button id="briefing-refresh" class="link-btn" hidden title="Ask E-Court Suite to read eCourt now (in Chrome, with your eCourt sign-in): the next ten court days' calendar for the sheet, the next five days' briefing, and the cases with no hearing date" aria-label="Refresh from eCourt"><i data-icon="rotate-cw" data-icon-size="14"></i><span>eCourt</span></button><button id="hearings-all" class="link-btn" hidden>Show off calendar</button><button id="hearings-past" class="link-btn" hidden>Show previous</button></span></div>
         <!-- Cases added by number alone, with no hearing date (viewer/undated-cases.js),
              at the top of Hearings, above the dated hearings (the owner, 2026-12-21:
              "Instead of its own section, move no hearing dates to the hearings section,
              at the top, above the dated hearings"). -->
         <div id="undated" class="home-undated" hidden>
-          <div class="undated-head"><span class="uh-title">No hearing date</span><span id="undated-count" class="uh-count"></span><span class="uh-gap"></span><button id="undated-lookup" class="link-btn" title="Ask E-Court Suite to look these cases up on eCourt again now (in Chrome, with your eCourt sign-in). It also does so with every hourly refresh." aria-label="Look these cases up on eCourt again"><i data-icon="rotate-cw" data-icon-size="14"></i><span>eCourt</span></button></div>
+          <div class="undated-head"><span class="uh-title">No hearing date</span><span id="undated-count" class="uh-count"></span></div>
           <div id="undated-list" class="case-list"></div>
         </div>
         <p id="hearings-summary" class="hearings-summary" hidden></p>

@@ -1885,6 +1885,14 @@ ecourt by searching for that case number."
   with a band of its own ("No hearing date", the count open and done, and
   the ⟳ eCourt button). Only the heading's word changed; the ids, the code's
   names and the other wording still say hearings.
+- **One eCourt button** (the owner, 2026-12-21: "consolidate the two ecourt
+  buttons using the newer refresh logo version"): Refresh from eCourt
+  (`#briefing-refresh`) is now ⟳ eCourt in the Motions head and the No hearing
+  date band's own button is gone. With hearings on the sheet it writes the
+  list beside them and opens the refresh page, whose run looks the cases up
+  too (E-Court Suite's `inject` runs `refresh/lookup.js`, forced); with none,
+  it opens the lookup page alone (`askLookup`). Shown where either list has
+  something.
 - **A case read with no name** says "Name not read from eCourt", never "Not
   found on eCourt", and a name read is shown in capitals, as the sheet's
   names stand (the owner, 2026-12-21: "The reguar case names s are in all

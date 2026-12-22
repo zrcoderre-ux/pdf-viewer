@@ -1684,8 +1684,9 @@ body { font-variant-numeric: tabular-nums; }
 .home-app #undated .uc-unread { font-weight: 400; font-style: italic; color: var(--c-text-2); }
 .home-app #undated .uc-row.done .hearing-item { opacity: 0.6; }
 .home-app #undated .ci-status.tone-idle { color: var(--c-text-3); }
-.home-app #undated-lookup { display: inline-flex; align-items: center; gap: 5px; }
-.home-app #undated-lookup i { display: inline-flex; }
+.home-app #briefing-refresh { display: inline-flex; align-items: center; gap: 5px; }
+.home-app #briefing-refresh[hidden] { display: none; }
+.home-app #briefing-refresh i { display: inline-flex; }
 .home-app #undated .uc-motion-edit { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-color: var(--c-text-3); }
 .home-form-dialog label[hidden] { display: none; }
 /* No hearing date, at the top of Hearings: a band like a day's, then its rows. */
