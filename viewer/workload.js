@@ -97,11 +97,15 @@ export function learn(store, done, now) {
     byName.get(d.name).push(d);
   }
   for (const [name, list] of byName) {
+    // A motion timed from its first Claude run (motion-time.js, `whole`) has
+    // its own figure; the others share their folder's logged time.
+    const sharing = list.filter((d) => !d.whole).length || 1;
     for (const d of list) {
-      const minutes = Math.round(Number(d.seconds) / 60 / list.length);
+      const n = d.whole ? 1 : sharing;
+      const minutes = Math.round(Number(d.seconds) / 60 / n);
       const key = `${name}|${dayKey(d.date)}`;
       if (!(minutes >= SAMPLE_MIN)) { delete store.samples[key]; continue; }
-      const without = Math.max(0, minutes - Math.round(Number(d.text || 0) / 60 / list.length));
+      const without = Math.max(0, minutes - Math.round(Number(d.text || 0) / 60 / n));
       store.samples[key] = { tags: tagsOf(d.motion), minutes, without, day: dayKey(d.date) };
     }
   }

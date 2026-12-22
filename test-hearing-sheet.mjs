@@ -1719,6 +1719,22 @@ async function browserPart() {
     check("…the days on its hover", /^2 h 15 min with 23STCV04444 Umbrella open in PDF\+ over 2 days \(/.test(await roeRowB.locator(".ci-took").getAttribute("title")), true);
     check("…one not done says nothing, whatever is logged", await acmeRowB.locator(".ci-took").count(), 0);
     check("…and its Downloads marker is as it was", await roeRowB.locator(".ci-dl-chip").count(), 1);
+    // The owner (2026-12-22): with Claude runs on the case, from the first run to Done (viewer/motion-time.js).
+    const spansBefore = await shell.evaluate(() => localStorage.getItem("pdfplusMotionSpans"));
+    check("Done pressed noted its moment for the motion", await shell.evaluate(() => Object.entries(JSON.parse(localStorage.getItem("pdfplusMotionSpans")).spans).filter(([k, s]) => k.startsWith("23STCV04444|") && s.done > Date.now() - 600000).length), 1);
+    await shell.evaluate(() => {
+      const st = JSON.parse(localStorage.getItem("pdfplusMotionSpans"));
+      const [k, s] = Object.entries(st.spans).find(([key]) => key.startsWith("23STCV04444|"));
+      s.runs = { "run-1": s.done - 3 * 3600000 };
+      st.spans = { [k]: s };
+      localStorage.setItem("pdfplusMotionSpans", JSON.stringify(st));
+      window.dispatchEvent(new Event("focus"));
+    });
+    await shell.waitForFunction(() => [...document.querySelectorAll("#hearing-list .ci-took")].some((t) => t.textContent.includes("Took 3 h")), null, { timeout: 15000 });
+    check("…with a Claude run on the case: from the first run to Done", await roeRowB.locator(".ci-took").textContent(), "Took 3 h");
+    check("…the hover says so, and the time logged in PDF+", /^3 h from the first Claude run \(.*\nWith the case open in PDF\+: 2 h 15 min · 1 h 5 min without text mode\.$/s.test(await roeRowB.locator(".ci-took").getAttribute("title")), true);
+    await shell.evaluate((v) => { localStorage.setItem("pdfplusMotionSpans", v); window.dispatchEvent(new Event("focus")); }, spansBefore);
+    await shell.waitForFunction(() => [...document.querySelectorAll("#hearing-list .ci-took")].some((t) => t.textContent.includes("without text mode")), null, { timeout: 15000 });
     if (process.env.SHOT_DIR) await shell.screenshot({ path: path.join(process.env.SHOT_DIR, "Home with the time a done case took.png") });
     // The owner (2026-12-13): the weeks ahead, weighed by the time logged per motion type (viewer/workload.js).
     // Folded to its one line until opened (the owner, 2026-12-18).
