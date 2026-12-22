@@ -44,11 +44,19 @@ jobs:
       - name: Assemble site (PWA shell + canonical viewer + PDF.js)
         run: bash pwa/build-site.sh "$GITHUB_WORKSPACE/_site"
 
+      # Each attempt uploads and deploys its OWN artifact. A re-run (the
+      # retry workflow's `gh run rerun --failed`) runs in the same workflow
+      # run, whose artifacts persist across attempts: under one fixed name a
+      # second attempt found "Multiple artifacts named github-pages" and
+      # failed, so no retry could ever succeed.
       - name: Upload the assembled site
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+          name: github-pages-${{ github.run_attempt }}
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

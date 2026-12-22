@@ -8,6 +8,8 @@ name: Retry failed Pages deploy
 #
 # It's bounded: run_attempt caps total attempts at 3, so a genuinely broken
 # deploy (bad config, real error) stops retrying instead of looping forever.
+# Each attempt names its artifact for its attempt number (deploy-pwa.yml), so
+# a re-run deploys its own upload rather than failing on the earlier ones.
 
 on:
   workflow_run:
