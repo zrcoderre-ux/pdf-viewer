@@ -1848,7 +1848,7 @@ export function newPostings(entries, since = 0) {
     const short = p.short.slice();
     // A docket rise beyond the Opposition or Reply it brought: other filings.
     if (p.docs > p.slots) {
-      const others = (p.names || []).filter((n) => !/^\s*(opposition|reply)\b/i.test(n));
+      const others = (p.names || []).filter((n) => !/^\s*(opposition|reply)\b|^\s*responses?\s+to\s+(?:\S+\s+){0,4}?petition\b/i.test(n));
       what.push(...(others.length ? others : [p.docs - p.slots === 1 ? "a filing" : `${p.docs - p.slots} docket entries`]));
       if (!short.length) short.push("filing");
     }
