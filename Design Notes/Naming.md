@@ -200,3 +200,16 @@ A web PDF (no handle) works as before: the name is the first Save As's. Test:
 `test-desktop.mjs` 3b (a taken name refused and both files left; the rename on
 disk, the toolbar, tab and Recent; Save into the renamed file; the bridge
 refusing a path and a file it no longer holds).
+
+## A Response to Petition is an opposition
+
+Owner, 2026-12-22: "treat Response to Petition as an Opposition". The footer
+namer (`isResponseToPetition` in `viewer/footer-naming.js`) names a "Response
+to [Verified / First Amended …] Petition …" as an Opposition to Pet., a reply
+to one as Reply to Opp. to Pet., a paper in support of one as ISO Opp., and its
+citation short form as "Opp."; the filename shortener (`simplifyName` in
+`viewer/viewer.js`) rewrites it to "Opposition to Petition …" before its
+Opposition step. A Response to an OSC or to objections keeps its own name.
+Home's new-filing flag (`hearing-sheet.js`) counts a Response to Petition with
+the Opposition it brought, as it does an "Opposition …". E-Court Suite reads it
+the same way (`isOppositionDoc` in its `lib/case-status.js`).

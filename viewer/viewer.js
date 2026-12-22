@@ -1214,6 +1214,10 @@ function simplifyNameCore(raw) {
   // line above leaves an empty string. Restore something sensible.
   if (!s) return 'Memo. P. & A.';
 
+  // Step 5c: A Response to Petition is the opposition to it (owner,
+  // 2026-12-22), so it reads as one below.
+  if (!/\bReply\b/i.test(s)) s = s.replace(/\bResponses? to (?=(?:[A-Za-z.]+ ){0,4}?Petition\b)/i, 'Opposition to ');
+
   // Step 6: Repeat-word overrides
   const replyCount      = countMatches(s, /\bReply\b/gi);
   const oppositionCount = countMatches(s, /\bOpposition\b/gi);

@@ -349,6 +349,15 @@ function titleCasePartyLabel(name) {
 
 // === step 5: type identification rules ===
 
+// A "Response to Petition" is the opposition to a petition (owner, 2026-12-22:
+// "treat Response to Petition as an Opposition"), however the petition is
+// qualified ("Response to Verified Petition …", "Respondent's Response to
+// First Amended Petition …"). A response to an OSC or to objections is not.
+const RESPONSE_TO_PETITION_RE = /\bresponses?\s+to\s+(?:[a-z][a-z.'&,-]*\s+){0,4}?petition\b/i;
+export function isResponseToPetition(s) {
+  return RESPONSE_TO_PETITION_RE.test(s || "");
+}
+
 // Declaration name extraction.
 //   "Declaration of [First] [Middle?] [Last]" — captures up to ISO clause
 //   or punctuation; last token in the captured slice is the surname.
@@ -388,6 +397,7 @@ function objectionTarget(s) {
   if (/\bseparate\s+statement\b/i.test(rest))     return "Separate Statement";
   if (/\bdemurrer\b/i.test(rest))                 return "Demurrer";
   if (/\bex\s+parte\s+application\b/i.test(rest)) return "Ex Parte App.";
+  if (isResponseToPetition(rest))                 return "Opp.";
   if (/\bpetition\b|\bpet\.?\b/i.test(rest))      return "Pet.";
   if (/\bmotion\b|\bmot\.?\b/i.test(rest))        return "Mot.";
   if (/\bopposition\b|\bopp\.?\b/i.test(rest))    return "Opp.";
@@ -407,7 +417,7 @@ function detectISOTarget(s) {
   if (!m) return null;
   const tail = m[1].toLowerCase();
   if (/\breply\b/.test(tail))                       return "reply";
-  if (/\bopposition\b|\bopp\.?\b/.test(tail))       return "opposition";
+  if (/\bopposition\b|\bopp\.?\b/.test(tail) || isResponseToPetition(tail)) return "opposition";
   if (/\bex\s+parte\s+application\b/.test(tail))    return "exparte";
   if (/\brjn\b|\brequest\s+for\s+judicial\s+notice\b|\breq\.?\s+for\s+judicial\s+notice\b/.test(tail)) return "rjn";
   // MSJ/MSA are the ubiquitous shorthands for a summary-judgment/adjudication
@@ -766,7 +776,8 @@ const RULES = [
       const inner = afterReply[1];
 
       // Most common: "Reply to [Party's] Opposition to [Motion/Petition/Demurrer/Ex Parte App]"
-      const oppInner = /\b(?:[a-z][a-z\s.'&,-]+?(?:'s|s')\s+)?opposition\s+(?:to|of)\s+(.+)$/i.exec(inner);
+      const oppInner = /\b(?:[a-z][a-z\s.'&,-]+?(?:'s|s')\s+)?opposition\s+(?:to|of)\s+(.+)$/i.exec(inner)
+        || (isResponseToPetition(inner) && /\bresponses?\s+to\s+(.+)$/i.exec(inner));
       if (oppInner) {
         const deepest = oppInner[1];
         // Order: demurrer/ex-parte are specific; motion last.
@@ -790,6 +801,7 @@ const RULES = [
   {
     name: "opposition",
     test(s) {
+      if (isResponseToPetition(s) && !/\bopposition\b/i.test(s)) return { canonical: "Opposition", target: "Pet." };
       if (!/\bopposition\b/i.test(s)) return null;
       // "Opposition to [Party's] [Motion/Petition/Demurrer/Ex Parte App]" —
       // allow the intervening party possessive.
@@ -1124,7 +1136,7 @@ export function citationShortForm(name) {
 
   // Reply before Opposition (a Reply's name names the Opposition it answers).
   if (/\breply\b/i.test(s)) return "Reply";
-  if (/\bopposition\b|\bopp\.?\b/i.test(s)) return "Opp.";
+  if (/\bopposition\b|\bopp\.?\b/i.test(s) || isResponseToPetition(s)) return "Opp.";
 
   if (/\bdemurrer\b/i.test(s)) return "Demurrer";
   if (/\bex\s+parte\b/i.test(s)) return "Ex Parte App.";

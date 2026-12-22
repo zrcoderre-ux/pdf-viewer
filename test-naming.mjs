@@ -135,6 +135,27 @@ const tests = [
     raw: "Respondent's Opposition to Petition to Compel Arbitration",
     expect: { canonical: "Opposition", target: "Pet." },
   },
+  // A Response to Petition is the opposition to it (owner, 2026-12-22)
+  {
+    name: "response-to-petition",
+    raw: "RESPONDENT'S RESPONSE TO PETITION TO COMPEL ARBITRATION",
+    expect: { canonical: "Opposition", target: "Pet." },
+  },
+  {
+    name: "response-to-verified-petition",
+    raw: "Response to Verified Petition for Relief from Late Claim",
+    expect: { canonical: "Opposition", target: "Pet." },
+  },
+  {
+    name: "reply-to-response-to-petition",
+    raw: "Petitioner's Reply to Response to Petition to Compel Arbitration",
+    expect: { canonical: "Reply", target: "Opp. to Pet." },
+  },
+  {
+    name: "decl-iso-response-to-petition",
+    raw: "Declaration of Jane Roe in Support of Response to Petition",
+    expect: { canonical: "Roe Decl. ISO Opp." },
+  },
   // Reply to opposition to petition
   {
     name: "reply-to-opp-to-petition",
