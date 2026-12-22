@@ -1429,3 +1429,25 @@ drop mark, came on for any drag over the window, a row of the folder's order
 or a page being moved included. Both now come on only for a drag whose
 DataTransfer carries `Files`, a file from outside the app; a drag of a row
 carries text alone, so the document stays uncovered while it is put in order.
+
+### A form's zero-led row numbers are no margin (`GUTTER_RE`, `pageIsNumbered`; 2026-12-15)
+
+A closing disclosure numbers the rows of its summary tables "01" to "19" down
+each column. PDF-Linker writes a pleading margin number right-aligned and never
+zero-led (`f"{num:>2}"`), and since 2026-12-08 reads such a column as the
+form's own rows, no gutter (PDF-Linker's *Public contracts batch three*). The
+reader still did: `GUTTER_RE` took " 04" for a margin number, three of them
+made the page `numbered`, and the grid pinned each row to the number's slot.
+The page's second run of "01" … stacked on its first, the rows between were
+squeezed into a blank half page, and the numbers stood in the gutter. Measured
+by the layout audit on the six-page disclosure: overlaps 96 -> 3, text through
+a rule 44 -> 2, words matched to the PDF 1,946 -> 2,422 of 2,458 (page 4 alone
+49 -> 441 of 445).
+
+`GUTTER_RE` now reads a number with a leading zero as no gutter, and
+`pageIsNumbered` reads a page with three or more zero-led row numbers
+(`ZERO_LED_ROW_RE`) as no pleading paper, so the same form's "10" … "19" are
+its rows too. Over 9,564 export pages of the contracts and samples batches the
+answer changed on three: the disclosure's two table pages and an OCR'd chart
+whose axis digits had made it "numbered". The three overlaps left are a lone
+row number on a line of its own set against the heading under it.
