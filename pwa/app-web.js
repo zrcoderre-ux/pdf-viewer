@@ -3753,6 +3753,7 @@ function doneButton(hg) {
   b.addEventListener("click", async (e) => {
     e.stopPropagation();
     const copied = done ? "" : await copySubject(hg);
+    motionMarkDone(hg, !done);
     setHearingMark(hg, done ? "" : "done", done ? "not done" : "done", copied);
   });
   return b;
@@ -4467,6 +4468,75 @@ function fitColumns(listEl) {
 const LOCKED_STATUS = { text: "Click to allow", title: "The browser wants your leave to read this folder again.", tone: "idle" };
 
 // --- Home: weeks ahead -------------------------------------------------------
+// ---- Home: time per motion ---------------------------------------------------
+// The owner (2026-12-22): where Claude runs were made on a case, a motion
+// took the time from its first run to when it was marked done, shared with
+// the motions worked meanwhile, and never more than 9 hours a day across all
+// of them. viewer/motion-time.js holds the rules; here Home notes each look's
+// runs and done marks (Claude Run Status.json keeps a case's latest run only,
+// and the sheet says done but not when), then lays the motions out.
+let motionLib = null;
+function motionStore() {
+  let text = "";
+  try { text = localStorage.getItem(motionLib.SPANS_KEY) || ""; } catch { text = ""; }
+  return motionLib.parseStore(text);
+}
+function motionSave(store) {
+  try { localStorage.setItem(motionLib.SPANS_KEY, motionLib.serializeStore(store)); } catch { /* full: noted again on the next look */ }
+}
+/** Done pressed (or Not done) in PDF+: the moment is the motion's done time. */
+async function motionMarkDone(hg, done) {
+  try {
+    if (!motionLib) motionLib = await import("./viewer/motion-time.js");
+    const store = motionStore();
+    motionLib.markDone(store, motionLib.hearingKey(hg), Date.now(), done);
+    motionSave(store);
+  } catch { /* the next look notes it */ }
+}
+async function motionTimes(items, runsRead, timeLog, now) {
+  if (!motionLib) motionLib = await import("./viewer/motion-time.js");
+  const store = motionStore();
+  const keyOf = new Map();
+  const look = [];
+  for (const it of items) {
+    const hg = it.hg, key = motionLib.hearingKey(hg);
+    if (!key) continue;
+    keyOf.set(it, key);
+    const p = it.place;
+    const runs = runsRead && runsLib ? runsOfHearing(hg, runsRead.runs, p ? p.name : "", now).map((r) => ({ id: r.id, start: r.startedAt || r.at })) : [];
+    look.push({ key, folder: p && (p.kind === "folder" || p.kind === "opened") ? p.name : "", done: hg.mark === "done",
+      doneAt: hg.undated && Number(hg.undated.done) > 0 ? Number(hg.undated.done) : 0, runs });
+  }
+  if (motionLib.observe(store, look, now)) motionSave(store);
+  const first = motionLib.firstRuns(store);
+  // A motion still open counts to now while it is listed and on calendar.
+  const openNow = new Set(items.filter((it) => !it.hg.mark && keyOf.has(it)).map((it) => keyOf.get(it)));
+  const spans = [];
+  for (const k of Object.keys(first)) {
+    const s = store.spans[k];
+    const end = s.done || (openNow.has(k) ? now : 0);
+    if (end > first[k]) spans.push({ key: k, start: first[k], end });
+  }
+  // The day's time in case folders with no such motion comes off the 9 hours first.
+  const timed = new Set(spans.map((x) => store.spans[x.key].folder).filter(Boolean));
+  const other = {};
+  for (const name of Object.keys(timeLog.cases)) {
+    if (timed.has(name)) continue;
+    for (const [d, sec] of Object.entries(timeLog.cases[name].days)) other[d] = (other[d] || 0) + sec;
+  }
+  const got = motionLib.allocate(spans, other);
+  return {
+    of(it) {
+      const k = keyOf.get(it), s = k && store.spans[k];
+      if (!s || !s.done || !got[k] || !(first[k] < s.done)) return null;
+      return motionLib.tookText(got[k], first[k], s.done, loggedOfItem(it, timeLog));
+    },
+  };
+}
+function loggedOfItem(it, timeLog) {
+  const p = it.place;
+  return timeLog && p && (p.kind === "folder" || p.kind === "opened") ? timeLib.tookText(timeLog, p.name) : null;
+}
 // The upcoming weeks' hearings, each day weighed by what its motion types
 // have taken (viewer/workload.js): the owner (2026-12-13) asked for a weekly
 // workload view to spot heavy days early. A hearing marked done teaches its
@@ -4478,7 +4548,7 @@ let loadLib = null;
 function loadShut() {
   try { return localStorage.getItem(loadLib.LOAD_SHUT_KEY) !== "0"; } catch { return true; }
 }
-async function weeksAheadModel(sheet, items, timeLog, now) {
+async function weeksAheadModel(sheet, items, timeLog, now, motionOf = () => null) {
   if (!loadLib) loadLib = await import("./viewer/workload.js");
   let text = "";
   try { text = localStorage.getItem(loadLib.LOAD_KEY) || ""; } catch { text = ""; }
@@ -4488,8 +4558,10 @@ async function weeksAheadModel(sheet, items, timeLog, now) {
     for (const it of items) {
       const p = it.place;
       if (it.hg.mark !== "done" || !it.hg.date || !p || !(p.kind === "folder" || p.kind === "opened")) continue;
+      const m = motionOf(it);
       const t = timeLib.totalFor(timeLog, p.name);
-      done.push({ name: p.name, date: it.hg.date, motion: it.hg.motion, seconds: t.seconds, text: t.text });
+      done.push(m ? { name: p.name, date: it.hg.date, motion: it.hg.motion, seconds: m.minutes * 60, text: 0, whole: true }
+        : { name: p.name, date: it.hg.date, motion: it.hg.motion, seconds: t.seconds, text: t.text });
     }
     if (loadLib.learn(store, done, now)) {
       try { localStorage.setItem(loadLib.LOAD_KEY, loadLib.serializeStore(store)); } catch { /* full: learnt again on the next look */ }
@@ -4615,11 +4687,17 @@ async function renderHearings(sheet, hv, dlState, now, line) {
   // ("Home: time per case"). Nothing for one not done, or with no folder.
   if (!timeLib) timeLib = await import("./viewer/case-time.js");
   const timeLog = caseTimeOff() ? null : caseTimeLog();
-  const tookOf = (it) => {
+  const loggedOf = (it) => {
     const p = it.place;
     return timeLog && it.hg.mark === "done" && p && (p.kind === "folder" || p.kind === "opened") ? timeLib.tookText(timeLog, p.name) : null;
   };
-  const load = await weeksAheadModel(sheet, items, timeLog, now);
+  // Where Claude runs were made on the case: from the first run to Done,
+  // shared with the motions worked meanwhile, 9 hours a day at most
+  // (viewer/motion-time.js, "Home: time per motion").
+  const motion = timeLog ? await motionTimes(items, hv.runs, timeLog, now) : null;
+  const motionOf = (it) => (motion && it.hg.mark === "done" ? motion.of(it) : null);
+  const tookOf = (it) => motionOf(it) || loggedOf(it);
+  const load = await weeksAheadModel(sheet, items, timeLog, now, motionOf);
   // Not redrawn under a note being written; it is once the note is closed.
   if (noteEditing && listEl.contains(document.activeElement)) return;
   // How settled each hearing's briefing is (hearing-sheet.js, readiness): the

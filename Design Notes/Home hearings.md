@@ -1420,6 +1420,43 @@ nothing. The Downloads marker on a done row is untouched. Home's settings
 menu has "Turn off case timing" (`pdfplusCaseTimeOff`): off, nothing is
 logged or shown, and what was logged is kept.
 
+## Time per motion from its Claude runs (2026-12-22)
+
+The owner: "if there were any claude runs on that case, the time spent on it
+is caluclated as the time between the first claude run and when it was
+marked done. When multiple motions overlap in that time, reduce the
+estimated time spent on each accordingly, such that I cannot work more than
+9 hours a day on the aggregate of all motions."
+
+`viewer/motion-time.js` holds the rules; `pwa/app-web.js` ("Home: time per
+motion", `motionTimes`) feeds it on every render of the list.
+
+- **What Home notes** (`pdfplusMotionSpans` in localStorage, by
+  `hearingKey`: case number, hearing day, motion). `Claude Run Status.json`
+  carries only a case's latest run once a day has passed, and the sheet's
+  green says done but not when, so each look notes the runs it sees for a
+  hearing (`runsOfHearing`, id and `startedAt`) and when it turned done: the
+  moment Done is pressed (`motionMarkDone`), a no-date case's own done time,
+  else the first look finding it done after one finding it open (green put
+  on in Excel: as late as Home's next look). A hearing first seen already
+  done has no done time and keeps the folder's logged figure, so hearings
+  done before this change are unchanged. Not done again drops the time.
+- **Whose run** (`firstRuns`). Runs match a hearing by case, so two motions
+  in a case see each other's: a run is the motion's of its case finished
+  first after the run started; two still open share it.
+- **The share** (`allocate`). Each motion lies from its first run to Done (a
+  listed, on-calendar one not yet done: to now, so it takes its share of
+  the overlap). Where k are open at once each gets 1/k. Each local day is
+  then held to 9 hours: the day's logged time in case folders with no such
+  motion comes off first, and the motions' shares are scaled to what is
+  left. Nights and weekends are not left out (not asked): a motion open
+  over a night counts up to the cap on each day.
+- **The row** says "Took 17 h" (no text-mode figure, which the span has no
+  reading of); the hover gives the first run and Done, each day, why it was
+  cut, and the folder's logged time. Weeks ahead learns the motion's own
+  figure (`whole` in `learn`, not divided among the folder's hearings).
+  Case timing off shows neither.
+
 ## Weeks ahead (`viewer/workload.js`, `renderWeeksAhead`)
 
 The owner (2026-12-13) asked for a weekly workload view: the upcoming weeks'
