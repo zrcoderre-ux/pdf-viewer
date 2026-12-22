@@ -190,6 +190,19 @@ wb.save(sys.argv[1])
         const FOLDER_STATUS = await page.locator("#undated .uc-row").nth(2).locator(".ci-status").textContent();
         check("the case's folder found: not \"Not downloaded\"", FOLDER_STATUS !== "Not downloaded" && FOLDER_STATUS !== "", true);
         check("LEAKS on the case whose folder has a LEAKS sheet", await page.locator("#undated .uc-row").evaluateAll((els) => els.map((e) => !!e.querySelector(".ci-leaks-chip"))), [false, false, true]);
+        {
+          // The fixture folder holds no exports, so opening it asks (confirm):
+          // that question is the sign the case folder was opened.
+          let asked = "";
+          const said = (d) => { asked = d.message(); d.dismiss().catch(() => {}); };
+          page.on("dialog", said);
+          await page.locator("#undated .uc-row").nth(2).locator(".ci-leaks-chip").click();
+          await page.waitForTimeout(800);
+          page.off("dialog", said);
+          check("LEAKS is a button", await page.locator("#undated .uc-row").nth(2).locator(".ci-leaks-chip").getAttribute("role"), "button");
+          check("…that opens the case folder in PDF+", asked.startsWith("No text exports in 24STCV01234 Doe Compromise"), true);
+          check("…and not the row's buttons", await page.locator("#undated .uc-row").nth(2).evaluate((e) => e.classList.contains("selected")), false);
+        }
         check("Claude run on the case with a folder", await page.locator("#undated .uc-row").evaluateAll((els) => els.map((e) => !!e.querySelector(".ci-claude"))), [false, false, true]);
         check("Open case folder on the case with a folder only", await page.locator("#undated .uc-row").evaluateAll((els) => els.map((e) => !!e.querySelector(".uc-open"))), [false, false, true]);
         check("the folder is not listed again under Case folders", await page.evaluate(() => [...document.querySelectorAll("#cases .case-row, #case-list .case-row")].some((e) => /24STCV01234 Doe Compromise/.test(e.textContent))), false);

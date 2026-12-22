@@ -1721,7 +1721,7 @@ async function renderCaseFoldersNow() {
     b.className = "recent-item case-item";
     b.innerHTML = `<span class="ri-icon">${icon("folder", { size: 18 })}</span><span class="ci-main"><span class="ci-name-line"><span class="ri-name"></span></span><span class="ci-where"></span></span><span class="ci-status"></span>`;
     b.querySelector(".ri-name").textContent = r.name;
-    if (!r.locked && caseLib.showsLeaks(r.status)) b.querySelector(".ci-name-line").appendChild(leaksChip());
+    if (!r.locked && caseLib.showsLeaks(r.status)) b.querySelector(".ci-name-line").appendChild(leaksChip(() => b.click()));
     b.querySelector(".ci-where").textContent = where;
     const pill = b.querySelector(".ci-status");
     pill.textContent = st.text;
@@ -1949,12 +1949,26 @@ async function addFolderToCalendar(r, { day, at, caseText, motion, url }) {
  * 2026-11-20: "Update the home screen to show whether there is a LEAKS SHEET
  * in the folder"): LEAKS.xlsx stands in the folder until no row needs a look.
  */
-function leaksChip() {
+// A click on it opens the case folder in PDF+ (the owner, 2026-12-22: "make
+// LEAKS a clickable button that opens the case folder in pdf+"), through the
+// row's own opener, so the chip and the row can never open differently. It
+// sits inside the row's button, so it is a role=button span and keeps its
+// click to itself.
+function leaksChip(open) {
   const chip = document.createElement("span");
-  chip.className = "ci-leaks-chip";
+  chip.className = "ci-leaks-chip" + (open ? " ci-leaks-go" : "");
   chip.textContent = "LEAKS";
-  chip.setAttribute("aria-label", "LEAKS sheet in the folder");
-  chip.title = "LEAKS.xlsx is in this case folder: PDF-Linker flagged values for you to answer in its Fix? column. It goes once no row needs a look.";
+  chip.setAttribute("aria-label", open ? "LEAKS sheet in the folder: open the case folder" : "LEAKS sheet in the folder");
+  chip.title = "LEAKS.xlsx is in this case folder: PDF-Linker flagged values for you to answer in its Fix? column. It goes once no row needs a look."
+    + (open ? "\nClick to open the case folder in PDF+." : "");
+  if (open) {
+    chip.setAttribute("role", "button");
+    chip.tabIndex = 0;
+    const go = (e) => { e.stopPropagation(); e.preventDefault(); open(); };
+    chip.addEventListener("click", go);
+    chip.addEventListener("dblclick", (e) => { e.stopPropagation(); e.preventDefault(); });
+    chip.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") go(e); });
+  }
   return chip;
 }
 
@@ -2600,7 +2614,7 @@ function renderUndated(briefing, dlState, now, folders = new Map(), line = [], r
       try { await openCaseFolder(f.folder, { inWindow: true }); }
       catch { shellToast(`“${f.place.name}” could not be opened — it may have been moved or deleted.`, 5000); renderCaseFolders(); }
     };
-    if (f.r && !f.r.locked && caseLib.showsLeaks(f.r.status)) line.appendChild(leaksChip());
+    if (f.r && !f.r.locked && caseLib.showsLeaks(f.r.status)) line.appendChild(leaksChip(f.folder ? () => openIt() : null));
     // Where the folder stands in PDF-Linker's line, as on a hearing's row.
     if (f.r && f.r.rank) {
       const tag = el("span", "ci-place ci-place-glance", caseLib.ordinal(f.r.rank));
@@ -5346,7 +5360,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       if (flag) b.querySelector(".ci-name-line").appendChild(newFilingChip(hg, flag, now));
     }
     // A LEAKS sheet in the case folder: PDF-Linker flagged values to answer.
-    if (r && !r.locked && caseLib.showsLeaks(r.status)) b.querySelector(".ci-name-line").appendChild(leaksChip());
+    if (r && !r.locked && caseLib.showsLeaks(r.status)) b.querySelector(".ci-name-line").appendChild(leaksChip(() => openIt()));
     // The motion in a column of its own, whole, wrapping to as many lines
     // as it needs and never cut (the owner's spec, 2026-12-18); under the
     // name again in a narrow window.

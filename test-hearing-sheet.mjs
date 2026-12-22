@@ -825,6 +825,18 @@ async function browserPart() {
     await leaksIn(true);
     await shell.waitForFunction(() => !!document.querySelector("#hearing-list .ci-leaks-chip"), null, { timeout: 10000 });
     check("a LEAKS sheet in the case folder: a LEAKS badge on its hearing's row", await badges(), ["25STCV12345"]);
+    {
+      // The owner (2026-12-22): "make LEAKS a clickable button that opens the case folder in pdf+".
+      let asked = "";
+      const said = (d) => { asked = d.message(); d.dismiss().catch(() => {}); };
+      shell.on("dialog", said);
+      await shell.locator("#hearing-list .ci-leaks-chip").click();
+      await shell.waitForTimeout(800);
+      shell.off("dialog", said);
+      // The fixture folder holds no exports, so opening it asks: the sign it was opened.
+      check("LEAKS on a hearing's row opens its case folder in PDF+", asked.startsWith("No text exports in 25STCV12345 ACME"), true);
+      check("…without opening the row's buttons", await shell.locator('#hearing-list .hearing-row:has(.ci-leaks-chip)').evaluate((r) => r.classList.contains("selected") || r.classList.contains("pinned") ? "pinned-or-selected:" + r.classList.contains("selected") : "closed"), await shell.locator('#hearing-list .hearing-row:has(.ci-leaks-chip)').evaluate((r) => r.classList.contains("pinned") ? "pinned-or-selected:false" : "closed"));
+    }
     await leaksIn(false);
     await shell.waitForFunction(() => !document.querySelector("#hearing-list .ci-leaks-chip"), null, { timeout: 10000 });
     check("…gone with the sheet", await badges(), []);

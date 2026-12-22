@@ -1230,6 +1230,9 @@ body { font-variant-numeric: tabular-nums; }
   height: 19px; padding: 0 6px; border-radius: var(--r-xs); background: transparent;
   border: 1px solid var(--c-bad); color: var(--c-bad); font-size: 10.5px; font-weight: 650; letter-spacing: 0.05em;
 }
+.ci-leaks-chip.ci-leaks-go { cursor: pointer; }
+.ci-leaks-chip.ci-leaks-go:hover { background: color-mix(in srgb, var(--c-bad) 14%, transparent); }
+.ci-leaks-chip.ci-leaks-go:focus-visible { outline: 2px solid var(--c-bad); outline-offset: 1px; }
 /* The other motions set in the case: context, not a warning, so neutral. */
 .ci-also-chip {
   flex: 0 1 auto; min-width: 0; align-self: center; display: inline-block; height: 19px; line-height: 17px; margin-left: 8px; padding: 0 6px;
