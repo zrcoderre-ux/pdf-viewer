@@ -1530,6 +1530,35 @@ export function briefingsFor(hg, entries, sameDay = null) {
 }
 
 /**
+ * The ruling email's subject for a hearing, copied when it is marked Done
+ * (the owner, 2026-12-22: "All caps, with spaced hyphens between the parts:
+ * HEARING DATE - CASE NUMBER - TITLE PLAINTIFF VS TITLE DEFENDANT - MOTION
+ * TYPE", the date m/d/yyyy, any slash in the motion type kept; the
+ * tentative-ruling skill's subject line). The title is the Case Name cell
+ * without the case number the sheet may lead it with or "et al.", its
+ * "v."/"vs." written "VS". A part with nothing to say is left out, so a case
+ * with no hearing date (Home's undated cases) starts at its case number.
+ */
+export function emailSubject(hg) {
+  const h = hg || {};
+  const date = h.date && !h.undated ? mdy(h.date) : "";
+  const number = String(h.caseNumber || caseNumbersIn(h.caseName || "")[0] || "").trim().toUpperCase();
+  let title = h.undated && !h.named ? "" : String(h.caseName || "");
+  for (const n of caseNumbersIn(title)) title = title.split(n).join(" ");
+  title = title
+    .replace(/[,;]?\s*\bet\s*\.?\s*al\b\.?/gi, " ")
+    .replace(/\s+(?:v\.|vs\.?|versus)(?=\s)/gi, " VS")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s,;:-]+|[\s,;:-]+$/g, "")
+    .toUpperCase();
+  const motion = String(h.undated && h.motion === "Other" ? "" : h.motion || "")
+    .replace(/^\s*hearing on\s+/i, "")
+    .replace(/\s*\bID-\s*\d+\s*$/i, "")
+    .replace(/\s+/g, " ").trim().toUpperCase();
+  return [date, number, title, motion].filter(Boolean).join(" - ");
+}
+
+/**
  * A short tag for a motion, where a row shows more than one: "MSJ",
  * "Demurrer", "Compel", … (the full motion is the tag's hover).
  */

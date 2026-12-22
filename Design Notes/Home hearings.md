@@ -1983,3 +1983,22 @@ sheet they should go, "A tab of their own".
   Formatting given to the tab's cells in Excel does not survive a write.
 
 Test: `test-undated-cases.mjs`.
+
+## The email subject, copied on Done (2026-12-22)
+
+- The owner: "when a click done, I want it to add the email subject line to
+  my clipboard ... All caps, with spaced hyphens between the parts: HEARING
+  DATE - CASE NUMBER - TITLE PLAINTIFF VS TITLE DEFENDANT - MOTION TYPE", the
+  date m/d/yyyy, a slash in the motion type kept (the tentative-ruling skill's
+  subject). `emailSubject` (`viewer/hearing-sheet.js`) builds it from the row:
+  the Case Name cell without the case number the sheet may lead it with and
+  without "et al.", "v."/"vs."/"versus" written "VS" (a bare "V" is left: it
+  may be an initial); the motion with a leading "Hearing on" and a trailing
+  eCourt "ID- n" taken off. `copySubject` (`pwa/app-web.js`) writes it on the
+  click itself, before the sheet is written, and the Done toast ends with it.
+- A case with no hearing date (my choice, not the owner's): the date part is
+  left out, so the subject starts at the case number; a name not read from
+  eCourt and the placeholder motion "Other" are left out too.
+
+Test: `test-hearing-sheet.mjs`.
+

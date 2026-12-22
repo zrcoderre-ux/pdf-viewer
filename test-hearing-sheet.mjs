@@ -26,7 +26,7 @@ import {
   hyperlinkOfFormula, dateNote, namesMatch, parseBriefing, briefingFor, briefingChips, otherMotions, otherMotionsChip, BRIEFING_FILE, parseBriefingFile, refreshText, markHearing, looseFileCounts, placeMatches, findPlace, placeText, placeStale, PLACE_STALE_MS, upcoming, dayText, daysAway, daysAwayText, shortDate, dayLongText, dayRelText, hearingForPlace, nameWords,
   fillEcourtLinks, ecourtUrlOf, briefingsFor, motionTag, caseWindowUrl, caseWindowKey,
   pdfCountAt, logPdfCount, newPostings, newFilingFlag, homeKeyAction, hearingToWork, HOME_KEYS, caseSearch,
-  readiness, openHearings, noBriefingExpected, courtDaysTo, goalDay, goalText, courtDayGap, parseNoBriefing, setNoBriefingPhrases, NO_BRIEFING_DEFAULT,
+  emailSubject, readiness, openHearings, noBriefingExpected, courtDaysTo, goalDay, goalText, courtDayGap, parseNoBriefing, setNoBriefingPhrases, NO_BRIEFING_DEFAULT,
 } from "./viewer/hearing-sheet.js";
 
 let fails = 0, passes = 0;
@@ -250,6 +250,19 @@ check("…another case's party with the motion is not it", placeMatches(h(3), { 
 check("…nor a folder carrying another case's number, whatever its words", placeMatches(h(3), { name: "25STCV99999 ACME v Roe" }), false);
 check("…nor a short word alone", placeMatches({ caseName: "Roe v. Doe", motion: "", caseNumber: "25STCV12345" }, { name: "Roe" }), false);
 check("…nor a loose Register of Actions for a case the sheet numbers not", placeMatches(noNum, { name: "Register of Actions 24STCV00777.pdf" }), false);
+// The ruling email's subject, copied on Done (the owner, 2026-12-22).
+{
+  const at = new Date(2026, 6, 10).getTime();
+  check("subject: the owner's example", emailSubject({ date: at, caseNumber: "39STCV16494", caseName: "Isley Colfax Radley vs Forsythe Thorne, et al.", motion: "Motion to Set Aside/Vacate Dismissal" }),
+    "7/10/2026 - 39STCV16494 - ISLEY COLFAX RADLEY VS FORSYTHE THORNE - MOTION TO SET ASIDE/VACATE DISMISSAL");
+  check("subject: the number the case name leads with is not repeated, v. is VS", emailSubject({ date: at, caseNumber: "BC654321", caseName: "BC654321 Smith v. Wayne et al", motion: "Hearing on Demurrer" }),
+    "7/10/2026 - BC654321 - SMITH VS WAYNE - DEMURRER");
+  check("subject: an initial V is not VS", emailSubject({ date: at, caseNumber: "25STCV12345", caseName: "Ann V Roe vs. Globex", motion: "MSJ" }),
+    "7/10/2026 - 25STCV12345 - ANN V ROE VS GLOBEX - MSJ");
+  check("subject: a case with no hearing date starts at its number", emailSubject({ undated: {}, named: true, date: 0, caseNumber: "26STCP00011", caseName: "In re Jane Doe", motion: "Minor's compromise" }),
+    "26STCP00011 - IN RE JANE DOE - MINOR'S COMPROMISE");
+  check("subject: …and with no name read, nor a motion, its number alone", emailSubject({ undated: {}, named: false, date: 0, caseNumber: "26STCP00011", caseName: "Looking it up on eCourt…", motion: "Other" }), "26STCP00011");
+}
 check("filler words left out", nameWords("ACME HOLDINGS, LP, et al. vs TAYLOR ROE 25STCV12345"), ["acme", "holdings", "taylor", "roe"]);
 const places = [
   { name: "25STCV12345.zip", kind: "zip" },
@@ -1325,9 +1338,13 @@ async function browserPart() {
     };
     await pick(vanceRow);
     check("the row offers Done", await vanceRow.locator(".ci-done").getAttribute("aria-label"), "Done");
+    await shell.evaluate(() => { window.__copied = []; navigator.clipboard.writeText = async (t) => { window.__copied.push(t); }; });
     await vanceRow.locator(".ci-done").click();
     await shell.waitForFunction(() => [...document.querySelectorAll("#hearing-list .hearing-row")].some((r) => r.textContent.includes("22STCV05555") && r.querySelector(".ci-done-mark")), null, { timeout: 10000 });
     check("…a ✓ before its name, and it stays listed", [await vanceRow.locator(".ci-done-mark").count(), await vanceRow.locator(".ci-done").getAttribute("aria-pressed")], [1, "true"]);
+    const vanceCopied = await shell.evaluate(() => window.__copied);
+    check("…its email subject on the clipboard", vanceCopied.length === 1 && / - 22STCV05555 - VANCE VS STARK( - |$)/.test(vanceCopied[0]) && /^\d{1,2}\/\d{1,2}\/\d{4} - /.test(vanceCopied[0]) ? "ok" : vanceCopied, "ok");
+    check("…and the toast says so", /Subject copied: /.test(await shell.locator("#shell-toast").textContent()), true);
     // No ruling panel any more (the owner, 2026-12-18: "Cut the ruling feature").
     check("…and nothing is asked for under the row", await shell.$$eval("#hearing-list .hearing-ruling, #hearing-list .ci-rulings-chip, #hearing-list .ci-ruling", (x) => x.length), 0);
     // Its day, every hearing on it done, folds to its band (nothing open under the row holds it now): opened to reach the row.

@@ -39,6 +39,13 @@ It no longer says Not downloaded (or Zip in Downloads): there is nothing left to
 fetch for it.
 Press ✓ again (Not done) to take the green off.
 
+Marking a hearing Done also puts its email subject on the clipboard, ready to
+paste: `7/10/2026 - 39STCV16494 - ISLEY COLFAX RADLEY VS FORSYTHE THORNE -
+MOTION TO SET ASIDE/VACATE DISMISSAL` (hearing date, case number, the case
+name without "et al.", the motion type, all in capitals). A case with no
+hearing date leaves the date out and starts at its case number. Not done copies
+nothing.
+
 **Off calendar** fills the same two cells red, and the hearing leaves the list.
 **Show off calendar** brings those back, with **On calendar** to take the red
 off.
