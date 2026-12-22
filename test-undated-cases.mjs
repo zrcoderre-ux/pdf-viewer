@@ -214,6 +214,11 @@ wb.save(sys.argv[1])
         check("the hearings' column heads", await page.locator("#undated .hearing-cols span").allTextContents(), ["", "Case number", "Case", "Motion", "Mot", "Opp", "Rep", "Status"]);
         check("the hearings' grid", await page.evaluate(() => [getComputedStyle(document.querySelector("#undated .hearing-item")).display, getComputedStyle(document.querySelector("#undated .hearing-item")).gridTemplateColumns === getComputedStyle(document.querySelector("#hearings .hearing-item")).gridTemplateColumns]), ["grid", true]);
         check("in Hearings, above the dated hearings", await page.evaluate(() => { const u = document.getElementById("undated"); return [document.getElementById("hearings").contains(u), !!(u.compareDocumentPosition(document.getElementById("hearing-list")) & Node.DOCUMENT_POSITION_FOLLOWING), !!(u.compareDocumentPosition(document.getElementById("hearings-summary")) & Node.DOCUMENT_POSITION_FOLLOWING)]; }), [true, true, true]);
+        check("one eCourt button: the refresh's, ⟳ eCourt", await page.evaluate(() => [!!document.getElementById("undated-lookup"), document.getElementById("briefing-refresh").textContent.trim(), !!document.querySelector("#briefing-refresh svg")]), [false, "eCourt", true]);
+        const was = (await page.evaluate(() => window.__opened)).length;
+        await page.click("#briefing-refresh");
+        await page.waitForTimeout(500);
+        check("…which runs the refresh (it looks the cases up too)", (await page.evaluate(() => window.__opened)).slice(was), ["https://civil.lacourt.org/#lac-refresh-briefing"]);
         check("its band counts the cases", await page.locator("#undated-count").textContent(), "3 open");
         check("eCourt button on the case found", await page.locator("#undated .uc-row").nth(2).locator(".ci-ecourt[aria-label=eCourt]").count(), 1);
         check("Link eCourt page on the one not found", await page.locator("#undated .uc-row").nth(1).locator(".ci-ecourt-link").count(), 1);

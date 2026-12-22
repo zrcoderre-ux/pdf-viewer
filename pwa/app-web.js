@@ -2348,11 +2348,25 @@ function newFilingChip(hg, flag, now) {
 // extension runs the check in that tab and closes it when done, or leaves it
 // open where eCourt wants a sign-in. The file says how it went.
 const REFRESH_URL = "https://civil.lacourt.org/#lac-refresh-briefing";
-document.getElementById("briefing-refresh")?.addEventListener("click", () => {
+// One button for both (the owner, 2026-12-21: "consolidate the two ecourt
+// buttons using the newer refresh logo version"): ⟳ eCourt. The refresh
+// looks up the cases with no hearing date too (E-Court Suite injects its
+// lookup with every refresh, forced on this one), once the list is written
+// beside the sheet's hearings; with no hearing on the sheet, the lookup page
+// alone is opened.
+document.getElementById("briefing-refresh")?.addEventListener("click", async () => {
+  if (!sheetHearingsNow || !sheetHearingsNow.length) {
+    if (await askLookup()) shellToast("E-Court Suite is looking the cases up on eCourt in Chrome. Home shows them as soon as it is done.", 6000);
+    return;
+  }
+  if (undatedList().length) {
+    try { const dl = await downloadsDir(); if (dl && (await permitted(dl, "readwrite", true))) await writeSheetHearings(dl, sheetHearingsNow, Date.now()); }
+    catch (e) { console.warn("sheet hearings", e); }
+  }
   window.open(REFRESH_URL, "_blank", "noopener");
   // A notice of calendar changes needs the leave to show one; a click is when to ask.
   try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {}); } catch { /* none */ }
-  shellToast("E-Court Suite is reading eCourt in Chrome: the next ten court days' calendar, and the briefing. Home shows it as soon as it is done.", 6000);
+  shellToast(`E-Court Suite is reading eCourt in Chrome: the next ten court days' calendar, and the briefing${undatedList().length ? ", and the cases with no hearing date" : ""}. Home shows it as soon as it is done.`, 6000);
 });
 
 // ---- Home: cases with no hearing date ---------------------------------------
@@ -2429,9 +2443,6 @@ function addUndatedDialog() {
   });
 }
 document.getElementById("undated-add")?.addEventListener("click", addUndatedDialog);
-document.getElementById("undated-lookup")?.addEventListener("click", async () => {
-  if (await askLookup()) shellToast("E-Court Suite is looking the cases up on eCourt in Chrome. Home shows them as soon as it is done.", 6000);
-});
 function linkUndatedDialog(c) {
   const f = homeForm(`eCourt page for ${c.caseNumber}`,
     "Open the case in eCourt, copy the page's address from Chrome, and paste it here. E-Court Suite then reads the case from that page instead of searching.",
@@ -4776,7 +4787,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       : `Read from ${sheet.name}${sheet.sheets && sheet.sheets.length ? " (" + sheet.sheets.join(", ") + ")" : ""}. Saved in Excel, it is read again on the next look.`;
   setupNeeded("sheet", sheet.state === "none" || sheet.state === "locked");
   const refreshBtn = document.getElementById("briefing-refresh");
-  if (refreshBtn) refreshBtn.hidden = !sheet.hearings.length;
+  if (refreshBtn) refreshBtn.hidden = !sheet.hearings.length && !undatedList().length;
   setupNeeded("downloads", dlState !== "ok");
   const allBtn = document.getElementById("hearings-all");
   const offCount = all.filter((h) => h.mark === "off").length;
