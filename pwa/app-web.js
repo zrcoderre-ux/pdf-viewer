@@ -2495,8 +2495,13 @@ function undatedEndButtons(hg) {
   const doneBtn = document.createElement("button");
   doneBtn.className = "ci-done uc-done" + (c.done ? " on" : "");
   iconise(doneBtn, "check", c.done ? "Not done" : "Done");
-  doneBtn.title = c.done ? "Back on the list: E-Court Suite looks it up again" : "Done: marked done, and no longer looked up on eCourt";
-  doneBtn.addEventListener("click", (e) => { e.stopPropagation(); patchUndated(c.caseNumber, { done: c.done ? undefined : Date.now() }); });
+  doneBtn.title = c.done ? "Back on the list: E-Court Suite looks it up again" : "Done: marked done, no longer looked up on eCourt, and its email subject copied";
+  doneBtn.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const copied = c.done ? "" : await copySubject(hg);
+    patchUndated(c.caseNumber, { done: c.done ? undefined : Date.now() });
+    if (copied) shellToast(copied, 6000);
+  });
   const rm = document.createElement("button");
   rm.className = "ci-cal uc-remove";
   iconise(rm, "x", "Remove");
@@ -3200,7 +3205,7 @@ async function writeEdits(h) {
     }
   } finally { editsBusy = false; }
 }
-async function setHearingMark(hg, mark, what = mark === "off" ? "off calendar" : mark === "done" ? "done" : "on calendar") {
+async function setHearingMark(hg, mark, what = mark === "off" ? "off calendar" : mark === "done" ? "done" : "on calendar", after = "") {
   const h = await sheetHandle();
   if (!h) return;
   // Asked first, while the click still counts as one (PDF+ grants it).
@@ -3211,9 +3216,9 @@ async function setHearingMark(hg, mark, what = mark === "off" ? "off calendar" :
   edits.push({ sheet: hg.sheet, row: hg.row, caseName: hg.caseName, date: hg.date, mark });
   await editsSave();
   await writeEdits(h);
-  shellToast(edits.length
+  shellToast((edits.length
     ? `${hg.caseName} is marked ${what} here. ${h.name} looks open in Excel, so it is written as soon as Excel closes it.`
-    : `${hg.caseName} marked ${what} in ${h.name}.`, 6000);
+    : `${hg.caseName} marked ${what} in ${h.name}.`) + (after ? " " + after : ""), 6000);
   hearingsShown = "";
   renderCaseFolders();
 }
@@ -3743,10 +3748,26 @@ function doneButton(hg) {
   const done = hg.mark === "done";
   b.classList.toggle("on", done);
   b.setAttribute("aria-pressed", done ? "true" : "false");
-  b.title = done ? `Not done: take the green off ${hg.caseName}'s Motion Type and Case Name cells in the sheet` : `Done: fill ${hg.caseName}'s Motion Type and Case Name cells green in the sheet`;
+  b.title = done ? `Not done: take the green off ${hg.caseName}'s Motion Type and Case Name cells in the sheet` : `Done: fill ${hg.caseName}'s Motion Type and Case Name cells green in the sheet, and copy its email subject`;
   iconise(b, "check", done ? "Not done" : "Done");
-  b.addEventListener("click", (e) => { e.stopPropagation(); setHearingMark(hg, done ? "" : "done", done ? "not done" : "done"); });
+  b.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const copied = done ? "" : await copySubject(hg);
+    setHearingMark(hg, done ? "" : "done", done ? "not done" : "done", copied);
+  });
   return b;
+}
+/**
+ * Marking a hearing Done puts its ruling email's subject on the clipboard
+ * (the owner, 2026-12-22: hearing-sheet.js emailSubject). Copied on the click
+ * itself, before the sheet is written, so the click still counts; the toast
+ * says what went, or that nothing could.
+ */
+async function copySubject(hg) {
+  const subject = hearingLib.emailSubject(hg);
+  if (!subject) return "";
+  try { await navigator.clipboard.writeText(subject); return `Subject copied: ${subject}`; }
+  catch { return "The email subject could not be put on the clipboard."; }
 }
 function calendarButton(hg) {
   const b = document.createElement("button");
