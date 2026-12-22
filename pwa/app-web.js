@@ -2481,7 +2481,7 @@ function renderUndated(briefing, dlState, now, folders = new Map(), line = [], r
     return { r, place, folder, said };
   };
   const sig = JSON.stringify([list, list.map((c) => lookups.get(c.caseNumber) || null), Math.floor(now / 600000), cols, runs ? runs.key : "", showClaudeButton(),
-    list.map((c) => { const f = folderOf(c); const m = folders.get(c.caseNumber) || {}; return [f.place ? f.place.kind + ":" + f.place.name : "", f.said.text, f.said.tone, f.r ? folderControlsSig(f.r, line) : "", (m.pins || []).map((n) => n.doc + ":" + n.page + ":" + n.text).join("~")].join("|"); })]);
+    list.map((c) => { const f = folderOf(c); const m = folders.get(c.caseNumber) || {}; return [f.place ? f.place.kind + ":" + f.place.name : "", f.said.text, f.said.tone, f.r ? folderControlsSig(f.r, line) + (caseLib.showsLeaks(f.r.status) ? "/leaks" : "") : "", (m.pins || []).map((n) => n.doc + ":" + n.page + ":" + n.text).join("~")].join("|"); })]);
   if (sig === undatedShown) return;
   // Not redrawn under a note being written; it is once the note is closed.
   if (noteEditing && listEl.contains(document.activeElement)) return;
@@ -2539,6 +2539,9 @@ function renderUndated(briefing, dlState, now, folders = new Map(), line = [], r
     who.appendChild(title);
     who.title = v.name || nameText;
     line.appendChild(who);
+    // A LEAKS sheet in the case folder, as on a hearing's row (the owner,
+    // 2026-12-21: "non calendared cases lack leak detection"). The folder is
+    // matched further down (folderOf), so the chip is added there.
     if (v.hearing) { const t = el("span", "ci-ready-tag uc-hearing", "Hearing set"); t.title = `${v.hearing}. Add it to the hearings sheet if it is ours.`; line.appendChild(t); }
     main.appendChild(line);
     if (v.note) main.appendChild(el("span", "ci-where uc-note", v.note));
@@ -2597,6 +2600,13 @@ function renderUndated(briefing, dlState, now, folders = new Map(), line = [], r
       try { await openCaseFolder(f.folder, { inWindow: true }); }
       catch { shellToast(`“${f.place.name}” could not be opened — it may have been moved or deleted.`, 5000); renderCaseFolders(); }
     };
+    if (f.r && !f.r.locked && caseLib.showsLeaks(f.r.status)) line.appendChild(leaksChip());
+    // Where the folder stands in PDF-Linker's line, as on a hearing's row.
+    if (f.r && f.r.rank) {
+      const tag = el("span", "ci-place ci-place-glance", caseLib.ordinal(f.r.rank));
+      tag.title = caseLib.lineTitle(f.r.rank, f.r.name);
+      statusCol.prepend(tag);
+    }
     if (f.folder) {
       item.title = `Case folder: ${f.place.name}. Double-click the case to open it.`;
       item.addEventListener("dblclick", (e) => { if (e.target.closest(".ci-num, .ci-status-link")) return; openIt(); });
@@ -2624,7 +2634,7 @@ function renderUndated(briefing, dlState, now, folders = new Map(), line = [], r
       const b = el("button", "ci-ecourt");
       b.title = `eCourt: open ${c.caseNumber}`;
       iconise(b, "external", "eCourt");
-      b.addEventListener("click", () => window.open(hearingLib ? hearingLib.caseWindowUrl(v.url, { caseNumber: c.caseNumber, caseName: v.name }) : v.url, "_blank", "noopener"));
+      b.addEventListener("click", () => window.open(hearingLib.caseWindowUrl(v.url, hgOf, caseRunChats(hgOf)), "_blank", "noopener"));
       labelTools(b);
       bar.appendChild(b);
     }
@@ -2641,6 +2651,17 @@ function renderUndated(briefing, dlState, now, folders = new Map(), line = [], r
       if (canOpenWord() && caseLib.wordDocs(f.r.listing).length) { const w = wordButton(f.r); labelTools(w); bar.appendChild(w); }
       if (caseLib.hasShareLog(f.r.listing)) { const l = shareLogButton(f.r); labelTools(l); bar.appendChild(l); }
     }
+    // Workup Search, where a workup names the case, as on a hearing's row.
+    const workSlot = el("span", "ht-workup-slot");
+    bar.appendChild(workSlot);
+    addWorkupButton(hgOf, bar, (wb, n) => {
+      iconise(wb, "file-text", n > 1 ? `Workup (${n})` : "Workup");
+      labelTools(wb);
+      if (workSlot.isConnected) workSlot.replaceWith(wb); else bar.appendChild(wb);
+    });
+    // PDF-Linker's line (prioritize, run next) and Take over, as on a hearing's row.
+    if (f.r && !f.r.locked && f.r.listing) { const lc = lineControls(f.r); if (lc.childNodes.length) { if (lc.querySelector(".ci-line-add")) labelTools(lc); bar.appendChild(lc); } }
+    if (f.r && !f.r.locked && f.r.status && f.r.status.state === "stalled") bar.appendChild(takeOverButton(f.r));
     const end = el("span", "ht-end");
     const doneBtn = el("button", "ci-done uc-done" + (c.done ? " on" : ""));
     iconise(doneBtn, "check", c.done ? "Not done" : "Done");
