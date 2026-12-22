@@ -1915,11 +1915,71 @@ ecourt by searching for that case number."
   filters (Not downloaded, To work up, Ready) or Weeks ahead, not reached
   by Find case or the keyboard keys, buttons always shown (no click to
   open), Done and the note kept on this computer instead of the sheet, and
-  Mot/Opp/Rep showing papers filed, never due dates.
+  Mot/Opp/Rep showing papers filed, never due dates. Since 2026-12-22 every one of these is gone (see "Rows of the hearing
+  list", below), but Weeks ahead and the goal line, which weigh days.
 - **A case read with no name** says "Name not read from eCourt", never "Not
   found on eCourt", and a name read is shown in capitals, as the sheet's
   names stand (the owner, 2026-12-21: "The reguar case names s are in all
   caps but the added ones are not") (the owner, 2026-12-21: "It says not found on eacourt, but
   it includes an ecourt button that opens right on the correct page").
+
+### Rows of the hearing list, and their own tab of the workbook (2026-12-22)
+
+The owner chose "1-8" of the differences above, then: "just treat \"No
+hearing date\" like the lowest value on the calendar. So for example, right
+now, the next date that has anything set is Monday, January 4, 2027. So No
+hearing date would go before that. That way we don't need to have a
+separate stat line or header row for them." And, asked where in the Excel
+sheet they should go, "A tab of their own".
+
+- **Items of the hearing list.** `undatedItems` makes each case an item as
+  `hearingItems` makes a hearing's (`{ hg, place, r, older, controls, inDl,
+  pins }`), its `hg` carrying `undated` (the case as kept), `view`
+  (`caseView`), `lookup`, `date: 0` and `dateText: "No hearing date"`; they
+  lead `hv.items`, so `renderHearings` draws them as the first day band. The
+  old `#undated` block, its count line and its column header are gone, and
+  so is `renderUndated`/`alignUndated`. Where the row's code differs, it
+  asks `hg.undated`: the briefing cell (`undatedBriefCell`), the Other
+  case's motion (click to describe), "Hearing set", the lookup's status
+  until eCourt answers, the note (`setHearingNoteText` hands it to the
+  list), Done and Remove (`undatedEndButtons`) in place of Done and Off
+  calendar, and Link eCourt page where no link is known. `noteKey` is
+  `undated:<number>`.
+- **What that brings**: Find its folder… (`matchPlace`, now shared with
+  `hearingItems`, so a folder picked is kept as for a hearing, keyed by
+  case number), the new-filing flag (the docket count's rises, kept per case
+  in `pdfplusUndatedDocket`, `noteDocket`/`docketEntry`, through the same
+  `newFilingFlag`), the in-Downloads mark after Done and the time per case
+  (the row's own code), the filters and their counts (Not downloaded,
+  Downloaded, To work up, Ready to work up, Done), Find case (Ctrl+K; ranked
+  as today, the lowest day), the keys (N, J/K, E, O), and the open rule
+  (buttons on a click; a ready case's open, standing as today in
+  `openHearings`). Readiness is `readinessOf`: ready once the paper is on
+  file and nothing more is coming. Not in Weeks ahead or the goal line,
+  which count days.
+- **Due dates with no hearing** (the owner's item 8): the one schedule that
+  runs without a hearing is a good faith settlement's, Code Civ. Proc.
+  § 877.6(a)(2): a nonsettling party may move to contest it within 25 days
+  of the mailing of the notice, application and proposed order (20 of
+  personal service). The docket gives the filing day, not the mailing, so
+  `gfsContestDue` counts 25 days from filing (the longer period) and rolls a
+  non-court day forward (Code Civ. Proc. §§ 12, 12a); Opp shows "~M/D" while
+  it runs and "–" once it has, and the case is "opp", not ready, meanwhile.
+  A minor's compromise expects no opposition ("–", ready at once); an Other
+  case has no rule, so filed dates only. My choices, not confirmed: counting
+  from filing, and treating an Other case as ready once its paper is on file.
+- **The workbook's own tab** (`viewer/undated-tab.js`): "No hearing date",
+  Case Number, Case Name, Motion, Note, Done (the day), eCourt; no Date
+  column, so `readHearings` passes it by. `loadSheet` reads it with the
+  sheet (`sheetSeen.undatedTab`); at each look `syncUndatedTab` brings it
+  and the list together (`tabPlan`, against the key last written or read,
+  `pdfplusUndatedTabSaid`): a tab changed in Excel is taken (`listFromTab`),
+  a list changed here is written (`writeUndatedTab`, the tab whole: its
+  part replaced, or a new sheet added to workbook.xml, its rels and
+  [Content_Types].xml), a tab met first is merged; both changed, the list
+  wins. A write that fails (Excel holds the file) waits, and the summary
+  says "The No hearing date tab is waiting to be written". The list on this
+  computer stays the working copy; with no sheet linked it is the only one.
+  Formatting given to the tab's cells in Excel does not survive a write.
 
 Test: `test-undated-cases.mjs`.

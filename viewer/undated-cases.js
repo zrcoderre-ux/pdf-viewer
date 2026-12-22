@@ -16,6 +16,8 @@
  * change only in step with E-Court Suite.
  */
 
+import { isCourtDay } from "./deadlines.js";
+
 export const UNDATED_KEY = "pdfplusUndatedCases";
 export const LOOKUP_URL = "https://civil.lacourt.org/#lac-lookup-cases";
 
@@ -176,22 +178,105 @@ export function caseView(c, lookup) {
   return { name: String(lookup.name || ""), state: "ok", papers, hearing, url, note: "", latest: (lookup.latest || []).map((d) => `${md(d.filed)} ${d.name}`), at: +lookup.at || 0 };
 }
 
+const dayOfIso = (iso) => { const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : 0; };
+const mdOf = (at) => { const d = new Date(at); return `${d.getMonth() + 1}/${d.getDate()}`; };
+
+/**
+ * The day a nonsettling party's motion to contest a good faith settlement is
+ * due, with no hearing to count back from (the owner, 2026-12-21: "Mot/Opp/Rep
+ * show filed dates only, never due dates"): Code Civ. Proc. § 877.6(a)(2)
+ * gives 25 days from the mailing of the notice, application and proposed
+ * order (20 from personal service). The docket shows the day the application
+ * was filed, not served, so the 25 days are counted from the filing day, the
+ * longer period, and a last day that is no court day runs to the next one
+ * (Code Civ. Proc. §§ 12, 12a). 0 where no application is on file.
+ */
+export const GFS_CONTEST_DAYS = 25;
+export function gfsContestDue(lookup) {
+  const at = dayOfIso(lookup && lookup.petition && lookup.petition.filed);
+  if (!at) return 0;
+  const d = new Date(at);
+  d.setDate(d.getDate() + GFS_CONTEST_DAYS);
+  while (!isCourtDay(d)) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+const GFS_RULE = "Code Civ. Proc. § 877.6(a)(2): a nonsettling party may move to contest the settlement within 25 days of the application's mailing (20 days of personal service). Counted here from the day it was filed; check the proof of service.";
+
 /**
  * The Mot, Opp and Rep cells of a case's row, as a calendared hearing's
- * cells read (✓ and the day filed, "–" for nothing on file): the petition or
- * application, an opposition or objection since it, a reply after that. With
- * no lookup yet every cell is blank. A petition not found on the docket is
- * "?": the case was read but its paper not told apart.
+ * cells read (✓ and the day filed, "–" for nothing on file or expected): the
+ * petition or application, an opposition or objection since it, a reply
+ * after that. With no hearing there is no § 1005 schedule, so the one due
+ * date drawn is a good faith settlement's contest period (gfsContestDue), "~"
+ * as PDF+'s own worked-out dates are, until it passes; a minor's compromise
+ * expects no opposition. With no lookup yet every cell is blank. A petition
+ * not found on the docket is "?": the case was read but its paper not told
+ * apart.
  */
-export function briefCells(lookup, kind) {
+export function briefCells(lookup, kind, now = Date.now()) {
   const paper = kind === "minor" ? "Petition" : kind === "gfs" ? "Application" : "Moving paper";
   if (!lookup) return [0, 1, 2].map(() => ({ text: "", state: "", title: "" }));
   const cell = (p, label, none) => p
     ? { text: `✓\u2009${md(p.filed)}`, state: "filed", title: `${p.name}, filed ${md(p.filed)}` }
     : { text: "–", state: "", title: none || `No ${label.toLowerCase()} on the docket` };
+  let opp = cell(lookup.opposition, "Opposition", lookup.petition ? "No opposition or objection on the docket since it was filed" : "");
+  if (!lookup.opposition && lookup.petition && kind === "minor") opp = { text: "–", state: "", title: "No opposition expected on a minor's compromise" };
+  if (!lookup.opposition && lookup.petition && kind === "gfs") {
+    const due = gfsContestDue(lookup);
+    const today = new Date(now).setHours(0, 0, 0, 0);
+    opp = due >= today
+      ? { text: `~${mdOf(due)}`, state: "", computed: true, title: `A motion to contest it is due by ${mdOf(due)}. ${GFS_RULE}` }
+      : { text: "–", state: "", title: `None on the docket, and the time to contest it ran ${mdOf(due)}. ${GFS_RULE}` };
+  }
   return [
     lookup.petition ? cell(lookup.petition, paper) : { text: "?", state: "missing", title: `${paper} not found on the docket` },
-    cell(lookup.opposition, "Opposition", lookup.petition ? "No opposition or objection on the docket since it was filed" : ""),
+    opp,
     lookup.opposition ? cell(lookup.reply, "Reply", "No reply on the docket since the opposition") : { text: "–", state: "", title: "No reply expected without an opposition" },
   ];
+}
+
+/**
+ * How settled a case's papers are, in readiness's words (hearing-sheet.js):
+ * "ready" once its moving paper is on file and nothing more is coming (a
+ * minor's compromise or an Other case at once; a good faith settlement once
+ * an opposition is in or its contest period has run), "opp" while that
+ * period runs, "" while eCourt has not been read or the paper is not found.
+ */
+export function readinessOf(c, lookup, now = Date.now()) {
+  if (!lookup || lookup.state !== "ok" || !lookup.petition) return "";
+  if (c.kind === "gfs" && !lookup.opposition) {
+    const due = gfsContestDue(lookup);
+    if (due && due >= new Date(now).setHours(0, 0, 0, 0)) return "opp";
+  }
+  return "ready";
+}
+
+/**
+ * A rise in a case's docket count, kept per case (`store`: { [caseNumber]:
+ * { docs, adds: [{ at, n, names }] } }) so a new filing is flagged as on a
+ * hearing (hearing-sheet.js, newPostings over `docket.adds`). The first count
+ * seen is the floor; each rise since adds { at: the lookup's time, n, names:
+ * the latest filings' names }. Returns whether the store changed.
+ */
+export const DOCKET_KEEP_MS = 120 * 86400000;
+export function noteDocket(store, caseNumber, lookup, now = Date.now()) {
+  if (!lookup || lookup.state !== "ok" || !(lookup.docs >= 0) || typeof lookup.docs !== "number") return false;
+  const had = store[caseNumber];
+  const at = +lookup.at || now;
+  if (!had) { store[caseNumber] = { docs: lookup.docs, adds: [] }; return true; }
+  let moved = false;
+  const kept = (had.adds || []).filter((a) => a && now - a.at <= DOCKET_KEEP_MS);
+  if (kept.length !== (had.adds || []).length) { had.adds = kept; moved = true; }
+  if (lookup.docs > had.docs) {
+    const n = lookup.docs - had.docs;
+    had.adds = [...kept, { at, n, names: (lookup.latest || []).slice(0, n).map((d) => String(d.name || "")) }];
+    had.docs = lookup.docs;
+    moved = true;
+  } else if (lookup.docs < had.docs) { had.docs = lookup.docs; moved = true; }
+  return moved;
+}
+/** The case as one briefing entry for newFilingFlag: its docket's rises, any filing counting. */
+export function docketEntry(store, caseNumber) {
+  const had = store && store[caseNumber];
+  return had && had.adds && had.adds.length ? [{ kind: "motion", onlyMotion: true, docket: { adds: had.adds } }] : [];
 }
