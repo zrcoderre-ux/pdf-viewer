@@ -377,6 +377,19 @@ console.log("1b2. several motions the same day, as E-Court works them");
   check("…a row with no motion of its own reported: none", briefingsFor({ caseNumber: "25STCV12345", date: D, motion: "Motion to Compel" }, es, [dem, msj, { caseNumber: "25STCV12345", date: D, motion: "Motion to Compel" }]).length, 0);
   const bare = { caseNumber: "25STCV12345", date: D, motion: "Hearing" };
   check("…one row and one entry left over pair up", briefingsFor(bare, [ent("Demurrer"), ent("Motion to Compel Arbitration")], [dem, bare]).map((e) => e.motionType), ["Motion to Compel Arbitration"]);
+  {
+    // One MJOP, one row, reported under two captions (the owner, 2026-12-23).
+    const mjop = { caseNumber: "25STCV12345", date: D, motion: "Motion for Judgment on the Pleadings" };
+    const whole = "Motion for Judgment on the Pleadings";
+    const shown = (...types) => briefingsFor(mjop, types.map((t, i) => ent(t, i + 1)), [mjop]).map((e) => e.motionType);
+    check("one motion, its caption cut off on the agenda: one", ["Motion for Judgment on the Pl...", "Motion for Judgment on the…", "Motion for Judgment on the", "Motion for Judgment on the Plead"].map((t) => [shown(t, whole), shown(whole, t)]), Array(4).fill([[whole], [whole]]));
+    check("…worded without its \"the\", or glued: the newest", [shown(whole, "Motion for Judgment on Pleadings"), shown(whole, "Motion forJudgment on thePleadings")], [["Motion for Judgment on Pleadings"], ["Motion forJudgment on thePleadings"]]);
+    check("…with its papers run on after it: one", shown(whole + "; Memorandum of Points and Authorities", whole), [whole]);
+    check("…a cut caption alone still shows", shown("Motion for Judgment on the Pl..."), ["Motion for Judgment on the Pl..."]);
+    const mtc = { ...mjop, motion: "Motion to Compel" };
+    check("…two motions one of whose captions opens the other's stay two", briefingsFor(mtc, [ent("Motion to Compel"), ent("Motion to Compel Arbitration")], [mtc]).length, 2);
+    check("…each wording tagged MJOP", [whole, "Motion for Judgment on Pleadings", "Motion for Judgment on the Pl...", "Motion for Judgment on the..."].map(motionTag), ["MJOP", "MJOP", "MJOP", "MJOP"]);
+  }
   check("tags", ["Motion for Summary Judgment", "Demurrer - without Motion to Strike", "Hearing on Motion to Compel Further Discovery Responses", "Motion to Strike or Tax Costs"].map(motionTag), ["MSJ", "Demurrer", "Compel Discovery", "Tax costs"]);
 }
 
