@@ -2029,6 +2029,17 @@ sheet they should go, "A tab of their own".
   computer stays the working copy; with no sheet linked it is the only one.
   Formatting given to the tab's cells in Excel does not survive a write.
 
+- **What eCourt said is kept here** (the owner, 2026-12-23: a case marked
+  done "has now started to say Looking it up on ecourt... in place of its
+  case name"). Home stops listing a done case for E-Court Suite, which then
+  drops its answer from the briefing file, and Home had no copy.
+  `rememberLookups` keeps the last answer per case (`pdfplusUndatedLookups`,
+  through `undatedLookups`): it stands where the file has none, or where a
+  later look failed or read no name. `casesForFile` still lists a done case
+  with no answer kept, so one that had lost its name gets it back at the
+  next refresh and is then left alone. A case linked to another eCourt id is
+  read again; one removed from the list is forgotten.
+
 Test: `test-undated-cases.mjs`.
 
 ## The email subject, copied on Done (2026-12-22)

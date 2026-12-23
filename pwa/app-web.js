@@ -2409,6 +2409,22 @@ function saveUndated(list, { ask = true } = {}) {
   // click that changed it still counts (syncUndatedTab writes it at the look).
   if (ask) sheetHandle().then((h) => (h ? permitted(h, "readwrite", true) : false)).then((ok) => { if (ok) renderCaseFolders(); }).catch(() => {});
 }
+// What eCourt last said of each case, kept with the list, so a case marked
+// done keeps its name and papers though E-Court Suite no longer reports it
+// (undated-cases.js rememberLookups).
+const UNDATED_LOOKUPS_KEY = "pdfplusUndatedLookups";
+let undatedKept = null;
+function keptLookups() {
+  if (!undatedKept) { try { undatedKept = JSON.parse(localStorage.getItem(UNDATED_LOOKUPS_KEY) || "{}") || {}; } catch { undatedKept = {}; } }
+  return undatedKept;
+}
+/** Each listed case's answer from eCourt, by number: the briefing file's, else the one kept. */
+function undatedLookups(briefing) {
+  const kept = keptLookups();
+  const { lookups, moved } = undatedLib.rememberLookups(kept, undatedList(), undatedLib.lookupsOf(briefing && !briefing.none ? briefing : null));
+  if (moved) { try { localStorage.setItem(UNDATED_LOOKUPS_KEY, JSON.stringify(kept)); } catch { /* kept for this session */ } }
+  return lookups;
+}
 /** Hand the list to E-Court Suite and have it look the cases up now (an eCourt page it knows, in Chrome). */
 async function askLookup() {
   const dl = await downloadsDir();
@@ -3309,7 +3325,7 @@ let undatedTabWaiting = "";
 async function syncUndatedTab(sheet, briefing, now) {
   if (sheet.state !== "ok" || !sheetSeen || !tabLib) return;
   const tab = sheetSeen.undatedTab || null;
-  const lookups = undatedLib.lookupsOf(briefing && !briefing.none ? briefing : null);
+  const lookups = undatedLookups(briefing);
   const names = new Map([...lookups].filter(([, l]) => l && l.state === "ok" && l.name).map(([n, l]) => [n, String(l.name).toUpperCase()]));
   const list = undatedList();
   const mine = tabLib.tabRows(list, names);
@@ -3365,7 +3381,7 @@ let sheetHearingsNow = null; // the sheet's hearings at the last look, null wher
 // own hearings stand, so a case added keeps the sheet's list as it was.
 async function writeSheetHearings(dl, hearings, now) {
   if (!calLib) calLib = await import("./viewer/calendar-sync.js");
-  const cases = undatedLib.casesForFile(undatedList());
+  const cases = undatedLib.casesForFile(undatedList(), keptLookups());
   let was;
   const readWas = async () => {
     if (was === undefined) { try { was = JSON.parse(await (await (await dl.getFileHandle(calLib.SHEET_HEARINGS_FILE)).getFile()).text()); } catch { was = null; } }
@@ -4301,7 +4317,7 @@ async function undatedItems(rows, hv, dl, dlState, now) {
   if (!list.length) return [];
   const places = hv.places && hv.places.length ? hv.places : await homePlaces(rows, dl, dlState);
   if (!hv.places || !hv.places.length) hv.places = places;
-  const lookups = undatedLib.lookupsOf(hv.briefing && !hv.briefing.none ? hv.briefing : null);
+  const lookups = undatedLookups(hv.briefing);
   const links = await hearingLinks();
   noteUndatedDockets(list, lookups, now);
   const owners = new Set([...(hv.items || [])].filter((it) => it.controls).map((it) => it.r));

@@ -75,7 +75,7 @@ const list = [
   { caseNumber: "25STCV05555", kind: "gfs", added: 2, url: "https://civil.lacourt.org/ecourt/ecms/case?id=4242", done: 0 },
   { caseNumber: "23STCV07777", kind: "", added: 3, url: "", done: 9 },
 ];
-check("cases for the file (done left out, id from a link)", U.casesForFile(list), [{ caseNumber: "24STCV01234", kind: "minor" }, { caseNumber: "25STCV05555", kind: "gfs", caseId: "4242" }]);
+check("cases for the file (a done one with its answer kept left out, id from a link)", U.casesForFile(list, { "23STCV07777": { state: "ok" } }), [{ caseNumber: "24STCV01234", kind: "minor" }, { caseNumber: "25STCV05555", kind: "gfs", caseId: "4242" }]);
 const ok = { caseNumber: "24STCV01234", state: "ok", caseId: "999", url: "https://civil.lacourt.org/ecourt/ecms/case?id=999", name: "JANE DOE, a minor vs RICHARD ROE",
   petition: { name: "Petition to Approve Compromise of Minor", filed: "2026-11-03" }, opposition: null, reply: null, hearings: [], latest: [{ name: "Petition to Approve Compromise of Minor", filed: "2026-11-03" }], at: 7 };
 check("not answered yet", U.caseView(list[0], undefined).state, "waiting");
@@ -87,6 +87,22 @@ check("nothing on the docket", U.caseView(list[0], Object.assign({}, ok, { petit
 check("not found", U.caseView(list[0], { caseNumber: "24STCV01234", state: "notfound" }).state, "missing");
 check("a link pasted since the look waits for the next", U.caseView(list[1], Object.assign({}, ok, { caseNumber: "25STCV05555", caseId: "1" })).state, "waiting");
 check("lookups by number", [...U.lookupsOf({ cases: [ok, { caseNumber: "junk" }] }).keys()], ["24STCV01234"]);
+
+// The owner, 2026-12-23: a case marked done went back to "Looking it up on eCourt…".
+{
+  const kept = {}, done = [{ ...list[0], done: 5 }], none = new Map();
+  check("done, nothing kept: still asked for, so a name lost comes back", U.casesForFile(done, kept).map((c) => c.caseNumber), ["24STCV01234"]);
+  check("an answer is remembered", U.rememberLookups(kept, done, U.lookupsOf({ cases: [ok] })).moved, true);
+  check("…then no longer asked for", U.casesForFile(done, kept), []);
+  const r2 = U.rememberLookups(kept, done, none);
+  check("dropped from E-Court Suite's file: the name and papers stand", [r2.moved, U.caseView(done[0], r2.lookups.get("24STCV01234")).name], [false, ok.name]);
+  check("a later look signed out: they stand", U.rememberLookups(kept, done, new Map([["24STCV01234", { caseNumber: "24STCV01234", state: "signin" }]])).lookups.get("24STCV01234").name, ok.name);
+  check("a later look with no name keeps the name, takes the rest", (({ name, docs }) => [name, docs])(U.rememberLookups(kept, done, new Map([["24STCV01234", { ...ok, name: "", docs: 9 }]])).lookups.get("24STCV01234")), [ok.name, 9]);
+  const relinked = [{ ...done[0], url: "https://civil.lacourt.org/ecourt/ecms/case?id=4242" }];
+  check("linked to another eCourt page since: read again", [U.casesForFile(relinked, kept).length, U.rememberLookups(kept, relinked, none).lookups.size], [1, 0]);
+  U.rememberLookups(kept, [], none);
+  check("off the list: forgotten", kept, {});
+}
 
 // Due dates with no hearing (the owner's item 8, 2026-12-21): a good faith
 // settlement's contest period, Code Civ. Proc. § 877.6(a)(2), 25 days, to the
@@ -338,6 +354,17 @@ wb.save(sys.argv[1])
         await page.waitForTimeout(600);
         check("Done written into the tab as the day", (await page.evaluate(async () => { const T = await import("./viewer/undated-tab.js"); return T.readUndatedTab(await window.__sheet.getFile()); })).find((r) => r.caseNumber === "24STCV01234").done, (() => { const d = new Date(); return `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`; })());
         check("Done: ticked, kept in its place", [await nums(), await page.locator(ROWS).nth(2).evaluate((e) => [e.classList.contains("mark-done"), !!e.querySelector(".ci-done-mark")])], [["23STCV09999", "25STCV05555", "24STCV01234"], [true, true]]);
+        // E-Court Suite drops a done case from its file: its name and papers stay.
+        await page.evaluate(async () => {
+          const fh = await window.__downloads.getFileHandle("E-Court Briefing Status.json");
+          const j = JSON.parse(await (await fh.getFile()).text());
+          j.cases = j.cases.filter((c) => c.caseNumber !== "24STCV01234"); j.written = Date.now() + 1000;
+          const w = await fh.createWritable(); await w.write(JSON.stringify(j)); await w.close();
+          window.dispatchEvent(new Event("focus"));
+        });
+        await page.waitForTimeout(1500);
+        check("dropped from E-Court Suite's file once done: its name, papers and eCourt link stay", await page.locator(ROWS).nth(2).evaluate((e) => [e.querySelector(".ci-case").textContent, [...e.querySelectorAll(".ci-brief .bc")].map((x) => x.textContent), e.__hg.url]), ["JANE DOE, A MINOR VS RICHARD ROE", ["✓\u200911/3", "✓\u200911/20", "–"], ok.url]);
+        check("…and it is asked for no more", (await page.evaluate(async () => JSON.parse(await (await (await window.__downloads.getFileHandle("PDF+ Hearings Sheet.json")).getFile()).text()))).cases.map((c) => c.caseNumber).includes("24STCV01234"), false);
         check("…its folder still in Downloads: the mark says so", await page.locator(ROWS).nth(2).locator(".ci-dl-chip").count(), 1);
         if (!(await page.locator(ROWS).first().locator(".hearing-tools").count())) { await page.locator(ROWS).first().locator(".ci-num").evaluate((e) => e.closest(".hearing-item").click()); await page.waitForTimeout(200); }
         await page.locator(ROWS).first().locator(".uc-remove").click();

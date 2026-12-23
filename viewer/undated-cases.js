@@ -107,9 +107,13 @@ export function addCase(list, { caseNumber, kind, url, motion }, now = Date.now(
   return { list: [...list, c], error: "" };
 }
 
-/** The cases for E-Court Suite to look up (the sheet file's `cases`): not done, each with its id where a link gives one. */
-export function casesForFile(list) {
-  return list.filter((c) => !c.done).map((c) => {
+/**
+ * The cases for E-Court Suite to look up (the sheet file's `cases`), each
+ * with its id where a link gives one: those not done, and a done one Home
+ * holds no answer for (`kept`, rememberLookups), until it has one.
+ */
+export function casesForFile(list, kept = {}) {
+  return list.filter((c) => !c.done || !answers(c, kept[c.caseNumber])).map((c) => {
     const o = { caseNumber: c.caseNumber, kind: c.kind || "" };
     const id = caseIdOfLink(c.url);
     if (id) o.caseId = id;
@@ -134,6 +138,37 @@ export function lookupsOf(data) {
     if (n && typeof e === "object") out.set(n, e);
   }
   return out;
+}
+
+/** Whether `lookup` is an answer read for this case: found, and not for another eCourt id than its link's. */
+const answers = (c, lookup) => !!lookup && lookup.state === "ok"
+  && !(caseIdOfLink(c.url) && lookup.caseId && caseIdOfLink(c.url) !== String(lookup.caseId));
+
+/**
+ * What eCourt last said of each case, kept on this computer (`kept`:
+ * { [caseNumber]: lookup }, changed in place). E-Court Suite drops a case
+ * from its file once Home stops listing it, so a case marked done lost its
+ * name and went back to "Looking it up on eCourt…" (the owner, 2026-12-23).
+ * A case found is remembered; where the file has no answer for it any more,
+ * or a later look failed (signed out, not found), what was read stands, and
+ * so does the name where a later look read none. A case off the list is
+ * forgotten. Returns { lookups, moved }: the answers to use, by case number,
+ * and whether `kept` changed.
+ */
+export function rememberLookups(kept, list, lookups) {
+  const out = new Map();
+  let moved = false;
+  for (const c of list) {
+    const was = answers(c, kept[c.caseNumber]) ? kept[c.caseNumber] : null;
+    let lk = lookups.get(c.caseNumber);
+    if (answers(c, lk)) {
+      if (!lk.name && was && was.name) lk = Object.assign({}, lk, { name: was.name });
+      if (JSON.stringify(lk) !== JSON.stringify(kept[c.caseNumber])) { kept[c.caseNumber] = lk; moved = true; }
+    } else if (was) lk = was;
+    if (lk) out.set(c.caseNumber, lk);
+  }
+  for (const k of Object.keys(kept)) if (!list.some((c) => c.caseNumber === k)) { delete kept[k]; moved = true; }
+  return { lookups: out, moved };
 }
 
 const md = (iso) => { const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${+m[2]}/${+m[3]}` : ""; };
