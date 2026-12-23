@@ -1471,6 +1471,49 @@ function motionScore(text, e) {
 const isStrikeRow = (h) => /\b(motion to )?strike\b/i.test(String(h && h.motion || "")) && !/\bdemurrer\b/i.test(String(h && h.motion || "")) && !/\bcosts?\b/i.test(String(h && h.motion || ""));
 const isDemurrerRow = (h) => /\bdemurrer\b/i.test(String(h && h.motion || ""));
 
+// One motion under two captions (the owner, 2026-12-23: "the same case is
+// written as having two hearings on january 6, MJOP and Judgment on. Those are
+// the same thing, and ecourt shows only one hearing that day"). E-Court Suite
+// keys an entry by its caption's letters, and eCourt words one hearing more
+// than one way: the agenda cuts it ("Motion for Judgment on the Pl..."), the
+// Hearings tab can run the papers on after it ("...; Memorandum of Points and
+// Authorities"), and a "the" comes and goes. Each wording was an entry of its
+// own, and the older one stayed beside the newer.
+const CAPTION_CUT_RE = /\s*(?:\.\.\.|…)\s*$/;
+const captionText = (s) => {
+  const t = String(s || "").replace(/^\s*hearing on\s+/i, "").trim();
+  const head = t.split(";")[0].trim();
+  return (head || t).replace(CAPTION_CUT_RE, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+};
+const captionTight = (s) => captionText(s).replace(/ /g, "");
+const captionLean = (s) => captionText(s).replace(/\b(?:the|an?)\b/g, "").replace(/ /g, "");
+/**
+ * Whether `short` is `full` cut off: it opens `full`, and it ends in "...", on
+ * a word that cannot end a caption ("on the"), or part-way through a word. A
+ * shorter caption that reads whole ("Motion to Compel" beside "Motion to
+ * Compel Arbitration") is a motion of its own.
+ */
+function isCutOf(short, full) {
+  const a = captionText(short), b = captionText(full);
+  if (a.split(" ").length < 3 || a.length >= b.length) return false;
+  const cut = CAPTION_CUT_RE.test(String(short || "")) || /\b(?:the|an?|of|on|for|to|and|or|in|by|with|re)$/.test(a);
+  if (cut) return captionTight(full).startsWith(captionTight(short));
+  return b.startsWith(a) && b[a.length] !== " ";
+}
+/** The entries, one a motion: the newest of each wording, the cut-off ones left out beside the whole. */
+function oneEntryAMotion(entries) {
+  const out = [];
+  for (const e of entries) {
+    const t = captionTight(e.motionType);
+    const i = out.findIndex((o) => (t
+      ? captionTight(o.motionType) === t || captionLean(o.motionType) === captionLean(e.motionType)
+      : !captionTight(o.motionType) && (o.key || "") === (e.key || "")));
+    if (i === -1) out.push(e);
+    else if ((e.at || 0) > (out[i].at || 0)) out[i] = e;
+  }
+  return out.filter((e) => !out.some((o) => o !== e && isCutOf(e.motionType, o.motionType)));
+}
+
 /**
  * Every briefing entry a hearing's row shows, as E-Court works a case's
  * motions set the same day (the owner, 2026-11-20: "Look at how e-court
@@ -1489,19 +1532,13 @@ const isDemurrerRow = (h) => /\bdemurrer\b/i.test(String(h && h.motion || ""));
  *     share, best pairs first; a motion-to-strike row beside a demurrer row of
  *     the day shares the demurrer's; one row and one entry left over pair up.
  *
- * Several entries for one motion (an older report) keep the newest.
+ * Several entries for one motion (an older report, or the caption worded or
+ * cut another way: oneEntryAMotion) are one.
  */
 export function briefingsFor(hg, entries, sameDay = null) {
   if (!hg || !hg.caseNumber || !hg.date || !entries) return [];
   const day = isoDay(hg.date);
-  const byMotion = new Map();
-  for (const e of entries) {
-    if (!e || e.caseNumber !== hg.caseNumber || e.day !== day) continue;
-    const k = e.key || String(e.motionType || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
-    const was = byMotion.get(k);
-    if (!was || (e.at || 0) > (was.at || 0)) byMotion.set(k, e);
-  }
-  const mine = [...byMotion.values()];
+  const mine = oneEntryAMotion([...entries].filter((e) => e && e.caseNumber === hg.caseNumber && e.day === day));
   if (!mine.length) return [];
   const rows = (sameDay || []).filter((h) => h && h.caseNumber === hg.caseNumber && h.date === hg.date);
   if (!rows.includes(hg)) rows.push(hg);
@@ -1567,7 +1604,8 @@ export function motionTag(motionType) {
   const low = t.toLowerCase();
   if (/summary judgment/.test(low)) return /adjudication/.test(low) ? "MSJ/MSA" : "MSJ";
   if (/summary adjudication/.test(low)) return "MSA";
-  if (/judgment on the pleadings/.test(low)) return "MJOP";
+  // Also without its "the", and cut off ("Judgment on the Pl...").
+  if (/judgment\s*on\s*(?:the\s*)?(?:pleadings|pl[a-z]*\s*(?:\.\.\.|…)|(?:\.\.\.|…)$)/.test(low)) return "MJOP";
   if (/\bdemurrer\b/.test(low)) return "Demurrer";
   if (/\bin limine\b/.test(low)) return "MIL";
   if (/strike or tax costs|tax costs/.test(low)) return "Tax costs";

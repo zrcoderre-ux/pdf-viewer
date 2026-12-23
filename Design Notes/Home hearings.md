@@ -870,6 +870,13 @@ briefing.
   several rows get one entry each, matched one to one by shared words, a
   motion-to-strike row beside a demurrer row taking the demurrer's, a lone row
   and entry left over pairing up. `briefingFor` is its first.
+- One motion reported under two captions is one entry (`oneEntryAMotion`; the
+  owner, 2026-12-23: one MJOP shown as "MJOP" and "Judgment on"). E-Court keys
+  an entry by its caption, which the agenda cuts ("... on the Pl...") and the
+  Hearings tab can run papers on after ("...; Memorandum ..."). A caption cut
+  off (`isCutOf`: it ends in "...", on a word like "the", or mid-word) gives
+  way to the whole one; one that reads whole but opens another ("Motion to
+  Compel", "Motion to Compel Arbitration") stays a motion of its own.
 - `briefingCell` draws a line of chips a motion, each led by `motionTag`
   ("MSJ", "Demurrer", "Compel Discovery"); the column widens by the tag
   (`has-multi-brief`) and a row of one motion is indented so every row's chips
