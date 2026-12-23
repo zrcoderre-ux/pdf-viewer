@@ -1727,6 +1727,9 @@ browser parts; `test-workup-button.mjs` opens Hooli's buttons with a click.
   presses it once, 1.5 s after load, within ten minutes (room for a sign-in).
   That press only opens: where every relevant paper is already open it closes
   nothing (`openOnly`). Needs E-Court Suite 3.49.57 or later.
+- The owner, 2026-12-23: "it should open to the documents tab". E-Court Suite
+  (3.49.67) sends a `&docs=1` link to the case's Documents tab (`documentsTab`,
+  formId 279) as it takes the mark off; the link PDF+ writes did not change.
 
 ## Follow-up to the hearing list rework (2026-12-18)
 
