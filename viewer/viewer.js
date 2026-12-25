@@ -4132,6 +4132,9 @@ citePopover.className = "sel-toolbar";
 citePopover.setAttribute("role", "toolbar");
 citePopover.setAttribute("aria-label", "Selection");
 citePopover.hidden = true;
+const COPY_TITLE = "Copy";
+const CITE_TITLE = "Copy the selected text with a record citation appended";
+let copyBtn, citeBtn; // titled with Ctrl+C by applyCtrlC, whichever has it
 {
   const btn = (ic, title, action, text = "") => {
     const b = document.createElement("button");
@@ -4152,8 +4155,8 @@ citePopover.hidden = true;
     btn("strikethrough", "Strikethrough (K)", () => { markupSelection("strikeout"); hideCitePopover(); }),
     btn("message", "Comment: highlight the selection and add a note to it", () => { hideCitePopover(); commentOnSelection(); }),
     sep(),
-    btn("copy", "Copy (Ctrl+C)", async () => { const t = (window.getSelection() || "").toString(); const ok = await writeClipboard(t); flashStatus(ok ? "Copied" : "Copy failed"); hideCitePopover(); }),
-    btn("quote", "Copy the selected text with a record citation appended", copyWithCitation, "Cite"),
+    copyBtn = btn("copy", COPY_TITLE, async () => { const t = (window.getSelection() || "").toString(); const ok = await writeClipboard(t); flashStatus(ok ? "Copied" : "Copy failed"); hideCitePopover(); }),
+    citeBtn = btn("quote", CITE_TITLE, copyWithCitation, "Cite"),
   );
 }
 document.body.appendChild(citePopover);
@@ -4211,8 +4214,9 @@ document.addEventListener("contextmenu", (e) => {
   const text = sel.toString();
   hideCitePopover();
   contextMenu(e.clientX, e.clientY, [
-    { label: "Copy", icon: "copy", kbd: "Ctrl C", action: () => writeClipboard(text) },
-    { label: "Copy with citation", icon: "quote", action: copyWithCitation },
+    { label: "Copy", icon: "copy", kbd: ctrlCCites ? "" : "Ctrl C", action: () => writeClipboard(text) },
+    { label: "Copy with citation", icon: "quote", kbd: ctrlCCites ? "Ctrl C" : "", action: copyWithCitation },
+    { label: ctrlCCites ? "Make Ctrl+C a regular copy" : "Make Ctrl+C copy with citation", icon: "keyboard", action: () => setCtrlC(!ctrlCCites) },
     "-",
     { label: "Highlight", icon: "highlighter", action: () => markupSelection("highlight") },
     { label: "Underline", icon: "underline", action: () => markupSelection("underline") },
@@ -4257,11 +4261,66 @@ function redactClientRects(pageNumber, rects, text) {
   }
 }
 
+function citedText(ref) {
+  return ref.text ? `${ref.text} ${ref.parenthetical}` : ref.parenthetical;
+}
+
+// ── Ctrl+C: the regular copy, or the copy with its citation ─────────────────
+// The owner's choice (2026-12-25), kept as `ctrlCCopies` in chrome.storage.sync
+// ("text", the default, or "cite") and changed from the More menu, the
+// right-click menu on a selection, or the extension's Options page. It is the
+// `copy` event that is answered, not the key, so Cmd+C and the browser's own
+// Copy follow it too and the clipboard is written without asking permission.
+// Either way plain text alone goes on the clipboard, as the Copy button puts
+// it: the browser's own copy also carries the text layer's HTML, whose type is
+// transparent.
+const CTRL_C_KEY = "ctrlCCopies";
+let ctrlCCites = false;
+function applyCtrlC(value) {
+  ctrlCCites = value === "cite";
+  const say = (b, title, on) => { b.title = on ? `${title} (Ctrl+C)` : title; b.setAttribute("aria-label", b.title); };
+  say(copyBtn, COPY_TITLE, !ctrlCCites);
+  say(citeBtn, CITE_TITLE, ctrlCCites);
+  for (const b of document.querySelectorAll("#more-menu [data-ctrl-c]")) b.setAttribute("aria-checked", String((b.dataset.ctrlC === "cite") === ctrlCCites));
+}
+function setCtrlC(cites) {
+  const value = cites ? "cite" : "text";
+  applyCtrlC(value);
+  chrome.storage.sync.set({ [CTRL_C_KEY]: value });
+  flashStatus(cites ? "Ctrl+C now copies with the citation" : "Ctrl+C is now a regular copy");
+}
+chrome.storage.sync.get({ [CTRL_C_KEY]: "text" }, (s) => applyCtrlC(s[CTRL_C_KEY]));
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "sync" && changes[CTRL_C_KEY]) applyCtrlC(changes[CTRL_C_KEY].newValue);
+});
+// In the app each document is its own page, and the shim's onChanged does not
+// carry a synced setting between them: the browser's storage event does.
+window.addEventListener("storage", (e) => {
+  if (e.key !== CTRL_C_KEY || e.storageArea !== localStorage) return;
+  try { applyCtrlC(JSON.parse(e.newValue)); } catch { applyCtrlC("text"); }
+});
+for (const b of document.querySelectorAll("#more-menu [data-ctrl-c]")) b.addEventListener("click", () => {
+  closeMenus();
+  setCtrlC(b.dataset.ctrlC === "cite");
+});
+document.addEventListener("copy", (e) => {
+  // A field's own text (a comment, the find box, writeClipboard's fallback) is the browser's to copy.
+  if (e.defaultPrevented || !e.clipboardData || typingTarget(e.target)) return;
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.anchorNode || !pagesEl.contains(sel.anchorNode)) return;
+  const ref = ctrlCCites ? buildCitationReference() : null;
+  const text = ref ? citedText(ref) : sel.toString();
+  if (!text) return;
+  e.preventDefault();
+  e.clipboardData.setData("text/plain", text);
+  flashStatus(ref ? `Copied ${ref.parenthetical}` : ctrlCCites ? "Copied without a citation: the place on the page could not be read" : "Copied");
+  hideCitePopover();
+});
+
 async function copyWithCitation() {
   const ref = buildCitationReference();
   if (!ref) { flashStatus("Select some text first"); return; }
-  const payload = ref.text ? `${ref.text} ${ref.parenthetical}` : ref.parenthetical;
-  const ok = await writeClipboard(payload);
+  const ok = await writeClipboard(citedText(ref));
   flashStatus(ok ? `Copied ${ref.parenthetical}` : "Copy failed");
   hideCitePopover();
 }

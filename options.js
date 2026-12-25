@@ -40,6 +40,18 @@ if (alterSourceEl) {
   });
 }
 
+// What Ctrl+C copies in the PDF viewer (synced; default the text alone). Open
+// viewer tabs subscribe, and the viewer's More menu sets the same key.
+const ctrlCRadios = document.querySelectorAll('input[name="ctrlCCopies"]');
+chrome.storage.sync.get({ ctrlCCopies: "text" }, ({ ctrlCCopies }) => {
+  for (const r of ctrlCRadios) r.checked = (r.value === (ctrlCCopies === "cite" ? "cite" : "text"));
+});
+for (const r of ctrlCRadios) {
+  r.addEventListener("change", () => {
+    if (r.checked) chrome.storage.sync.set({ ctrlCCopies: r.value });
+  });
+}
+
 // Table of Authorities panel toggles (synced; default on). Separate switches
 // for the PDF viewer and for websites (claude.ai); open viewer tabs and the
 // content script subscribe to these keys and show/hide live.

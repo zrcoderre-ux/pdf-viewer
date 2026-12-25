@@ -12,6 +12,16 @@ window under 1100px starts it collapsed), and the side rail + panel
 (`.float-bar`: find, annotation properties, crop, rotate, redact, form) sit
 under the top bar.
 
+**Ctrl+C is answered at the `copy` event** (`applyCtrlC` in `viewer.js`; owner,
+2026-12-25: "Let me change whether it does the regular copy or the source cite
+copy"). `ctrlCCopies` in synced storage is "text" (the default) or "cite". Both
+put plain text alone on the clipboard, since the browser's own copy of the text
+layer carries HTML in transparent type. A field's own text is left to the
+browser. In the app every document is its own page and the shim's `onChanged`
+does not cross them for synced settings, so the viewer hears the browser's
+`storage` event for this key. The text reader has no copy with a citation and
+does not read the setting. Pinned by `test-ctrl-c.mjs`.
+
 **The top bar is a three-column grid** (`#toolbar` in `viewer.css`): the
 document's name, status and link pill on the left, page navigation and zoom
 in the middle, the actions on the right. The zoom percentage is a field
