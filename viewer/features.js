@@ -1253,7 +1253,7 @@ export function createFeatures(ctx) {
 
   function showShortcuts() {
     const rows = [
-      ["Find", "Ctrl F"], ["Print", "Ctrl P"], ["Save", "Ctrl S"], ["Open a file (web app)", "Ctrl O"], ["Undo / Redo", "Ctrl Z / Ctrl Y"],
+      ["Copy (More menu: with or without the citation)", "Ctrl C"], ["Find", "Ctrl F"], ["Print", "Ctrl P"], ["Save", "Ctrl S"], ["Open a file (web app)", "Ctrl O"], ["Undo / Redo", "Ctrl Z / Ctrl Y"],
       ["Zoom in / out", "Ctrl + / Ctrl −"], ["Fit page / Actual size / Fit width", "Ctrl 0 / 1 / 2"],
       ["Zoom with the wheel", "Ctrl + wheel"], ["Next / previous page", "→ / ←"],
       ["Document properties", "Ctrl D"], ["Presentation mode", "Ctrl L"],

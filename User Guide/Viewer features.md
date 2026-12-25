@@ -91,9 +91,13 @@ In addition to citation linking, the viewer supports:
 - **Text selection and copy** — text is selectable as soon as a page is
   shown: click and drag, and a small toolbar opens under the selection with
   **Highlight**, **Underline**, **Strikethrough**, **Comment**, **Copy** and
-  **Cite** (copy with a record citation). Ctrl+C (Cmd+C on macOS) copies too,
-  and right-click offers the same and more. Selection geometry aligns with the
-  rendered glyphs at every zoom level.
+  **Cite** (copy with a record citation). Right-click offers the same and
+  more. Selection geometry aligns with the rendered glyphs at every zoom level.
+  - **Ctrl+C** (Cmd+C on macOS) copies the text, or the text with its record
+    citation, whichever you choose under **⋯ More → Ctrl+C copies**. The
+    right-click menu on a selection and the extension's Options page change it
+    too. It holds for every PDF until you change it, and a message at the foot
+    of the window says what was copied.
   - A drag may **start on a citation link** (or a link the PDF carries): once
     the pointer moves, it selects the words under the link, as a drag begun
     anywhere else does. A click that stays put still opens the link.
