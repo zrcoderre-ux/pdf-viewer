@@ -26,6 +26,8 @@ import {
 } from "./highlights.js";
 import { buildEditedPdf, applyPagePlan, stampBates, stampHeaderFooter, stampWatermark, splitPdf, appendImagesAsPages, fillForm, inspectDocument, buildRedactedPdf } from "./pdf-edit.js";
 import * as Annots from "./annotations.js";
+import { copyable, saysOf, passageOf, joinPieces, commentsText } from "./comment-copy.js";
+import { quadBox } from "./annot-pdf.js";
 import { findTextBlocks, fontStyleFromName } from "./pdf-text-edit.js";
 import { hydrateIcons, setIcon, icon } from "./icons.js";
 import { toggleMenu, closeMenus, contextMenu, toast, dialogOpen, menuIsOpen, promptDialog, openDialog } from "./ui.js";
@@ -5924,6 +5926,7 @@ const panelCommentsEl   = document.getElementById("panel-comments");
 const panelAttachmentsEl = document.getElementById("panel-attachments");
 const commentsListEl    = document.getElementById("comments-list");
 const commentsFilterEl  = document.getElementById("comments-filter");
+const commentsCopyEl    = document.getElementById("comments-copy");
 const commentsBadgeEl   = document.getElementById("comments-badge");
 const attachmentsToggleEl = document.getElementById("attachments-toggle");
 const panelTitleEl      = document.getElementById("panel-title");
@@ -6184,7 +6187,86 @@ chrome.storage.local.get({ sidePanel: null }, ({ sidePanel }) => {
 let _commentsTimer = 0;
 function renderCommentsPanel() {
   Annots.renderComments(commentsListEl, commentsFilterEl ? commentsFilterEl.value : "");
+  syncCommentsCopy();
 }
+
+// ── Copying the comments ─────────────────────────────────────────────────────
+//
+// The Comments panel's Copy button: the PDF's name, then each comment listed
+// with its page and lines, its highlighted words and what it says
+// (comment-copy.js). The page and lines are the ones a copy with citation
+// gives (lineLocator): as printed on the page.
+function commentsToCopy() {
+  return Annots.listed(commentsFilterEl ? commentsFilterEl.value : "").filter(copyable);
+}
+function syncCommentsCopy() {
+  if (!commentsCopyEl) return;
+  const n = commentsToCopy().length;
+  const some = commentsFilterEl && commentsFilterEl.value.trim();
+  commentsCopyEl.hidden = !n;
+  commentsCopyEl.innerHTML = `${icon("copy", { size: 14 })}<span></span>`;
+  commentsCopyEl.querySelector("span").textContent = `Copy ${some ? `the ${n} shown` : n === 1 ? "the comment" : `all ${n} comments`}`;
+}
+/** The words standing under a markup's quads, off the page's text layer. */
+function textUnder(a) {
+  const wrapper = pageWrapperFor(a.page), vp = pageViewportByNum.get(a.page);
+  const layer = wrapper && wrapper.querySelector(".textLayer");
+  if (!layer || !vp) return "";
+  const base = wrapper.getBoundingClientRect();
+  const spans = [...layer.querySelectorAll("span")]
+    .filter((s) => s.firstChild && s.firstChild.nodeType === Node.TEXT_NODE)
+    .map((s) => ({ node: s.firstChild, r: s.getBoundingClientRect() }));
+  const pieces = [], range = document.createRange(), taken = new Set();
+  for (const q of a.quads) {
+    const [x1, y1, x2, y2] = vp.convertToViewportRectangle(quadBox(q));
+    const box = { left: base.left + Math.min(x1, x2), right: base.left + Math.max(x1, x2), top: base.top + Math.min(y1, y2), bottom: base.top + Math.max(y1, y2) };
+    spans.forEach(({ node, r }, i) => {
+      if (r.right <= box.left || r.left >= box.right || r.bottom <= box.top || r.top >= box.bottom) return;
+      let run = null;
+      for (let c = 0; c < node.length; c++) {
+        range.setStart(node, c); range.setEnd(node, c + 1);
+        const g = range.getBoundingClientRect();
+        const x = (g.left + g.right) / 2, y = (g.top + g.bottom) / 2, key = `${i}:${c}`;
+        if (!g.width || taken.has(key) || x < box.left || x > box.right || y < box.top || y > box.bottom) { run = null; continue; }
+        taken.add(key);
+        if (!run) pieces.push(run = { text: "", left: g.left, right: g.right, top: g.top, bottom: g.bottom });
+        run.text += node.data[c];
+        run.left = Math.min(run.left, g.left); run.right = Math.max(run.right, g.right);
+        run.top = Math.min(run.top, g.top); run.bottom = Math.max(run.bottom, g.bottom);
+      }
+    });
+  }
+  return joinPieces(pieces);
+}
+/** Where a comment is: "p. 5:3-6", or "p. 5" on a page without line numbers; the PDF's own page beside it where the printed number is another. */
+function whereOf(a) {
+  const vp = pageViewportByNum.get(a.page);
+  const boxes = a.quads ? a.quads.map(quadBox) : [a.rect];
+  let str = "";
+  if (vp && printedPage(a.page) > 0) {
+    const { pageHeight, pageY } = vp.rawDims;
+    let top = (pageY + pageHeight - Math.max(...boxes.map((b) => b[3]))) / pageHeight;
+    let bottom = (pageY + pageHeight - Math.min(...boxes.map((b) => b[1]))) / pageHeight;
+    // A sticky note's icon is as tall as two lines: the line at its middle.
+    if (a.type === "note") top = bottom = (top + bottom) / 2;
+    str = lineLocator(new Map([[a.page, { top, bottom }]]), [a.page]).str;
+  }
+  if (!str) return `PDF p. ${a.page}`;
+  return printedPage(a.page) === a.page ? str : `${str} (PDF p. ${a.page})`;
+}
+async function copyComments(list) {
+  if (!list.length || !Features.guard("copy")) return;
+  // The lines and the words come off the pages, which a long document is still laying out.
+  if (!pagesTextReady) { flashStatus("The pages are still being read. Copy again in a moment."); return; }
+  const name = saveNameForDoc();
+  const entries = list.map((a) => ({
+    type: a.type, author: a.author, says: saysOf(a), where: whereOf(a),
+    passage: a.quads ? passageOf(a.quote, textUnder(a)) : "",
+  }));
+  const ok = await writeClipboard(commentsText(name, entries, Annots.getAuthor()));
+  flashStatus(ok ? `Copied ${list.length === 1 ? "1 comment" : `${list.length} comments`} from ${name}` : "Copy failed");
+}
+if (commentsCopyEl) commentsCopyEl.addEventListener("click", () => copyComments(commentsToCopy()));
 function syncCommentsBadge() {
   const n = Annots.all().filter((a) => a.type !== "link" && a.type !== "textedit").length;
   if (commentsBadgeEl) { commentsBadgeEl.hidden = !n; commentsBadgeEl.textContent = n > 99 ? "99+" : String(n); }
@@ -7277,6 +7359,7 @@ Annots.init({
   pickImageFor: (kind) => (kind === "image" ? pickImage() : pickSignature(kind)),
   getTextBlocks: textBlocksForPage,
   sampleTextColor,
+  copyComment: (a) => copyComments([a]),
 });
 setMarkupSink((pn, rects, kind, text) => (Features.guard("annotate") ? Annots.createMarkup(pn, rects, kind, text) : null));
 

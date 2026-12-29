@@ -51,6 +51,10 @@ edited or deleted the same way.
   colour, line width, opacity, font and size for the selection or the next
   one. Right-click a comment for more (change markup type, colour, duplicate,
   delete). **Undo / Redo** (Ctrl Z / Ctrl Y) cover every change.
+- **Copy the comments.** The button at the top of the comments list copies
+  them to paste elsewhere: the PDF's name, then each comment's page and lines,
+  the highlighted words and what it says. Search first to copy only the ones
+  shown, or right-click one comment and choose *Copy with page and comment*.
 - **Comments list.** The speech-bubble button on the right lists every
   comment by page, with its author, date and text; search it, and click one to
   go to it. The author name is set under Document properties (or in the
@@ -269,6 +273,7 @@ viewer/viewer.js                     PDF.js loader, two-pass renderer, top bar, 
 viewer/icons.js                      SVG icon set; [data-icon] placeholders filled on load
 viewer/ui.js                         Menus, context menus, toasts, dialogs
 viewer/annotations.js                Comment tools on screen: drawing, selecting, moving, editing, undo, comments list
+viewer/comment-copy.js               The comments written out to paste: PDF name, page and lines, passage, comment (pure; test-comment-copy.mjs)
 viewer/annot-pdf.js                  Comments as PDF annotations: read, write with appearance streams, flatten (test-annot-pdf.mjs)
 viewer/features.js                   Document tools: password, pages, crop, numbering, sanitize, flatten, export, compress, compare, properties, presentation
 viewer/pdf-crypt.js                  PDF password security: RC4 / AES-128 / AES-256 open, AES-256 protect (test-pdf-crypt.mjs)
