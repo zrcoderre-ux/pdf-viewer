@@ -23,10 +23,14 @@
 //                  them out, learned from the sheet itself (sheetLayout).
 //   removeCalendarRow Undo of an add.
 //
-// Never silently: Home lists every change it made, with Undo, and a day E-Court
-// could not read (failed, signed out) changes nothing.
+//   flagThrough    how far out a change is flagged (listed, toasted, notified).
+//
+// Home lists every change it made up to flagThrough, with Undo; one further out
+// is made without a flag (the owner, 2026-12-28). A day E-Court could not read
+// (failed, signed out) changes nothing.
 
 import { zipEntries, readEntry, parseSharedStrings, colIndex } from "./xlsx-read.js";
+import { addCD } from "./deadlines.js";
 import { replaceParts, colLetters, escapeXmlText } from "./xlsx-write.js";
 import { readHearings, parseSheetCells, parseRels, relsPartOf, attrOf, caseNumbersIn, nameWords, dateToSerial, textToDate, isWebLink } from "./hearing-sheet.js";
 
@@ -212,6 +216,45 @@ export function sheetHearingsList(hearings, now = Date.now()) {
     out.push({ day, caseId, caseNumber: h.caseNumber || "", caseText: h.caseName || "", motion: h.motion || "", url: isWebLink(h.url) ? h.url : h.ecourtUrl || "" });
   }
   return out.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) || a.caseId.localeCompare(b.caseId));
+}
+
+// ---- which changes are flagged ------------------------------------------------
+//
+// The owner (2026-12-28): "Limit the calendar changes updates to the next 3
+// court days (from either the current day, or if I am further ahead the next
+// three court days from the most recent day that is finished.) To be clear,
+// the updates should still occur, I just don't need them specifically flagged
+// for me if they fall further away." So planCalendar plans every change and
+// the sheet gets every one; only the list, the toast and the notification
+// (Home's, and E-Court Suite's) stop at flagThrough.
+
+export const FLAG_COURT_DAYS = 3;
+/**
+ * The last day whose changes are flagged: three court days past today, or past
+ * the latest finished day where that is later. A day is finished when a
+ * hearing on it is marked Done and every other is Done or off calendar. A row
+ * the calendar itself added does not unfinish a day: that is the very change
+ * to be told of.
+ */
+export function flagThrough(hearings, log = [], now = Date.now()) {
+  const today = new Date(now); today.setHours(0, 0, 0, 0);
+  const wrote = new Set((log || []).filter((e) => e && e.kind === "added" && !e.undone).map((e) => e.key));
+  const days = new Map();
+  for (const h of hearings || []) {
+    if (!h || !h.date || h.date <= today.getTime() || h.mark === "off") continue;
+    const at = new Date(h.date).setHours(0, 0, 0, 0);
+    const d = days.get(at) || { done: 0, open: 0 };
+    if (h.mark === "done") d.done++;
+    else if (!wrote.has(changeKey(isoOf(h.date), h))) d.open++;
+    days.set(at, d);
+  }
+  const finished = [...days].filter(([, d]) => d.done && !d.open).map(([at]) => at);
+  return addCD(new Date(Math.max(today.getTime(), ...finished)), FLAG_COURT_DAYS).getTime();
+}
+/** Whether a change (its day, or the day it moved to) falls by `through`; one with no readable day is flagged. */
+export function isFlagged(c, through) {
+  const days = [c && c.day, c && c.newDay].map(dayAt).filter(Boolean);
+  return !days.length || days.some((at) => at <= through);
 }
 
 // ---- the sheet's layout -----------------------------------------------------------

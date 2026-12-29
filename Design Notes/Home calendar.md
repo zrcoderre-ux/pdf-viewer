@@ -96,6 +96,22 @@ out with the blank row above it, and a date row left with no case; an off is
 marked "" again), and every held one with **Off calendar** and **Keep**.
 Clear takes the made changes off the list.
 
+The owner (2026-12-28): "Limit the calendar changes updates to the next 3
+court days (from either the current day, or if I am further ahead the next
+three court days from the most recent day that is finished.) To be clear, the
+updates should still occur, I just don't need them specifically flagged for me
+if they fall further away." `flagThrough` (calendar-sync.js) gives the last
+day flagged; the box, the toast and the notification leave out a change past
+it (`isFlagged`: its day or the day it moved to), while `planCalendar` and the
+log carry every one. A finished day has a Done hearing and no open one; a
+later finished day counts though an earlier one is still open, and a row the
+calendar added does not unfinish its day, or the change to a finished day
+would hide itself. A far hearing to check is logged when found and listed once
+its day comes within reach. What waits on Excel or a leave, or was refused, is
+said whatever its day, since it stops the sheet being updated. The day is also
+written into `PDF+ Hearings Sheet.json` (`flagThrough`), by which E-Court
+Suite limits its own notification (`notifyThrough` in its service worker).
+
 The box folds to one line (2026-12-18, `.cal-toggle`, localStorage
 `pdfplusCalendarShut`, folded unless "0"): "Calendar changes · N changes ·
 from eCourt, …" with Clear at its right end, N the changes the fold hides.

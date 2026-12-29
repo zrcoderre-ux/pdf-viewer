@@ -19,6 +19,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as caseLib from "./viewer/case-folders.js";
 import { scheduleFor } from "./viewer/deadlines.js";
+import { removeCalendarRow } from "./viewer/calendar-sync.js";
 import { makeZip } from "./viewer/zip.js";
 import { zipEntries, readEntry } from "./viewer/xlsx-read.js";
 import {
@@ -1627,6 +1628,18 @@ async function browserPart() {
       const bytes = await shell.evaluate(async () => [...new Uint8Array(await (await (await (await navigator.storage.getDirectory()).getFileHandle("Hearings.xlsx")).getFile()).arrayBuffer())]);
       return (await readHearings(new Uint8Array(bytes))).hearings;
     };
+    // Changes are flagged three court days past the latest finished day (the
+    // owner, 2026-12-28): day 3 finished, so day 5's is, whatever today is.
+    const editSheet = async (pick, edit) => {
+      const name = "Hearings.xlsx";
+      const now = await shell.evaluate(async (n) => [...new Uint8Array(await (await (await (await navigator.storage.getDirectory()).getFileHandle(n)).getFile()).arrayBuffer())], name);
+      const row = (await readHearings(new Uint8Array(now))).hearings.find(pick);
+      const out = [...await edit(new Uint8Array(now), row)];
+      await shell.evaluate(async ([n, b]) => { const w = await (await (await navigator.storage.getDirectory()).getFileHandle(n)).createWritable(); await w.write(new Uint8Array(b)); await w.close(); window.dispatchEvent(new Event("focus")); }, [name, out]);
+      await shell.waitForTimeout(1500);
+    };
+    const setSheetMark = (num, mark) => editSheet((h) => h.caseNumber === num, (b, row) => markHearing(b, row, mark));
+    await setSheetMark("26STCV09999", "done");
     const NEWURL = "https://civil.lacourt.org/ecourt/ecms/case?id=777";
     await putCalendar({ at: Date.now(), windowDays: 10, days: [
       { day: iso(inDays(2)), state: "ok", rows: [
@@ -1814,6 +1827,7 @@ async function browserPart() {
     // The owner (2026-11-20): "Let's also add detection for when the hearing
     // date has moved". Home hands E-Court the sheet's hearings; E-Court says one
     // moved, on a day it did not read.
+    await setSheetMark("26STCV09999", "");
     const listed = await shell.evaluate(async () => {
       const dl = await (await navigator.storage.getDirectory()).getDirectoryHandle("Downloads");
       try { return JSON.parse(await (await (await dl.getFileHandle("PDF+ Hearings Sheet.json")).getFile()).text()).hearings; } catch { return null; }
@@ -1839,7 +1853,8 @@ async function browserPart() {
     check("…its note carried to the new row, which keeps its day", janeNew ? janeNew.note : null, "Sur-reply due 12/1");
     check("…and left on the old one", janeOld && janeOld.note, "Sur-reply due 12/1");
     await shell.waitForFunction(() => [...document.querySelectorAll("#calendar-changes .cal-item .cal-text")].some((t) => /^Moved /.test(t.textContent)), null, { timeout: 15000 });
-    check("…listed as a move", await shell.$$eval("#calendar-changes .cal-item .cal-text", (x) => x.filter((t) => /^Moved /.test(t.textContent)).length), 2);
+    check("…listed as a move", await shell.$$eval("#calendar-changes .cal-item .cal-text", (x) => x.filter((t) => /^Moved /.test(t.textContent)).length), 1);
+    check("…once, on the day it left: the row written forty days out is not flagged", await shell.$$eval("#calendar-changes .cal-item.k-added:not(.undone)", (x) => x.length), 0);
     await shell.evaluate(() => { const b = [...document.querySelectorAll("#hearing-list-toggle, #hearings-show-off, button")].find((x) => /^Show off calendar$/.test(x.textContent.trim())); if (b) b.click(); });
     await shell.waitForFunction(() => [...document.querySelectorAll("#hearing-list .ci-status")].some((p) => /^Moved to /.test(p.textContent)), null, { timeout: 15000 });
     check("the old row says where it went", await shell.$$eval("#hearing-list .ci-status", (ps) => ps.filter((p) => /^Moved to /.test(p.textContent)).length), 1);
@@ -1852,7 +1867,9 @@ async function browserPart() {
     await shell.waitForFunction(() => !document.querySelector("#hearing-list .ci-reset-chip"), null, { timeout: 10000 });
     check("…a click says it was checked, and it stays gone", (await (async () => { await shell.evaluate(() => window.dispatchEvent(new Event("focus"))); await shell.waitForTimeout(1500); return resetChips(); })()).length, 0);
     await shell.evaluate(() => { const b = [...document.querySelectorAll("button")].find((x) => /^Hide off calendar$/.test(x.textContent.trim())); if (b) b.click(); });
-    for (const kind of ["added", "off"]) {
+    // Not flagged, the far row has no Undo on Home: taken out here for what follows.
+    await editSheet((h) => h.caseNumber === "26STCV09999" && iso(h.date) === farDay, (b, row) => removeCalendarRow(b, row));
+    for (const kind of ["off"]) {
       const undo = shell.locator(`#calendar-changes .cal-item.k-${kind}:not(.undone) button`, { hasText: "Undo" }).first();
       if (await undo.count()) await undo.click();
       await shell.waitForTimeout(800);

@@ -12,7 +12,7 @@
 import { makeZip } from "./viewer/zip.js";
 import { zipEntries, readEntry } from "./viewer/xlsx-read.js";
 import { readHearings, setHearingNote, splitNoteLead, dateToSerial, serialToDate, parseBriefingFile } from "./viewer/hearing-sheet.js";
-import { planCalendar, addCalendarRows, removeCalendarRow, sameCase, changeKey, shiftRef, shiftRows, shiftBlocker, shiftTable, growTable, tablePartNames, sheetLayout, changeText, dayAt, sheetHearingsList, SHEET_HEARINGS_FILE } from "./viewer/calendar-sync.js";
+import { planCalendar, addCalendarRows, removeCalendarRow, sameCase, changeKey, shiftRef, shiftRows, shiftBlocker, shiftTable, growTable, tablePartNames, sheetLayout, changeText, dayAt, sheetHearingsList, flagThrough, isFlagged, isoOf, SHEET_HEARINGS_FILE } from "./viewer/calendar-sync.js";
 
 let fails = 0, passes = 0;
 function check(label, got, want) {
@@ -310,6 +310,22 @@ console.log("12. an Excel table on the sheet moves with its rows");
   const lost = await book(headingRows, { links: headingLinks, tail: `<tableParts count="1"><tablePart r:id="rIdT9"/></tableParts>` });
   r = await addCalendarRows(lost, [planCalendar({ hearings: (await readHearings(lost, NOW)).hearings, calendar: cal, now: NOW }).adds[0]], NOW);
   check("a table whose part cannot be found still refuses", r.refused.map((x) => x.why), ["the sheet holds an Excel table PDF+ could not read, so rows cannot be put in above it"]);
+}
+
+console.log("how far out a change is flagged");
+{
+  const T = new Date(2026, 11, 28, 17).getTime(); // a Monday; January 1 is a holiday
+  const h = (d, mark = "", n = 1) => ({ date: d, mark, caseNumber: `25STCV0000${n}`, caseName: `25STCV0000${n} DOE v. ROE` });
+  const upTo = (rows, log) => isoOf(flagThrough(rows, log, T));
+  check("three court days from today, nothing finished ahead", upTo([h(day(2026, 12, 29))]), "2026-12-31");
+  check("a finished day ahead: three court days past it, the holiday and weekend left out", upTo([h(day(2026, 12, 30), "done"), h(day(2026, 12, 30), "off", 2)]), "2027-01-05");
+  check("…though an earlier day is still open", upTo([h(day(2026, 12, 29)), h(day(2026, 12, 30), "done", 2)]), "2027-01-05");
+  check("a day with one still open, or only off calendar, is not finished", [upTo([h(day(2026, 12, 30), "done"), h(day(2026, 12, 30), "", 2)]), upTo([h(day(2026, 12, 30), "off")])], ["2026-12-31", "2026-12-31"]);
+  check("a past day finished counts from today", upTo([h(day(2026, 12, 22), "done")]), "2026-12-31");
+  const added = h(day(2026, 12, 30), "", 2);
+  check("a row the calendar added does not unfinish its day", upTo([h(day(2026, 12, 30), "done"), added], [{ kind: "added", key: changeKey("2026-12-30", added) }]), "2027-01-05");
+  const thru = day(2026, 12, 31);
+  check("a change on the last day, past it, moved into reach, or with no day", [isFlagged({ day: "2026-12-31" }, thru), isFlagged({ day: "2027-01-04" }, thru), isFlagged({ day: "2027-01-20", newDay: "2026-12-31" }, thru), isFlagged({}, thru)], [true, false, true, true]);
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);

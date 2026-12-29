@@ -3389,16 +3389,18 @@ async function writeSheetHearings(dl, hearings, now) {
   };
   const list = hearings ? calLib.sheetHearingsList(hearings, now)
     : ((await readWas()) && Array.isArray(was.hearings) ? was.hearings : []);
-  const body = JSON.stringify({ hearings: list, cases });
+  // How far out E-Court Suite's own notification goes (calendar-sync.js flagThrough).
+  const through = hearings ? calLib.isoOf(calLib.flagThrough(hearings, await calLogAll(), now)) : ((await readWas()) && was.flagThrough) || "";
+  const body = JSON.stringify({ hearings: list, cases, flagThrough: through });
   if (sheetHearingsSaid === body) return;
   if (!(await permitted(dl, "readwrite", false))) return;
   if (sheetHearingsSaid === null) {
     // First look this session: the file as it stands may already say it.
     const w0 = await readWas();
-    if (w0 && JSON.stringify({ hearings: w0.hearings, cases: w0.cases || [] }) === body) { sheetHearingsSaid = body; return; }
+    if (w0 && JSON.stringify({ hearings: w0.hearings, cases: w0.cases || [], flagThrough: w0.flagThrough || "" }) === body) { sheetHearingsSaid = body; return; }
   }
   const w = await (await dl.getFileHandle(calLib.SHEET_HEARINGS_FILE, { create: true })).createWritable();
-  await w.write(JSON.stringify({ version: 1, written: now, hearings: list, cases }, null, 1));
+  await w.write(JSON.stringify({ version: 1, written: now, hearings: list, cases, flagThrough: through }, null, 1));
   await w.close();
   sheetHearingsSaid = body;
 }
@@ -3468,10 +3470,12 @@ async function syncCalendar(sheet, briefing, now) {
   const log = await calLogAll();
   const plan = calLib.planCalendar({ hearings: sheetSeen.hearings, calendar: briefing.calendar, log, now });
   calState.at = briefing.calendar.at || 0;
+  // Every change is made; only those in the next court days are said (flagThrough).
+  const through = calLib.flagThrough(sheet.hearings, log, now);
   // Gone with no word why: listed (once), never changed.
   const held = plan.held.filter((x) => !x.seen);
   for (const x of held) log.push({ id: `${x.key}|held|${now}`, key: x.key, kind: "held", at: now, day: x.day, caseText: x.hg.caseName, caseNumber: x.hg.caseNumber || "", url: hearingLib.ecourtUrlOf(x.hg), motion: x.hg.motion, reason: x.reason, status: x.status, newDay: x.newDay, sheet: x.hg.sheet, row: x.hg.row, caseName: x.hg.caseName, date: x.hg.date });
-  if (held.length) { await calLogSave(); calNotify("Check the hearings sheet", held.map((x) => calLib.changeText({ ...x, kind: "held" }).text)); }
+  if (held.length) { await calLogSave(); calNotify("Check the hearings sheet", held.filter((x) => calLib.isFlagged(x, through)).map((x) => calLib.changeText({ ...x, kind: "held" }).text)); }
   // A new day's row already in the sheet, tied to the day its hearing moved
   // from: nothing to write unless a note goes with it.
   const ties = plan.carries.filter((c) => !c.note), noteCarries = plan.carries.filter((c) => c.note);
@@ -3512,17 +3516,17 @@ async function syncCalendar(sheet, briefing, now) {
       const a = plan.adds.find((x) => x.key === p.key);
       const e = { id: `${p.key}|added|${now}`, key: p.key, kind: "added", at: now, day: a.day, caseText: a.caseText, caseNumber: a.caseNumber || "", url: a.url || "", motion: a.motion, movedFrom: a.movedFrom || "", carried: !!a.movedFrom, note: noted.has(p.key) ? a.note : "", sheet: p.sheet, row: p.row, caseName: p.caseName, date: p.date };
       log.push(e);
-      lines.push(calLib.changeText(e).text);
+      if (calLib.isFlagged(e, through)) lines.push(calLib.changeText(e).text);
     }
     for (const o of offs) {
       const e = { id: `${o.key}|off|${now}`, key: o.key, kind: "off", at: now, day: o.day, caseText: o.hg.caseName, caseNumber: o.hg.caseNumber || "", url: hearingLib.ecourtUrlOf(o.hg), motion: o.hg.motion, reason: o.reason, status: o.status, newDay: o.newDay, sheet: o.hg.sheet, row: o.hg.row, caseName: o.hg.caseName, date: o.hg.date };
       log.push(e);
-      lines.push(calLib.changeText(e).text);
+      if (calLib.isFlagged(e, through)) lines.push(calLib.changeText(e).text);
     }
     for (const c of carried) {
       const e = { id: `${c.key}|carried|${now}`, key: c.key, kind: "carried", at: now, day: c.day, caseText: c.hg.caseName, caseNumber: c.hg.caseNumber || "", url: hearingLib.ecourtUrlOf(c.hg), motion: c.hg.motion, movedFrom: c.movedFrom, note: c.note, sheet: c.hg.sheet, row: c.hg.row, caseName: c.hg.caseName, date: c.hg.date };
       log.push(e);
-      lines.push(calLib.changeText(e).text);
+      if (calLib.isFlagged(e, through)) lines.push(calLib.changeText(e).text);
     }
     await calLogSave();
     sheetSeen = null;
@@ -3644,7 +3648,12 @@ function renderCalendarChanges(box, sheet, briefing, now) {
   // in Excel) is no longer a conflict (the owner, 2026-11-24: "if I then click
   // off calendar, that should remove it from calendar changes as there is no
   // longer a conflict"); taken back on calendar, it is listed again.
-  const log = (calLog || []).filter((e) => !e.cleared && !e.resolved && (e.kind === "held" ? !e.undone && (rowOf(e) || {}).mark !== "off" : now - e.at < CAL_SHOWN_MS));
+  // Only what falls in the next three court days, or three past the latest
+  // finished day (the owner, 2026-12-28); a change further out is in the sheet
+  // all the same, and one to check is listed once its day comes that near.
+  const through = calLib ? calLib.flagThrough(sheet.hearings, calLog, now) : Infinity;
+  const near = (e) => !calLib || calLib.isFlagged(e, through);
+  const log = (calLog || []).filter((e) => !e.cleared && !e.resolved && near(e) && (e.kind === "held" ? !e.undone && (rowOf(e) || {}).mark !== "off" : now - e.at < CAL_SHOWN_MS));
   const cal = briefing && !briefing.none ? briefing.calendar : null;
   const issues = [];
   if (calState.waiting && calState.why === "leave") issues.push({ text: `${calState.waiting} calendar change${calState.waiting === 1 ? "" : "s"} for ${sheet.name} waiting for your leave to write it.`, action: "Allow" });
@@ -3687,7 +3696,7 @@ function renderCalendarChanges(box, sheet, briefing, now) {
     const when = document.createElement("span");
     when.className = "cal-when";
     when.textContent = `${shut ? "· " : ""}from eCourt, ${caseLib.whenText(cal.at, now)}`;
-    when.title = `E-Court Suite read the next ${cal.windowDays || 10} court days' agendas ${new Date(cal.at).toLocaleString()}; days it could not read change nothing.`;
+    when.title = `E-Court Suite read the next ${cal.windowDays || 10} court days' agendas ${new Date(cal.at).toLocaleString()}; days it could not read change nothing. Changes are listed here through ${new Date(through).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}; later ones are written into the sheet without being listed.`;
     head.appendChild(when);
   }
   if (log.length) {
