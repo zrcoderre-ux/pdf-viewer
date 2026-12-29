@@ -17,6 +17,7 @@ import {
   quadForRect, quadBox, markupEdge, arrowHead, lineRect, inkRect,
   uprightSize, FREETEXT_PAD, LINE_HEIGHT,
 } from "./annot-pdf.js";
+import { copyable } from "./comment-copy.js";
 import { layoutEdit, SUP_SCALE, SUP_RISE } from "./pdf-text-edit.js";
 
 // ── Tools ────────────────────────────────────────────────────────────────────
@@ -2023,6 +2024,7 @@ function onContextMenu(e) {
   if (a.type === "stamp") items.push({ label: "Change stamp text…", icon: "stamp", action: () => editStampLabel(a) });
   items.push({ label: a.contents ? "Edit comment" : "Add comment", icon: "message", action: () => openNotePopup(a.id) });
   if (a.quote) items.push({ label: "Copy text", icon: "copy", action: () => navigator.clipboard?.writeText(a.quote).catch(() => {}) });
+  if (host.copyComment && copyable(a)) items.push({ label: "Copy with page and comment", icon: "copy", action: () => host.copyComment(a) });
   if (a.quads) {
     items.push("-");
     for (const k of ["highlight", "underline", "strikeout"]) {
@@ -2055,14 +2057,20 @@ function duplicate(a) {
 
 // ── Comments panel ───────────────────────────────────────────────────────────
 
-/** Draw the Comments list into `listEl`, filtered by `query`. */
-export function renderComments(listEl, query = "") {
-  if (!listEl) return;
+/** The comments the list shows for `query`, in page order. */
+export function listed(query = "") {
   const q = query.trim().toLowerCase();
-  const items = [...annots.values()]
+  return [...annots.values()]
     .filter((a) => a.type !== "link" && a.type !== "textedit")
     .filter((a) => !q || [a.contents, a.text, a.quote, a.label, a.author, TYPE_LABEL[a.type]].some((v) => v && String(v).toLowerCase().includes(q)))
     .sort((a, b) => a.page - b.page || b.rect[3] - a.rect[3] || a.rect[0] - b.rect[0]);
+}
+
+/** Draw the Comments list into `listEl`, filtered by `query`. */
+export function renderComments(listEl, query = "") {
+  if (!listEl) return;
+  const q = query.trim();
+  const items = listed(query);
   listEl.textContent = "";
   if (!items.length) {
     const empty = document.createElement("div");

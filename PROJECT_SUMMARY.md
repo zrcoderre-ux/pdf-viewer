@@ -271,6 +271,7 @@ test-strike.mjs                      Browser test (Playwright, Chromium, an OPFS
 test-comments.mjs                    Browser test (Playwright, Chromium, an OPFS case folder): 💬 comments made, marked, saved faked, reopened, changed and deleted; PDF-Linker's block byte for byte; none on Combined Text.txt; skips without them
 test-redact-spread.mjs               Browser test (Chromium): a hand redaction mark spread over the document and the case folder, and Find standing clear of the Redact bar
 test-pdf-columns.html                Browser test: a name wrapped down a caption's column on PDF pages laid out by pdf.js (open over http)
+test-comment-copy.mjs                Copying the comments: the text, and in Chromium the panel button and the right-click menu
 test-annot-pdf.mjs                   Node-runnable comment round trips (write, save, read back, edit, flatten) + page tools
 test-pdf-crypt.mjs                   Node-runnable cipher vectors + protect/open round trips (+ pikepdf interop when installed)
 test-textlayout.mjs                  Node-runnable page reading, Word/text export, Compare diff, Find matching, zip
@@ -337,6 +338,7 @@ viewer/highlights.js                 Selection, markup from a selection, box sel
 viewer/icons.js                      SVG icon set + [data-icon] hydration
 viewer/ui.js                         Menus, context menus, toasts, dialogs
 viewer/annotations.js                Comment model on screen: tools, drawing, selection, editing, undo, comments list
+viewer/comment-copy.js               The comments written out to paste: PDF name, page and lines, passage, comment (test-comment-copy.mjs)
 viewer/annot-pdf.js                  Comment model <-> PDF annotations; appearance streams; flatten (test-annot-pdf.mjs)
 viewer/features.js                   Document tools (applyEdit): password, pages, crop, numbering, sanitize, flatten, export, compress, compare, properties, presentation
 viewer/pdf-crypt.js                  Standard security handler: open RC4/AES, protect AES-256 (test-pdf-crypt.mjs)

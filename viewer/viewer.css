@@ -787,6 +787,7 @@ body.thumbs-open #thumb-resize { display: block; }
 /* Comments list */
 .comments-tools { padding: 10px 10px 6px; position: sticky; top: 0; background: var(--c-panel); z-index: 1; }
 .comments-tools input { width: 100%; }
+#comments-copy { width: 100%; margin-top: 6px; }
 #comments-list { padding: 4px 10px 20px; display: flex; flex-direction: column; gap: 6px; }
 .comment-page-label {
   margin: 10px 2px 2px;

@@ -222,6 +222,20 @@ must not draw the annotations the model owns, or they would show twice:
 pages render with `AnnotationMode.ENABLE_STORAGE` and every owned id is set
 `{ noView: true, noPrint: true }` in `pdfDoc.annotationStorage`.
 
+**Copying the comments** (`viewer/comment-copy.js`, pure; "Copying the
+comments" in `viewer.js`; owner, 2026-12-29: the highlighted portion, the
+comment, the PDF's name, "and the page number and lines"). The Comments
+panel's button copies what the list shows, so a search narrows it; a
+comment's right-click menu copies that one. The page and lines are
+`lineLocator`'s, as a copy with citation gives them (the printed page, with
+the PDF's own beside it where they differ), never paragraph numbers. The
+words are read off the text layer under the quads (`textUnder`): the kept
+`quote` is cut at 500 characters, is the whole selection on both pages of one
+across a page break, and is missing on a markup another program or PDF-Linker
+made. `passageOf` keeps the quote where the two agree. A plain highlight is
+copied without a comment; a drawing or stamp only where it carries one. It
+covers the open PDF, not the case folder. Test: `test-comment-copy.mjs`.
+
 **Resize pages** (`resizeDialog`; `pdf-edit.js` `resizePages`, `resizePlan`,
 `pageBoxes`, `moveDestinations`). Asked for after an e-filing portal refused
 a page "exceeds the maximum size of 18 inches X 18 inches". It scales, never
