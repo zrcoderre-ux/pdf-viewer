@@ -852,16 +852,25 @@ body.dragging #empty .empty-inner { border-color: var(--accent); }
 body.printing .tpage.swapped .page-body { display: block; }
 body.printing .tpage.swapped .pdf-inline { display: none; }
 /* A raw page the same way: the file's text stands where the page's was. One
-   fixed-pitch column, wrapping off, exactly as a plain text editor opens it;
-   a line longer than the sheet is scrolled to, not cut. */
+   fixed-pitch column, wrapping off, exactly as a plain text editor opens it.
+   The sheet runs on to the right as far as its longest line, out past the
+   page's own width, so the window's one sideways bar reaches all of it. (The
+   text had a bar of its own at the page's foot, off the screen on a long
+   page, while the bar in view stopped at the paper's edge.) The page keeps
+   its width, so no other page moves. */
 .tpage.raw .page-body, .tpage.raw .link-layer { display: none; }
-.raw-sheet { background: #fafaf8; color: #111; padding: 6px 24px 18px; }
+.tpage.raw .page-inner { overflow: visible; }
+.raw-sheet {
+  background: #fafaf8; color: #111; padding: 6px 24px 18px; box-sizing: border-box; width: max-content; min-width: 100%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
 .raw-sheet .raw-tag {
   font: 11px/1.4 "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   color: #666; text-align: right; padding-bottom: 6px; user-select: none;
+  width: calc(var(--reader-width-eff) - 48px); /* the paper's, not the longest line's */
 }
 .raw-sheet .raw-text {
-  margin: 0; overflow-x: auto; white-space: pre; tab-size: 8; user-select: text;
+  margin: 0; white-space: pre; tab-size: 8; user-select: text;
   font: calc(var(--reader-size-eff) * 0.84)/1.45 "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 /* Under ✎ Edit the file's text takes typing; its header is PDF-Linker's and does not. */
@@ -1419,7 +1428,9 @@ body.flag-mode .page-body ::selection { background-color: rgba(244, 67, 54, 0.38
      was told a print was coming (body.printing does the same on screen). */
   .tpage.swapped .page-body { display: block; }
   .pdf-inline { display: none !important; }
-  .raw-sheet .raw-text { overflow: visible; white-space: pre-wrap; }
+  .raw-sheet { width: auto; box-shadow: none; }
+  .raw-sheet .raw-tag { width: auto; }
+  .raw-sheet .raw-text { white-space: pre-wrap; }
   .raw-sheet, .raw-sheet .raw-leak { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .link-layer { display: none; }
   .page-body:focus { box-shadow: none; }

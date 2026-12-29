@@ -2259,6 +2259,19 @@ the plan's key counts (`__noIndentSig`). `test-half-lines.mjs` section 3: a
 line the PDF indents, one Backspace to the margin on its own number, a second
 up to the half line, Ctrl+Z indented again.
 
+**One sideways bar for a raw page.** The owner: "The horizontal scroll bar
+doesn't work properly in Raw view. It doesn't allow you to cover the entire
+document." The `pre` scrolled its own long lines, with its bar at the page's
+foot (off the screen on a long page), while the bar in view was the stage's
+and stopped at the paper's edge. Now `.raw-sheet` is as wide as its longest
+line (`max-content`) and runs out past the page's right edge
+(`.tpage.raw .page-inner` does not clip), so the stage's bar reaches all of
+it. The `.tpage` keeps its width, so no other page moves. `holdSideways`
+measures the stage by `#pages`, not by all it scrolls to (`sidewaysWidth`):
+by `scrollWidth`, the first scroll after ⇄ Raw jumped to the middle of the
+long lines. On paper the sheet is the page's width and wraps, as before.
+Tested in `test-raw-edit.mjs`, 6.
+
 **Typing into ⇄ Raw.** Under ✎ Edit the `pre.raw-text` is
 `contenteditable="plaintext-only"` (set in `setRaw` and by `setEditing`); the
 head (banner, header line) is a `span.raw-head` with `contenteditable=false`,

@@ -29102,24 +29102,30 @@ pdfPane.addEventListener("scroll", () => { syncScroll("pdf"); noteSideways(pdfPa
 // content is — centred until the reader scrolls it sideways — and whenever the
 // width changes it is put back there. Only a sideways scroll made while the
 // widths stood still is the reader's, and moves the remembered middle.
+//
+// The text column's width is its PAGES', not all it scrolls to: a page shown
+// ⇄ Raw runs on to the right as far as its longest line, and measured with
+// that the middle of the column would be out in the blank beside the pages,
+// and the first scroll after ⇄ Raw would jump there.
 const sideways = new Map(); // box → { mid, w, cw }
+const sidewaysWidth = (box) => (box === stageEl ? Math.max(pagesEl.offsetWidth, box.clientWidth) : box.scrollWidth);
 function sidewaysOf(box) {
-  if (!sideways.has(box)) sideways.set(box, { mid: 0.5, w: box.scrollWidth, cw: box.clientWidth });
+  if (!sideways.has(box)) sideways.set(box, { mid: 0.5, w: sidewaysWidth(box), cw: box.clientWidth });
   return sideways.get(box);
 }
 /** A scroll: where the widths have not moved, a sideways one is the reader's. */
 function noteSideways(box) {
   const s = sidewaysOf(box);
-  if (box.scrollWidth !== s.w || box.clientWidth !== s.cw) { holdSideways(box); return; }
-  if (s.w > s.cw) s.mid = (box.scrollLeft + s.cw / 2) / s.w;
+  if (sidewaysWidth(box) !== s.w || box.clientWidth !== s.cw) { holdSideways(box); return; }
+  if (s.w > 0) s.mid = (box.scrollLeft + s.cw / 2) / s.w;
 }
 /** Put the column's middle back where it was, at whatever width it has now. */
 function holdSideways(box) {
   const s = sidewaysOf(box);
-  const w = box.scrollWidth, cw = box.clientWidth;
+  const w = sidewaysWidth(box), cw = box.clientWidth, far = box.scrollWidth - cw;
   s.w = w; s.cw = cw;
-  if (w <= cw) return; // it all fits: there is no sideways to hold
-  const want = Math.max(0, Math.min(w - cw, Math.round(s.mid * w - cw / 2)));
+  if (far <= 0) return; // it all fits: there is no sideways to hold
+  const want = Math.max(0, Math.min(far, Math.round(s.mid * w - cw / 2)));
   if (Math.abs(box.scrollLeft - want) > 1) box.scrollLeft = want;
 }
 if (typeof ResizeObserver !== "undefined") {
