@@ -348,8 +348,11 @@ and Home writes them into your hearings sheet:
   calendar, there or on its own row, takes it off the list: there is no
   longer anything to check.
 
-Nothing changes silently. Every change is listed in **Calendar changes** at
-the top of Hearings. The panel starts folded to one line that says how many
+Changes near at hand are flagged: those within the next three court days, or
+within three court days of the latest day you have finished (every hearing on
+it Done or off calendar) when you are further ahead. They are listed in
+**Calendar changes** at the top of Hearings and in a notification. A change
+further out is still written into the sheet, but not listed or announced. The panel starts folded to one line that says how many
 changes it holds and when eCourt was read; click the line to open it, and it
 stays open until you fold it again. A hearing to check, and changes waiting
 to be written or refused, always show under the line, since they need you.
