@@ -5453,7 +5453,7 @@ function renderDocList() {
 // both PDF mode and Text mode. This would change the order in which they are
 // displayed and when they appear when using continuous scroll. These
 // preferences should outlast the current session." The Documents list's rows
-// and PDF mode's ⇅ list are dragged, or moved with their ↑ ↓; the order is
+// and PDF mode's list of PDFs are dragged, or moved with their ↑ ↓; the order is
 // the one folderDocs and folderPdfs are held in, which the list, ‹ ›, the
 // reel and PDF mode's scrolling on all follow. A move in one list is carried
 // to the other (doc-order.js, carryOrder, through pdfForName/exportForName),
@@ -29687,13 +29687,6 @@ function pmTakeList({ sameFolder = false } = {}) {
   }
   pmList = list.slice();
   pmListOf = list;
-  pmPick.innerHTML = "";
-  pmList.forEach((p, i) => {
-    const o = document.createElement("option");
-    o.value = String(i);
-    o.textContent = pmLabel(p.name);
-    pmPick.appendChild(o);
-  });
   pmRenderOrder();
   return true;
 }
@@ -29715,52 +29708,97 @@ function pmRenamed(oldPdf, newPdf) {
   pmSyncBar();
 }
 /**
- * PDF mode's ⇅: the folder's PDFs in a list under the bar, dragged or moved
- * with ↑ ↓ (THE FOLDER'S ORDER). A click on a name opens that PDF. Shown only
- * where the PDFs stepped through are the folder's own.
+ * PDF mode's one list of PDFs, under the button that names the PDF shown: a
+ * click on a name opens that PDF and closes the list; a drag, or ↑ ↓, sets the
+ * folder's order (THE FOLDER'S ORDER) and leaves it open. PDFs that are not
+ * the folder's own are listed to be picked, and not reordered.
  */
-const pmOrderBtn = $("pm-order");
+const pmPickName = $("pm-pick-name");
 const pmOrderPanel = $("pm-order-panel");
 // On the body: inside the bar it shared the bar's stacking, and the PDF's
 // frame stood over it.
-if (pmOrderPanel) document.body.appendChild(pmOrderPanel);
+document.body.appendChild(pmOrderPanel);
 function pmRenderOrder() {
-  if (pmOrderBtn) pmOrderBtn.hidden = !(folderPdfs.length > 1 && pdfModeList() === folderPdfs);
-  if (!pmOrderPanel || pmOrderPanel.hidden) return;
+  if (pmOrderPanel.hidden) return;
   const ul = pmOrderPanel.querySelector("ul");
+  const held = document.activeElement && ul.contains(document.activeElement) ? document.activeElement.closest("li").dataset.name : null;
+  const movable = folderPdfs.length > 1 && pdfModeList() === folderPdfs;
+  const list = movable ? folderPdfs : pmList;
+  pmOrderPanel.querySelector(".pm-order-hint").hidden = !movable;
   ul.innerHTML = "";
-  folderPdfs.forEach((p, i) => {
+  list.forEach((p) => {
     const li = document.createElement("li");
     const name = document.createElement("span");
     name.className = "pm-order-name";
-    name.textContent = pmLabel(p.name);
+    name.textContent = name.title = pmLabel(p.name);
     li.appendChild(name);
     li.dataset.name = p.name;
-    li.classList.toggle("current", pmList[pmAt] && pmList[pmAt].name === p.name);
-    li.addEventListener("click", () => { const k = pmList.findIndex((x) => x.name === p.name); if (k >= 0) pmShow(k); });
+    li.tabIndex = -1;
+    li.addEventListener("click", () => pmPickRow(p.name));
     ul.appendChild(li);
   });
-  DO.wireReorder(ul, { onMove: (from, to) => moveFolderPdf(from, to), label: (i) => pmLabel(folderPdfs[i].name) });
+  pmMarkRow();
+  if (movable) DO.wireReorder(ul, { onMove: (from, to) => moveFolderPdf(from, to), label: (i) => pmLabel(folderPdfs[i].name) });
+  if (held) pmFocusRow([...ul.children].find((li) => li.dataset.name === held));
+}
+function pmMarkRow() {
+  const shown = pmList[pmAt] && pmList[pmAt].name;
+  for (const li of pmOrderPanel.querySelectorAll("li")) {
+    li.classList.toggle("current", li.dataset.name === shown);
+    if (li.dataset.name === shown) li.setAttribute("aria-current", "true"); else li.removeAttribute("aria-current");
+  }
+}
+function pmFocusRow(li) {
+  if (!li) return;
+  li.focus({ preventScroll: true });
+  li.scrollIntoView({ block: "nearest" });
+}
+function pmPickRow(name) {
+  const k = pmList.findIndex((x) => x.name === name);
+  pmToggleOrder(false);
+  if (k >= 0 && k !== pmAt) pmShow(k);
 }
 function pmToggleOrder(open = pmOrderPanel.hidden) {
+  const held = pmOrderPanel.contains(document.activeElement);
   pmOrderPanel.hidden = !open;
-  pmOrderBtn.setAttribute("aria-expanded", String(open));
-  if (!open) return;
+  pmPick.setAttribute("aria-expanded", String(open));
+  if (!open) { if (held) pmPick.focus(); return; }
   pmRenderOrder();
   // On the page, under the button, so the bar's own box does not clip it.
-  const at = pmOrderBtn.getBoundingClientRect();
+  const at = pmPick.getBoundingClientRect();
   pmOrderPanel.style.top = `${Math.round(at.bottom + 4)}px`;
   pmOrderPanel.style.left = `${Math.round(Math.max(8, Math.min(at.left, window.innerWidth - pmOrderPanel.offsetWidth - 8)))}px`;
+  pmFocusRow(pmOrderPanel.querySelector("li.current") || pmOrderPanel.querySelector("li"));
 }
-if (pmOrderBtn) {
-  pmOrderBtn.addEventListener("click", (e) => { e.stopPropagation(); pmToggleOrder(); });
-  document.addEventListener("click", (e) => { if (!pmOrderPanel.hidden && !pmOrderPanel.contains(e.target) && e.target !== pmOrderBtn) pmToggleOrder(false); });
-  // Asked first: PDF mode's own key handling hands keys to the frame.
-  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pmOrderPanel.hidden) { e.preventDefault(); e.stopPropagation(); pmToggleOrder(false); } }, true);
-}
+pmPick.addEventListener("click", () => pmToggleOrder());
+document.addEventListener("click", (e) => { if (!pmOrderPanel.hidden && !pmOrderPanel.contains(e.target) && !pmPick.contains(e.target)) pmToggleOrder(false); });
+// A click on the PDF is its frame's and never reaches this page.
+window.addEventListener("blur", () => setTimeout(() => { const a = document.activeElement; if (!pmOrderPanel.hidden && a && a.tagName === "IFRAME") pmToggleOrder(false); }));
+// The keys a drop-down has: the arrows, Home and End, a name's first letter, Enter.
+pmOrderPanel.addEventListener("keydown", (e) => {
+  const rows = [...pmOrderPanel.querySelectorAll("li")];
+  const at = rows.indexOf(e.target.closest("li"));
+  if (at < 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+  let to = null;
+  if (e.key === "ArrowDown") to = rows[Math.min(rows.length - 1, at + 1)];
+  else if (e.key === "ArrowUp") to = rows[Math.max(0, at - 1)];
+  else if (e.key === "Home") to = rows[0];
+  else if (e.key === "End") to = rows[rows.length - 1];
+  else if (e.key === "Enter" || e.key === " ") {
+    if (e.target !== rows[at]) return; // one of its ↑ ↓
+    e.preventDefault();
+    pmPickRow(rows[at].dataset.name);
+    return;
+  } else if (e.key.length === 1) {
+    const c = e.key.toLowerCase();
+    to = [...rows.slice(at + 1), ...rows.slice(0, at + 1)].find((r) => pmLabel(r.dataset.name).toLowerCase().startsWith(c));
+  } else return;
+  e.preventDefault();
+  pmFocusRow(to);
+});
 function pmSyncBar() {
-  if (pmOrderPanel && !pmOrderPanel.hidden) for (const li of pmOrderPanel.querySelectorAll("li")) li.classList.toggle("current", pmList[pmAt] && pmList[pmAt].name === li.dataset.name);
-  pmPick.value = String(pmAt);
+  pmMarkRow();
+  pmPickName.textContent = pmList[pmAt] ? pmLabel(pmList[pmAt].name) : "";
   pmPrevBtn.disabled = pmAt <= 0;
   pmNextBtn.disabled = pmAt >= pmList.length - 1;
   pmWhereEl.textContent = pmList.length ? `${pmAt + 1} of ${pmList.length}` : "";
@@ -29945,8 +29983,8 @@ function pmEdgeHint(dir, name = "") {
 function pmKey(e) {
   if (e.ctrlKey && e.shiftKey && !e.altKey && (e.key === "M" || e.key === "m")) { togglePdfMode(); return true; }
   if (!pdfModeOn) return false;
-  // ⇅'s list closes on Escape wherever the keys are, the PDF's frame too.
-  if (e.key === "Escape" && pmOrderPanel && !pmOrderPanel.hidden) { pmToggleOrder(false); return true; }
+  // The list of PDFs closes on Escape wherever the keys are, the PDF's frame too.
+  if (e.key === "Escape" && !pmOrderPanel.hidden) { pmToggleOrder(false); return true; }
   if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "PageDown" || e.key === "PageUp")) {
     pmShow(pmAt + (e.key === "PageDown" ? 1 : -1), e.key === "PageDown" ? { page: 1 } : {});
     return true;
@@ -30085,6 +30123,7 @@ async function exitPdfMode() {
   pmSumSeq++;
   document.body.classList.remove("pdf-mode");
   pmStage.hidden = true;
+  pmToggleOrder(false);
   pmControls.hidden = true;
   pmEdgeHint(0);
   pdfModeBtn.setAttribute("aria-pressed", "false");
@@ -30221,13 +30260,12 @@ const pdfModeTitle = pdfModeBtn.title;
 pdfModeBtn.addEventListener("click", togglePdfMode);
 pmPrevBtn.addEventListener("click", () => pmShow(pmAt - 1));
 pmNextBtn.addEventListener("click", () => pmShow(pmAt + 1));
-pmPick.addEventListener("change", () => pmShow(Number(pmPick.value)));
 // The reader's own keys stand down in PDF mode: they work on the text, which
 // is not on the screen. Focus is given back to the viewer instead.
 window.addEventListener("keydown", (e) => {
   if (pmKey(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (!pdfModeOn) return;
-  if (e.target && e.target.closest && e.target.closest("#pm-controls, #pdf-mode-btn, .pdf-split-pick") && !e.ctrlKey && !e.metaKey && !e.altKey) return;
+  if (e.target && e.target.closest && e.target.closest("#pm-controls, #pm-order-panel, #pdf-mode-btn, .pdf-split-pick") && !e.ctrlKey && !e.metaKey && !e.altKey) return;
   e.stopImmediatePropagation();
   if (e.ctrlKey || e.metaKey) e.preventDefault();
   try { const w = pmWin(); if (w) w.focus(); } catch { /* ok */ }

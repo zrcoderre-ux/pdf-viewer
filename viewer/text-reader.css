@@ -1466,7 +1466,9 @@ body.pdf-mode :is(#tools-menu, #ss-panel, #dupe-pop, #cited-pop, #fee-pop, #obj-
 body.pdf-mode #statusbar { display: none; }
 .pm-controls { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .pm-controls[hidden] { display: none; }
-#pm-pick { max-width: 42vw; }
+/* The PDF shown, and the list it opens (pmToggleOrder). */
+.pm-pick { display: inline-flex; align-items: center; gap: 6px; max-width: 42vw; }
+.pm-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pm-where { font-size: 12px; opacity: 0.8; white-space: nowrap; }
 /* The case folder's name in PDF mode (pmFolderShow). */
 .pm-folder { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; margin-right: 6px; }
@@ -1482,7 +1484,7 @@ body.pdf-mode #statusbar { display: none; }
 /* THE FOLDER'S ORDER (text-reader.js; doc-order.js): a document row is
    dragged, or moved with its ↑ ↓, which show on hover or focus. Where it will
    land is marked by a line above or below the row under the pointer. */
-#docs-list li.reorderable, .pm-order-panel li.reorderable { cursor: grab; }
+#docs-list li.reorderable { cursor: grab; }
 #docs-list li.dragging, .pm-order-panel li.dragging { opacity: 0.45; }
 #docs-list li.drop-before, .pm-order-panel li.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 #docs-list li.drop-after, .pm-order-panel li.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
@@ -1495,10 +1497,13 @@ li:hover > .reorder-btns, li:focus-within > .reorder-btns, .pm-order-panel .reor
 #docs-list li.reorderable.ready::after { order: 4; margin-left: 6px; }
 .pm-order-panel { position: fixed; z-index: 60; width: min(460px, 90vw); max-height: 60vh; overflow: auto; padding: 8px; border: 1px solid var(--btn-border); border-radius: 8px; background: var(--chrome); color: var(--text); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); }
 .pm-order-panel[hidden] { display: none; }
+.pm-order-hint[hidden] { display: none; }
 .pm-order-hint { margin: 0 4px 6px; font-size: 12px; color: var(--text-muted); }
 .pm-order-panel ul { list-style: none; margin: 0; padding: 0; }
 .pm-order-panel li { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px; font-size: 13px; }
+.pm-order-panel li { cursor: pointer; }
 .pm-order-panel li:hover { background: var(--btn); }
+.pm-order-panel li:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pm-order-panel li.current { background: var(--accent); color: #fff; }
 .pm-order-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

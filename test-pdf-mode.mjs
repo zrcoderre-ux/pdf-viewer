@@ -163,7 +163,7 @@ async function run() {
     check("…at the page being read", await fa.evaluate(() => window.__pdfViewerSource().page), 2);
     check("…holding the folder's own file to save to", await fa.evaluate(() => window.__pdfViewerSource().handle && window.__pdfViewerSource().handle.name), "A Decl.pdf");
     check("…with the viewer's tools (the tools rail is there)", await fa.evaluate(() => !!document.querySelector("#tools-rail, .tools-rail, #rail")), true);
-    check("the switcher lists the folder's PDFs", await page.evaluate(() => [...document.querySelectorAll("#pm-pick option")].map((o) => o.textContent)), ["A Decl", "B Letter"]);
+    check("the switcher lists the folder's PDFs", await page.evaluate(() => { const b = document.getElementById("pm-pick"); b.click(); const out = [...document.querySelectorAll("#pm-order-panel .pm-order-name")].map((o) => o.textContent); b.click(); return out; }), ["A Decl", "B Letter"]);
     check("…and says where it is", await page.evaluate(() => document.getElementById("pm-where").textContent), "1 of 2");
     // The owner (2026-11-20): "I should be able to see the case folder name in pdf mode".
     check("…and the case folder's name, first in its controls", await page.evaluate(() => { const f = document.getElementById("pm-folder"); return [!f.hidden && getComputedStyle(f).display !== "none", f.textContent === "📁 " + window.__textReaderSource().dir.name]; }), [true, true]);
@@ -172,7 +172,7 @@ async function run() {
     console.log("2. ‹ › step between the PDFs, each kept open");
     await page.click("#pm-next");
     await waitShown(page, "B Letter.pdf", 2);
-    check("› shows the next PDF", await page.evaluate(() => document.getElementById("pm-pick").value), "1");
+    check("› shows the next PDF", await page.evaluate(() => document.getElementById("pm-pick-name").textContent), "B Letter");
     await page.click("#pm-prev");
     fa = await waitShown(page, "A Decl.pdf", 3);
     check("‹ comes back to the first, where it was left", await fa.evaluate(() => window.__pdfViewerSource().page), 2);

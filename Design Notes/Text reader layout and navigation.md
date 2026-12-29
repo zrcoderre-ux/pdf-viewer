@@ -1399,10 +1399,10 @@ with a drag and drop and up and down arrows in pdf viewer for both PDF mode
 and Text mode. This would change the order in which they are displayed and
 when they appear when using continuous scroll. These preferences should
 outlast the current session." The order is the one `folderDocs` (the
-Documents list, ‹ › and the reel) and `folderPdfs` (PDF mode's switcher, ‹ ›,
+Documents list, ‹ › and the reel) and `folderPdfs` (PDF mode's list, ‹ ›,
 scrolling on and auto-scroll) are held in, so everything that walked them by
 name walks them in the order set. Each Documents row is draggable and has ↑ ↓
-(shown on hover or focus); PDF mode's ⇅ beside the switcher opens the same
+(shown on hover or focus); the button naming PDF mode's PDF opens the same
 list of PDFs, placed on the body (inside the bar, the PDF's frame stood over
 it), closed by Escape whether the keys are in the reader or the frame
 (`pmKey`). A move in one list is carried to the other (`carryOrder`, through
@@ -1420,6 +1420,18 @@ folder (`stateFolder`) in localStorage (`textReader.docOrder`, the last 60
 folders) and applied as the folder is read (`applyOrder`): a name the folder
 no longer has is dropped, a document the order does not name (a new filing)
 goes after the ones it does, in name order.
+
+**One list of PDFs in PDF mode** (`pmToggleOrder`, `pmRenderOrder`,
+`pmPickRow`). The owner, 2026-12-28: "The current PDF selection tab is
+redundant with the pdf order tab. I can already use the re-order tab to select
+the pdf, So we can consolidate the two." The drop-down (`#pm-pick`, a select)
+and the ⇅ button beside it are one button, still `#pm-pick`, showing the PDF
+on screen. Its list opens a PDF on a click, and closes, as the drop-down did; a
+drag or ↑ ↓ reorders and leaves it open. It keeps a drop-down's keys: the
+arrows, Home, End, a name's first letter and Enter. A click on the PDF closes
+it, read off the window's blur since the click is the frame's own. PDFs that
+are not the folder's own (picked under ⇄ PDF pages…) are listed without the
+drag and ↑ ↓.
 
 **A reorder drag is no file drop** (`dragHasFiles` in `pwa/app-web.js`, the
 reader's own `body.dragging`; `test-drop-overlay.mjs`). The owner,
