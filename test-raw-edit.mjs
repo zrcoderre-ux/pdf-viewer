@@ -108,7 +108,7 @@ const A = [
 ].join("\n") + "\n";
 
 let srv = null, browser = null;
-async function newReader({ edit = true } = {}) {
+async function newReader({ edit = true, text = A } = {}) {
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const page = await context.newPage();
   const log = { errors: [], toasts: [] };
@@ -127,7 +127,7 @@ async function newReader({ edit = true } = {}) {
     await put(text, "A Complaint.txt", A);
     window.__case = dir;
     await window.__textReaderAdoptFolder(dir);
-  }, { CASE, A, keyBytes: Array.from(KEY_BYTES) });
+  }, { CASE, A: text, keyBytes: Array.from(KEY_BYTES) });
   await page.evaluate(() => { const t = document.getElementById("reel-toggle"); if (t && t.checked) { t.checked = false; t.dispatchEvent(new Event("change")); } });
   await page.evaluate((n) => window.__textReaderOpenDoc(n), "A Complaint.txt");
   await page.waitForFunction(() => document.querySelectorAll("#pages .tpage .page-body").length > 0);
@@ -280,6 +280,54 @@ async function run() {
         "====== Page 1 ======\nPlaintiff filed the complaint.\n\nThen a reply.\nTobias Wrenfield answered.\n====== Page 2 ======\nNothing else.\n");
       check("no page errors", r.log.errors, []);
       await r.close();
+    }
+    console.log("6. a line longer than the page: the window's sideways bar reaches its end");
+    {
+      // The text had a bar of its own at the page's foot, off the screen on a
+      // long page, and the bar in view stopped at the paper's edge.
+      const long = ["====== Page 1 ======", "Plaintiff " + "said so ".repeat(60) + "END.", "Short.", "====== Page 2 ======", "Nothing else."].join("\n") + "\n";
+      for (const zoom of [0, 4]) {
+        const at = zoom ? "zoomed past the window" : "at the size it opens at";
+        const r = await newReader({ edit: false, text: long });
+        const p = r.page;
+        for (let n = 0; n < zoom; n++) { await p.keyboard.press("Control+Equal"); await p.waitForTimeout(60); }
+        await p.waitForTimeout(400);
+        const look = () => p.evaluate(() => {
+          const st = document.getElementById("stage"), pages = document.querySelectorAll("#pages .tpage");
+          const pre = pages[0].querySelector(".raw-text");
+          let gap = null;
+          if (pre) {
+            const n = pre.lastChild, k = n.data.indexOf("END."), g = document.createRange();
+            g.setStart(n, k); g.setEnd(n, k + 4);
+            gap = Math.round(st.getBoundingClientRect().left + st.clientWidth - g.getBoundingClientRect().right);
+          }
+          return { x: Math.round(st.scrollLeft), over: st.scrollWidth > st.clientWidth + 1, own: pre ? pre.scrollWidth > pre.clientWidth + 1 : null, gap,
+            page2: Math.round(pages[1].getBoundingClientRect().left + st.scrollLeft) };
+        });
+        const to = async (x) => { await p.evaluate((x) => { document.getElementById("stage").scrollLeft = x; }, x); await p.waitForTimeout(250); };
+        const was = await look();
+        await toggleRaw(p, 0);
+        await p.waitForTimeout(400);
+        const on = await look();
+        check(`${at}: the page beside it has not moved, nor the scroll`, [on.page2, on.x], [was.page2, was.x]);
+        check("…the text has no second bar of its own", on.own, false);
+        await p.evaluate(() => { document.getElementById("stage").scrollTop += 5; });
+        await p.waitForTimeout(250);
+        check("…scrolling down does not move it sideways", (await look()).x, was.x);
+        await to(1e6);
+        const end = await look();
+        truthy("…scrolled to the end, the line's last word is in the window", end.gap >= 0 && end.gap < 80);
+        await p.setViewportSize({ width: 1300, height: 900 });
+        await p.waitForTimeout(400);
+        truthy("…and a window resized there does not send it back", (await look()).x > 1000);
+        await p.setViewportSize({ width: 1400, height: 900 });
+        await toggleRaw(p, 0);
+        await p.waitForTimeout(400);
+        const off = await look();
+        check("…back as text, the column is as wide as it was", [off.over, off.page2], [was.over, was.page2]);
+        check("no page errors", r.log.errors, []);
+        await r.close();
+      }
     }
   } finally {
     await browser.close();
