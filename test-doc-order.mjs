@@ -1,7 +1,7 @@
 // Tests for the case folder's order (viewer/doc-order.js; text-reader.js,
 // "THE FOLDER'S ORDER"): the documents of a case folder are rearranged by
-// drag and drop or by ↑ ↓, in the text's Documents list and in PDF mode's ⇅
-// list; a move in one is carried to the other; the continuous scroll (the
+// drag and drop or by ↑ ↓, in the text's Documents list and in PDF mode's
+// list of PDFs; a move in one is carried to the other; the continuous scroll (the
 // reel) and PDF mode's ‹ › read in that order; and the order is still there
 // when the folder is opened again in a new session.
 //
@@ -114,7 +114,10 @@ async function browserPart() {
       return page;
     };
     const listed = (page) => page.$$eval("#docs-list li", (lis) => lis.map((l) => l.dataset.name));
-    const picks = (page) => page.$$eval("#pm-pick option", (os) => os.map((o) => o.textContent));
+    const picks = (page) => page.$$eval("#pm-order-panel li .pm-order-name", (xs) => xs.map((x) => x.textContent));
+    const shown = (page) => page.evaluate(() => [document.getElementById("pm-pick-name").textContent, document.querySelector("#pm-order-panel li.current").dataset.name, document.getElementById("pm-where").textContent]);
+    const closed = (page) => page.evaluate(() => document.getElementById("pm-order-panel").hidden);
+    const frameUp = (page, name) => page.waitForFunction((n) => { const f = [...document.querySelectorAll("#pdf-mode iframe")].find((x) => !x.hidden); return !!f && f.title === n && f.contentDocument.querySelectorAll("#pages > .page-wrapper").length > 0 && document.activeElement === f; }, name, { timeout: 20000 });
     const dividers = (page) => page.$$eval("#pages > .reel-divider", (ds) => ds.map((d) => d.dataset.name));
 
     let page = await open();
@@ -171,24 +174,43 @@ async function browserPart() {
     check("a move with the reel on screen hangs it again in the new order", [await listed(page), await dividers(page)],
       [["Cedar Motion.txt", "Alder Decl.txt", "Birch Letter.txt"], ["Alder Decl.txt", "Birch Letter.txt"]]);
 
-    console.log("6. PDF mode follows, and its ⇅ list moves the text's too");
+    console.log("6. PDF mode follows, and its one list of PDFs opens them and moves the text's too");
     await page.waitForFunction(() => !document.getElementById("pdf-mode-btn").disabled, null, { timeout: 20000 });
     await page.click("#pdf-mode-btn");
-    await page.waitForFunction(() => document.querySelectorAll("#pm-pick option").length === 3, null, { timeout: 20000 });
-    check("its PDFs in the same order", await picks(page), ["Cedar Motion", "Alder Decl", "Birch Letter"]);
-    check("⇅ is offered", await page.evaluate(() => !document.getElementById("pm-order").hidden), true);
-    await page.click("#pm-order");
+    await frameUp(page, "Cedar Motion.pdf");
+    check("one control names the PDF shown; no second one beside it", await page.evaluate(() => [document.getElementById("pm-pick-name").textContent, !!document.querySelector("#pm-controls select, #pm-order")]), ["Cedar Motion", false]);
+    await page.click("#pm-pick");
     await page.waitForSelector("#pm-order-panel:not([hidden]) li", { timeout: 5000 });
     check("…its list, the PDFs in order", await page.$$eval("#pm-order-panel li .pm-order-name", (xs) => xs.map((x) => x.textContent)), ["Cedar Motion", "Alder Decl", "Birch Letter"]);
     await page.click("#pm-order-panel li:nth-child(3) .reorder-btn:nth-child(1)");
-    check("↑ in it moves the PDF, the switcher and the text's list with it",
-      [await page.$$eval("#pm-order-panel li .pm-order-name", (xs) => xs.map((x) => x.textContent)), await picks(page), await listed(page)],
-      [["Cedar Motion", "Birch Letter", "Alder Decl"], ["Cedar Motion", "Birch Letter", "Alder Decl"], ["Cedar Motion.txt", "Birch Letter.txt", "Alder Decl.txt"]]);
+    check("↑ in it moves the PDF and the text's list with it, the list left open",
+      [await picks(page), await listed(page)],
+      [["Cedar Motion", "Birch Letter", "Alder Decl"], ["Cedar Motion.txt", "Birch Letter.txt", "Alder Decl.txt"]]);
     await page.locator("#pm-order-panel li:nth-child(1)").dragTo(page.locator("#pm-order-panel li:nth-child(3)"), { targetPosition: { x: 40, y: 20 } });
     check("…and dragging in it too", await picks(page), ["Birch Letter", "Alder Decl", "Cedar Motion"]);
-    check("…the PDF shown stays the one shown", await page.evaluate(() => document.getElementById("pm-pick").selectedOptions[0].textContent), "Cedar Motion");
+    check("…the PDF shown stays the one shown", await shown(page), ["Cedar Motion", "Cedar Motion.pdf", "3 of 3"]);
     await page.keyboard.press("Escape");
-    check("Escape closes it", await page.evaluate(() => document.getElementById("pm-order-panel").hidden), true);
+    check("Escape closes it", await closed(page), true);
+    await page.click("#pm-pick");
+    await page.click("#pm-order-panel li:nth-child(2) .pm-order-name");
+    await frameUp(page, "Alder Decl.pdf");
+    check("a click on a name opens that PDF and closes the list", [await closed(page), await shown(page)], [true, ["Alder Decl", "Alder Decl.pdf", "2 of 3"]]);
+    await page.click("#pm-pick");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("b");
+    check("the keys walk the list: ↓, then a name's first letter", await page.evaluate(() => document.activeElement.dataset.name), "Birch Letter.pdf");
+    await page.keyboard.press("Enter");
+    await frameUp(page, "Birch Letter.pdf");
+    check("…and Enter opens the one held", [await closed(page), await shown(page)], [true, ["Birch Letter", "Birch Letter.pdf", "1 of 3"]]);
+    await page.click("#pm-pick");
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await page.mouse.click(300, 700);
+    await page.waitForFunction(() => document.getElementById("pm-order-panel").hidden, null, { timeout: 5000 });
+    check("a click on the PDF closes it", await closed(page), true);
+    await page.click("#pm-pick");
+    await page.keyboard.press("Control+Shift+M");
+    await page.waitForFunction(() => !document.body.classList.contains("pdf-mode"), null, { timeout: 10000 });
+    check("back to the text, the list goes too", await closed(page), true);
     const errs1 = page.__errors.slice();
     await page.close();
 

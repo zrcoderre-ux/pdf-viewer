@@ -309,7 +309,7 @@ async function run() {
       check("both renamed: the PDF as typed, the export in its pseudonyms", await names2(pg), { pdfs: ["Corwin Ashdale Reply Decl.pdf", "Exhibit Photo.pdf"], txt: ["Tobias Wrenfield Reply Decl.txt"] });
       check("…the viewer shows the new name", await label(f), "Corwin Ashdale Reply Decl");
       check("…its frame kept, under the new name, and the only one", await pg.evaluate(() => [...document.querySelectorAll("#pdf-mode iframe")].map((x) => x.title)), ["Corwin Ashdale Reply Decl.pdf"]);
-      check("…PDF mode's list has it", await pg.evaluate(() => { const s = document.getElementById("pm-pick"); return s.options[s.selectedIndex].textContent; }), "Corwin Ashdale Reply Decl");
+      check("…PDF mode's list has it", await pg.evaluate(() => document.getElementById("pm-pick-name").textContent), "Corwin Ashdale Reply Decl");
       check("…the viewer's handle followed the file", await f.evaluate(() => window.__pdfViewerSource().handle.name), "Corwin Ashdale Reply Decl.pdf");
       await f.evaluate(() => window.__pdfViewerSave()).catch(() => {});
       await pg.waitForTimeout(1500);
@@ -321,7 +321,7 @@ async function run() {
       console.log("10. a PDF no export pairs with: the viewer renames it alone");
       await pg.click("#pdf-mode-btn");
       await pg.waitForTimeout(1000);
-      await pg.evaluate(() => { const s = document.getElementById("pm-pick"); const i = [...s.options].findIndex((o) => o.textContent === "Exhibit Photo"); s.value = String(i); s.dispatchEvent(new Event("change")); });
+      await pg.evaluate(() => { document.getElementById("pm-pick").click(); [...document.querySelectorAll("#pm-order-panel li")].find((o) => o.dataset.name === "Exhibit Photo.pdf").click(); });
       await pg.waitForFunction(() => { const f = [...document.querySelectorAll("#pdf-mode iframe")].find((x) => !x.hidden); return f && f.title === "Exhibit Photo.pdf"; }, null, { timeout: 20000 });
       f = await frameOf("Exhibit Photo.pdf");
       await f.waitForFunction(() => document.querySelectorAll("#pages > .page-wrapper").length > 0, null, { timeout: 20000 });
