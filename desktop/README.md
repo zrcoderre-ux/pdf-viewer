@@ -36,7 +36,11 @@ sideways.
 Each citation you click takes a tab of its own over the pane, and one tab
 shows at a time; the others keep their page and place. Clicking a citation
 that is already open goes to its tab. **+** (Ctrl+T) opens a new one, Ctrl+Tab
-goes round them, and × or a middle click (Ctrl+W) closes one. Up to eight
+goes round them, and × or a middle click (Ctrl+W) closes one. **Minimize**
+(beside Close) gives the document the whole window and keeps every tab; the
+**Lexis** button then in the window's top strip brings them back, and so does
+clicking a citation. Opening a PDF side by side minimizes Lexis by itself.
+Up to eight
 citations opened at once (Open all) take a tab each; more go to Chrome.
 
 **Tools → Open Lexis links beside the page** turns this off, and links open in

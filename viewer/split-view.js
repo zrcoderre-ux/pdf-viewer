@@ -444,6 +444,8 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     if (frame && hasUnsaved() && !win.confirm(`“${label(shown && shown.name)}” has changes that are not saved. Show another PDF in its place anyway?`)) return false;
     if (!frame) makeFrame();
     hideCard();
+    // PDF+'s window puts a Lexis pane away for it (desktop/lexis-shell.js).
+    try { win.top.dispatchEvent(new win.top.CustomEvent("pdf-side-by-side")); } catch { /* another site's page around it */ }
     endCompare();
     let w;
     try {
