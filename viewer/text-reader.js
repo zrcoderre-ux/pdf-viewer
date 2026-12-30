@@ -30653,7 +30653,44 @@ async function openRecordWindow(src, page) {
     return false;
   }
 }
-function closeRecordPop() { recordPop.hidden = true; recordPop.replaceChildren(); }
+function closeRecordPop() { recordPop.hidden = true; recordPop.replaceChildren(); clearInterval(recordFollow); }
+let recordFollow = 0;
+/** The viewers showing the folder's PDF `name`: a cite's window, PDF mode's own, the one beside it. */
+function viewersOf(name) {
+  const out = [];
+  const own = recordWindows.get(name);
+  if (own) out.push(own.win);
+  if (pdfModeOn && pmList[pmAt] && pmList[pmAt].name === name) out.push(pmWin());
+  if (pdfModeOn && pmSplit.isOpen() && pmSplitFolderPdf === name) out.push(pmSplit.win());
+  return out.filter(Boolean);
+}
+/**
+ * The box's "opens at PDF page" goes to the page turned to in the PDF chosen,
+ * wherever that is open (the owner, 2026-12-30: "should automatically update
+ * to that page (but still be manually overwritable)"). A page typed stands
+ * until the box is emptied, another PDF is chosen, or it is opened again. The
+ * page a viewer is on already is taken too, unless `kept` (this cite was
+ * corrected before) or it is the brief itself, standing at the cite.
+ */
+function followPage(pick, box, citing, kept) {
+  clearInterval(recordFollow);
+  const at = new Map(); // viewer → the page it was last on
+  let typed = false, fresh = !kept;
+  box.addEventListener("input", () => { typed = box.value !== ""; });
+  pick.addEventListener("change", () => { typed = false; fresh = true; at.clear(); box.value = ""; look(); });
+  const look = () => {
+    for (const w of pick.value ? viewersOf(pick.value) : []) {
+      let page = 0;
+      try { page = w.closed ? 0 : w.__pdfViewerVisiblePage(); } catch { /* loading, or gone */ }
+      if (!page || at.get(w) === page) continue;
+      const turned = at.has(w);
+      at.set(w, page);
+      if (!typed && (turned || (fresh && pick.value !== citing))) box.value = page;
+    }
+  };
+  look();
+  recordFollow = setInterval(() => { if (recordPop.hidden || !box.isConnected) clearInterval(recordFollow); else look(); }, 200);
+}
 /** The box that asks which PDF a cite's source is. `form`: a form named by hand, its words to edit. */
 function renderRecordPop(cite, dest, form = null) {
   if (!cited) return;
@@ -30737,7 +30774,12 @@ function renderRecordPop(cite, dest, form = null) {
     } else if (!exhibit && !form) row.append(citedEl("div", "cp-sub", `Give all the pages that are ${source} in that PDF (blank for the whole PDF), not the page of one cite.`));
     row.querySelector("button.primary").textContent = "Link";
     row.querySelector("button.primary").title = "Link these cites to that PDF, now and on every later opening";
+    clearInterval(recordFollow);
     slot.replaceChildren(row);
+    if (one) {
+      row.append(citedEl("div", "cp-sub", "Turn to the page in that PDF and its number is filled in here, or type it."));
+      followPage(row.querySelector(".cp-file"), row.querySelector(".cp-start"), cite.citing, !!kept);
+    }
     if (kept) {
       const undo = citedEl("button", "secondary", "Take this match back");
       undo.addEventListener("click", async () => { await setCitedMatch(key, null, one ? RC.citeName(cite) : source, (note, bad) => toast(note, { error: bad, ms: 6000 })); closeRecordPop(); });
