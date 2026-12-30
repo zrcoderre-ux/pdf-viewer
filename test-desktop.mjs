@@ -885,11 +885,13 @@ try {
     await until(() => viewer.evaluate(() => window.__pdfViewerHasUnsaved()));
     await app.evaluate(({ dialog }) => {
       globalThis.__unload = 0;
-      dialog.showMessageBoxSync = () => { globalThis.__unload++; return 1; }; // Cancel
+      dialog.showMessageBoxSync = (_w, o) => { globalThis.__unload++; globalThis.__unloadSaid = o; return 1; }; // Cancel
     });
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
     await sleep(1500);
     check("asked", await app.evaluate(() => globalThis.__unload), 1);
+    const box = await app.evaluate(() => globalThis.__unloadSaid || {});
+    truthy("…naming the document", /changes that are not saved:/.test(box.message) && /•  .*Exhibit B/.test(box.detail), JSON.stringify(box));
     check("…and Cancel kept the window open", await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1);
   }
 

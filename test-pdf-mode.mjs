@@ -319,6 +319,45 @@ async function run() {
     check("no page errors in the app", appErrors, []);
     await app.close();
 
+    console.log("9b. Save in PDF mode writes the flagged list too, and closing then asks nothing");
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+      const p = await ctx.newPage();
+      p.on("dialog", (d) => d.accept().catch(() => {}));
+      await p.goto(srv.base + "/viewer/text-reader.html");
+      await p.waitForFunction(() => !!window.__textReaderAdoptFolder && !!window.__textReaderOpenDoc);
+      await makeCase(p);
+      await p.evaluate(() => window.__textReaderOpenDoc("A Decl.txt"));
+      await p.waitForFunction(() => !document.getElementById("pdf-mode-btn").disabled, null, { timeout: 20000 });
+      await p.waitForTimeout(600);
+      await p.evaluate(() => {
+        const w = document.createTreeWalker(document.querySelector("#pages .page-body"), NodeFilter.SHOW_TEXT);
+        let n;
+        while ((n = w.nextNode())) {
+          const i = n.data.indexOf("declaration");
+          if (i < 0) continue;
+          const rg = document.createRange(); rg.setStart(n, i); rg.setEnd(n, i + 11);
+          const sel = document.getSelection(); sel.removeAllRanges(); sel.addRange(rg);
+          document.getElementById("flag-btn").click();
+          return;
+        }
+      });
+      await p.waitForTimeout(300);
+      await p.click("#pdf-mode-btn");
+      const f = await waitShown(p, "A Decl.pdf", 3);
+      const asks = () => p.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+      await f.evaluate(async () => { const X = await import(new URL("annotations.js", location.href).href); X.setBookmarkEdits({ titles: {}, gone: { 9: { was: "none" } } }); });
+      check("a flag and a PDF edit: both named", await p.evaluate(() => window.__textReaderUnsavedList()), ["A Decl.pdf", "The flagged and kept values (New Real Values.txt)"]);
+      check("…the shell is told of the PDF", await p.evaluate(() => window.__textReaderPdfUnsaved()), ["A Decl.pdf"]);
+      check("…and closing asks", await asks(), true);
+      check("the PDF's own Save", await f.evaluate(() => window.__pdfViewerSave()), true);
+      await p.waitForFunction(() => !window.__textReaderHasUnsaved(), null, { timeout: 5000 }).catch(() => {});
+      check("nothing left unsaved", await p.evaluate(() => window.__textReaderUnsavedList()), []);
+      check("…closing asks nothing", await asks(), false);
+      truthy("…and the flag is in the case folder's file", await p.evaluate(async (CASE) => /^declaration$/m.test(await (await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle(CASE)).getFileHandle("New Real Values.txt")).getFile()).text()), CASE));
+      await ctx.close();
+    }
+
     console.log("10. a case folder long done with, with no leaks, opens in PDF mode");
     // The clock is moved on in the page (__clockAhead), since a file of the
     // origin's private file system carries the time it was written.

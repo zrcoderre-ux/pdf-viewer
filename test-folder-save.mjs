@@ -614,6 +614,9 @@ async function nrvOf(page, name, { parent = "" } = {}) {
 }
 const linesOf = (text) => (text == null ? null : text.split("\n").filter((l) => l.trim() && !l.trim().startsWith("#")));
 
+/** Whether closing the page would ask. */
+const closingAsks = (page) => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+
 const cases = [];
 const test = (n, title, fn) => cases.push({ n, title, fn });
 
@@ -2662,8 +2665,9 @@ test(40, "a decided name the save cannot write: Save says so, and Re-run PDF-Lin
     await setReel(r.page, false);
     await adopt(r.page);
     await openDoc(r.page, "A Complaint.txt", { settle: 1500 });
-    await r.page.waitForFunction(() => window.__textReaderHasUnsaved(), null, { timeout: 10000 }).catch(() => {});
-    truthy("the decided name off the screen counts as owed", await hasUnsaved(r.page));
+    await r.page.waitForFunction(() => /decided name/.test(document.getElementById("st-dirty").textContent), null, { timeout: 10000 }).catch(() => {});
+    truthy("the status bar counts the decided name off the screen", /decided name/.test(await stDirty(r.page)));
+    check("…but closing does not ask: the key holds an instruction for it, and no save writes it", await closingAsks(r.page), false);
     r.log.answer = () => true; // write the document not yet opened, if asked
     r.log.toasts.length = 0;
     await save(r.page);
@@ -2685,6 +2689,44 @@ test(40, "a decided name the save cannot write: Save says so, and Re-run PDF-Lin
     check("Re-run PDF-Linker: the word is go", q && q.state, "go");
     truthy("…not refused as unsaved", !r.log.toasts.some((t) => /^Not run:/.test(t)), JSON.stringify(r.log.toasts));
     truthy("…and it says the name is left for the run", r.log.toasts.some((t) => /left for the run to write/.test(t)), JSON.stringify(r.log.toasts));
+    check("no page errors", r.log.errors, []);
+  } finally { await r.close(); }
+});
+
+// ── 43. closing asks only about what a save would write ────────────────────
+// The owner (2026-12-30): "I seem to get a Some documents in this window have
+// changes that are not saved warning every time I close pdf+, even when I have
+// just saved." A name said to be faked that the save tried and could not write
+// was owed again after the save, and in every session after it.
+test(43, "a name the save tried and could not write does not ask at closing, until its document changes", async () => {
+  const r = await newReader({ presets: { [`textReader.settled.${CASE_ID}`]: ["Corwin Ashdale"] } });
+  try {
+    await writeFolder(r.page, { docs: { "A Complaint.txt": A, "D Proof of Service.txt": D }, root: {} });
+    await setReel(r.page, false);
+    await adopt(r.page);
+    await openDoc(r.page, "A Complaint.txt", { settle: 1500 });
+    await r.page.waitForFunction(() => window.__textReaderHasUnsaved(), null, { timeout: 10000 }).catch(() => {});
+    check("a decided name a save would write: closing asks", await closingAsks(r.page), true);
+    check("…and the list for PDF+'s box names it", await r.page.evaluate(() => window.__textReaderUnsavedList()), ["1 name you said to fake, not yet written in D Proof of Service"]);
+    // As a save that made no change in D leaves it.
+    const tried = await r.page.evaluate(() => window.__textReaderTriedUnwritten("Corwin Ashdale", "D Proof of Service.txt"));
+    truthy("the save's record made", tried);
+    check("tried and not written: closing does not ask", [await closingAsks(r.page), await r.page.evaluate(() => window.__textReaderUnsavedList())], [false, []]);
+    truthy("…the status bar still says so", /decided name/.test(await stDirty(r.page)));
+    await r.page.reload();
+    await r.page.waitForFunction(() => !!window.__textReaderAdoptFolder);
+    await r.page.evaluate(() => { window.__case = null; });
+    await adopt(r.page);
+    await openDoc(r.page, "A Complaint.txt", { settle: 3000 });
+    truthy("the next session: the status bar counts it", /decided name/.test(await stDirty(r.page)));
+    check("…and closing does not ask", await closingAsks(r.page), false);
+    await writeDisk(r.page, "D Proof of Service.txt", D + "Corwin Ashdale signed for them.\n");
+    await r.page.reload();
+    await r.page.waitForFunction(() => !!window.__textReaderAdoptFolder);
+    await r.page.evaluate(() => { window.__case = null; });
+    await adopt(r.page);
+    await openDoc(r.page, "A Complaint.txt", { settle: 3000 });
+    check("the document changed since: closing asks again", await closingAsks(r.page), true);
     check("no page errors", r.log.errors, []);
   } finally { await r.close(); }
 });

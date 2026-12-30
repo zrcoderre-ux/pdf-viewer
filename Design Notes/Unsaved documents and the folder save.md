@@ -373,6 +373,25 @@ walk on the document, its toast in front of the save's own
   owner asked for no prompt to save when nothing could be saved, and an
   undecided name is no work for a save, so only a decided one asks now.
 
+- **Closing asks only about what a save would write** (the owner, 2026-12-30:
+  the warning came "every time I close pdf+, even when I have just saved").
+  This narrows the two bullets above for the closing prompt: `hasUnsaved()`
+  counts `savableNames()`, not `decidedOwed()`. Left out are names whose key
+  row holds an instruction (`keyInstruction`), and names a save tried and left
+  (`noteUnwritten`, `textReader.unwritten.<folder>`), kept by name, document,
+  the sum of the document's text (`TD.textSum`) and the key's fake, so one is
+  asked about again once its document or its key row changes. The status bar,
+  the Save button and the save's own warning still count them.
+- **Save in PDF mode writes the decision files** (`pmSavedPdf`, on the
+  viewer's `pdfviewer:saved`): the flagged values and the LEAKS answers. The
+  exports' own edits are left to the reader's Save, which can have questions.
+- **PDF+'s closing box names what is unsaved.** The shell gathers
+  `__textReaderUnsavedList()` and the PDFs' names (`tabUnsavedList`) in its
+  `beforeunload` and sends them (`pdfplusNative.closingWith`) before main.js
+  shows the box (`will-prevent-unload`). Closing one reader tab now also asks
+  about PDFs edited in PDF mode (`__textReaderPdfUnsaved`), which it dropped
+  without a word.
+
 ### The journal and the marker
 
 A folder replace is one step of the history wherever its documents go:

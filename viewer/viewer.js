@@ -1833,6 +1833,7 @@ async function saveEditedPdf({ badLayer = null, said = "Saved" } = {}) {
       // and the rotation is in the pages. OCR'd pages follow their pages.
       await reloadEditedBytes(edited, rotated ? rotationPlan(pageRotation.deltas()) : null, { keepPlace: true });
       Annots.markSaved();
+      window.dispatchEvent(new Event("pdfviewer:saved")); // the text reader's PDF mode listens (pmSavedPdf)
       toast(said, { kind: "success", timeout: said === "Saved" ? undefined : 9000 });
     }
     statusEl.textContent = "";
@@ -7508,6 +7509,7 @@ async function saveRotationToFile(deltas) {
     // reset to zero).
     await reloadEditedBytes(out, rotationPlan(deltas), { keepPlace: true });
     Annots.markSaved();
+    window.dispatchEvent(new Event("pdfviewer:saved"));
     statusEl.textContent = "";
     toast("Rotation saved", { kind: "success" });
   } catch (e) {

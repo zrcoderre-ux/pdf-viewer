@@ -3292,6 +3292,13 @@ export function setTextFixed(list, entry, on) {
   if (have[at].sum === x.sum) return have;
   return have.map((e, k) => (k === at ? { ...e, sum: x.sum } : e));
 }
+/** A whole text's sum (FNV-1a over its UTF-16 units): whether a file still reads as it did. */
+export function textSum(text) {
+  let h = 2166136261;
+  const t = String(text == null ? "" : text);
+  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619) >>> 0;
+  return t.length + ":" + h.toString(16).padStart(8, "0");
+}
 /**
  * The page's text as a checksum: FNV-1a, 32 bits, over the UTF-8 bytes of its
  * lines up to the authorities trailer or the comments block (pageCut), joined by newlines — each line's trailing
