@@ -325,6 +325,7 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
       first = first || tab;
     }
     toFront(pane, first || pane.at);
+    tell(pane, { raise: true });         // a pane put away comes back for what was asked for
   }
 
   function close(win) {

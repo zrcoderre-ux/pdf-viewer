@@ -26,6 +26,8 @@
     reload: SVG('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'),
     find: SVG('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
     browser: SVG('<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'),
+    minimize: SVG('<path d="M5 19h14"/>'),
+    lexis: SVG('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M15 9h3M15 13h3"/>'),
     smaller: SVG('<path d="M5 12h14"/>'),
     larger: SVG('<path d="M5 12h14M12 5v14"/>'),
     close: SVG('<path d="M18 6 6 18M6 6l12 12"/>'),
@@ -88,7 +90,7 @@
       b.dataset.lexis = what;
       b.innerHTML = ICONS[what];
       if (word) b.appendChild(el("span", "lx-word", word));
-      b.addEventListener("click", () => (what === "find" ? openFind() : L.do({ what })));
+      b.addEventListener("click", () => (what === "find" ? openFind() : what === "minimize" ? minimize(true) : L.do({ what })));
       return b;
     };
     const back = btn("back", "Back (Alt+Left)"), forward = btn("forward", "Forward (Alt+Right)");
@@ -111,6 +113,7 @@
       btn("smaller", "Smaller (Ctrl and −, or Ctrl and the mouse wheel)"), actual, btn("larger", "Larger (Ctrl and +, or Ctrl and the mouse wheel)"),
       btn("find", "Find on this page (Ctrl+F)"),
       btn("browser", "Open this page in Chrome", "Open in Chrome"),
+      btn("minimize", "Minimize: the document takes the whole window, and Lexis keeps its tabs"),
       btn("close", "Close Lexis, every tab"));
     const hole = el("div", "lx-hole");
     // The tabs over the bar: one in front, the rest behind it with their pages.
@@ -166,13 +169,42 @@
     split.title = "Drag to make one side wider; double-click to halve";
     document.body.append(split, pane);
 
+    // Minimized: the pages stay as they are, out of sight, and a button in
+    // the window's strip brings them back.
+    let mini = false;
+    const chip = el("button", "strip-btn text");
+    chip.id = "lexis-restore";
+    chip.type = "button";
+    chip.hidden = true;
+    chip.innerHTML = ICONS.lexis;
+    const chipText = el("span");
+    chip.append(chipText);
+    chip.addEventListener("click", () => minimize(false));
+    const newWindow = document.getElementById("new-window");
+    if (newWindow) newWindow.before(chip); else document.getElementById("tabstrip").append(chip);
+    function minimize(on) {
+      mini = on;
+      place();
+      if (on) { try { document.querySelector("iframe.tab-view.active").focus(); } catch { /* no document */ } }
+    }
+    // A PDF opened side by side takes the half Lexis had (the owner,
+    // 2026-12-30: "that should minimize the open Lexis tab by default"): said
+    // by viewer/split-view.js, from the shell's own split or a tab's.
+    window.addEventListener("pdf-side-by-side", () => { if (open && !mini) minimize(true); });
+    function drawChip() {
+      chip.hidden = !(open && mini) || document.body.classList.contains("home-open");
+      const n = (state.tabs || []).length;
+      chipText.textContent = n > 1 ? `Lexis (${n})` : "Lexis";
+      chip.title = n > 1 ? `Show Lexis again, with its ${n} tabs` : "Show Lexis again";
+    }
+
     let open = false, front = 0, state = {}, dragging = false, sent = "";
 
     // ── the setting, and the pane without a link, in the strip's Tools menu ──
     const menu = document.getElementById("strip-tools-menu");
     if (menu) {
       const item = el("button", "link-btn");
-      item.innerHTML = SVG('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M15 9h3M15 13h3"/>');
+      item.innerHTML = ICONS.lexis;
       item.appendChild(el("span", "", "Lexis beside the page"));
       item.id = "lexis-open";
       item.setAttribute("role", "menuitem");
@@ -191,7 +223,7 @@
     }
 
     // ── where the page goes ──
-    const shownHere = () => open && !document.body.classList.contains("home-open");
+    const shownHere = () => open && !mini && !document.body.classList.contains("home-open");
     function covered(r) {
       for (const fx of [0.02, 0.25, 0.5, 0.75, 0.98]) for (const fy of [0.01, 0.1, 0.3, 0.5, 0.75, 0.99]) {
         const t = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
@@ -201,6 +233,7 @@
     }
     function place() {
       const on = shownHere();
+      drawChip();
       if (pane.hidden === on) {
         pane.hidden = split.hidden = !on;
         document.body.classList.toggle("lexis-on", on);
@@ -268,8 +301,9 @@
     });
 
     L.onState((s) => {
-      if (!s.open) { open = false; state = {}; if (!find.hidden) shutFind(); place(); return; }
+      if (!s.open) { open = mini = false; state = {}; if (!find.hidden) shutFind(); place(); return; }
       open = true;
+      if (s.raise) mini = false;
       if (s.tabs) {
         const at = (s.tabs.find((t) => t.front) || {}).id;
         if (front !== at && !find.hidden) shutFind();   // what is looked for is one page's

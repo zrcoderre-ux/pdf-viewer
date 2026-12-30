@@ -61,6 +61,15 @@ then comes forward; a link Lexis itself opens in a new tab gets one, behind
 where it was middle-clicked. Closing the last closes the pane. Tabs are not
 kept over a restart.
 
+**Minimize** (the owner, the same day: "temporarily hide it from taking up
+half the screen without closing it and its tabs") is the shell's alone: the
+pages are hidden, not told, so they keep running, and `#lexis-restore` in the
+strip brings them back. A link opened meanwhile does too (`raise`).
+A PDF opened side by side minimizes it ("that should minimize the open Lexis
+tab by default"): `split-view.js`'s `load` says `pdf-side-by-side` to the top
+window, whichever page holds the split. Not on the card alone, which may be
+cancelled; and closing the split does not bring Lexis back.
+
 ## Zoom, and a page wider than the pane
 
 The owner (2026-12-30), after trying it on the real site: the page "works, but
