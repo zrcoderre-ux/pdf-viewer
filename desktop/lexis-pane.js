@@ -29,6 +29,48 @@ const SAVEABLE = /\.(pdf|docx?|rtf|txt|xlsx?|csv|zip)$/i;
  *  browser, a tab each: the pane shows one page. */
 const TOGETHER_MS = 200;
 
+/** The steps Ctrl +, Ctrl −, Ctrl and the wheel, and the bar's buttons take. */
+const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+
+// A PAGE THAT CUTS ITSELF OFF. The owner (2026-12-30), of the real site: "it
+// doesn't let me … move a lateral or horizontal" scroll bar, and making the
+// pane wider "revealed the right side vertical scroll": Lexis was wider than
+// the pane and hid what did not fit, its own vertical bar with it, with no
+// sideways bar. Run in the page: a box as good as the whole page that hides
+// what runs past its side is let scroll sideways (`auto`); one taller than
+// the pane, whose bar would be far below, lets it out instead (`visible`),
+// for the page to scroll. Inside first, so the page is asked last. Undone
+// when the width changes, or when what was hidden fits.
+const LET_SCROLL = `(() => {
+  const MARK = "data-pdfplus-scroll", root = document.documentElement, body = document.body;
+  if (!body) return 0;
+  const W = innerWidth, H = innerHeight;
+  const undo = (e) => { e.style.removeProperty("overflow-x"); if (e.getAttribute(MARK) === "visible") e.style.removeProperty("overflow-y"); e.removeAttribute(MARK); };
+  const marked = [...document.querySelectorAll("[" + MARK + "]")];
+  if (window.__pdfplusWidth !== W) marked.forEach(undo);
+  else for (const e of marked) if (e.getAttribute(MARK) === "auto" && e.scrollWidth <= e.clientWidth + 1) undo(e);
+  window.__pdfplusWidth = W;
+  let n = 0;
+  const hides = (v) => v === "hidden" || v === "clip";
+  const look = (e, depth) => {
+    const cs = getComputedStyle(e);
+    // The body's overflow is the window's own where the root sets none.
+    const page = e === root || (e === body && getComputedStyle(root).overflowX === "visible");
+    const big = page || e === body || cs.display === "contents" || (e.clientWidth >= W * 0.6 && e.clientHeight >= H * 0.5);
+    if (!big) return;
+    if (depth < 14) for (const c of e.children) look(c, depth + 1);
+    if (e.hasAttribute(MARK) || !hides(cs.overflowX)) return;
+    if ((page ? root : e).scrollWidth <= (page ? root : e).clientWidth + 8) return;
+    const out = !page && e.clientHeight > H * 1.2 && (hides(cs.overflowY) || e.scrollHeight <= e.clientHeight + 1); // (a y left unset reads "auto" beside a hidden x)
+    e.style.setProperty("overflow-x", out ? "visible" : "auto", "important");
+    if (out) e.style.setProperty("overflow-y", "visible", "important");
+    e.setAttribute(MARK, out ? "visible" : "auto");
+    n++;
+  };
+  look(root, 0);
+  return n;
+})()`;
+
 function isLexisUrl(raw) {
   try {
     const u = new URL(String(raw));
@@ -42,11 +84,12 @@ function isLexisUrl(raw) {
  *   openInBrowser (url) → a link to the default browser, no question
  *   openElsewhere (url, win) → a link that is not Lexis's, asked about
  *   freeName      (dir, name) → a path not taken
- *   setting       { get(), set(on) }: whether Lexis links open in the pane
+ *   setting       { get(), set(on), zoom(), setZoom(z) }: whether Lexis links open
+ *                 in the pane, and its zoom, both kept
  */
 function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, freeName, setting }) {
   const { app, BrowserWindow, Menu, WebContentsView, clipboard, ipcMain, session } = electron;
-  const panes = new Map();   // window id → { win, view, error, note, zoom }
+  const panes = new Map();   // window id → { win, view, error, note, popups }
   const ready = new Map();   // window id → whether its shell can show the pane now
   let ses = null;
 
@@ -95,7 +138,7 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
     pane.win.webContents.send("pdfplus:lexis-state", {
       open: true, title: wc.getTitle(), url: wc.getURL(), loading: wc.isLoadingMainFrame(),
       back: wc.navigationHistory.canGoBack(), forward: wc.navigationHistory.canGoForward(),
-      error: pane.error, note: pane.note, ...more,
+      error: pane.error, note: pane.note, zoom: Math.round(zoomNow() * 100), ...more,
     });
   }
 
@@ -152,8 +195,8 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
       if (key === "F12") contents.toggleDevTools();
       else if (contents !== pane.view.webContents) did = false;
       else if (ctrl && /^f$/i.test(key)) { pane.win.webContents.focus(); tell(pane, { find: true }); }
-      else if (ctrl && (key === "=" || key === "+")) zoom(pane, 0.5);
-      else if (ctrl && key === "-") zoom(pane, -0.5);
+      else if (ctrl && (key === "=" || key === "+")) zoom(pane, 1);
+      else if (ctrl && (key === "-" || key === "_")) zoom(pane, -1);
       else if (ctrl && key === "0") zoom(pane, 0);
       else if (key === "F5" || (ctrl && /^r$/i.test(key))) contents.reload();
       else if (input.alt && key === "ArrowLeft") { if (h.canGoBack()) h.goBack(); }
@@ -163,9 +206,32 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
     });
   }
 
+  /** One step larger (1) or smaller (-1), or 100% (0); every pane takes it. */
+  function zoomNow() {
+    const z = Number(setting.zoom());
+    return z >= ZOOMS[0] && z <= ZOOMS[ZOOMS.length - 1] ? z : 1;
+  }
   function zoom(pane, by) {
-    pane.zoom = by ? Math.min(4, Math.max(-3, pane.zoom + by)) : 0;
-    pane.view.webContents.setZoomLevel(pane.zoom);
+    const now = zoomNow();
+    const next = by > 0 ? ZOOMS.find((z) => z > now + 0.001) : by < 0 ? [...ZOOMS].reverse().find((z) => z < now - 0.001) : 1;
+    if (next) setting.setZoom(next);
+    for (const p of panes.values()) fit(p);
+  }
+  // Chromium keeps a zoom for each host, and Lexis signs in on one and shows
+  // cases on another: the pane's is put back on every page.
+  function fit(pane) {
+    const wc = pane.view.webContents;
+    if (wc.isDestroyed()) return;
+    wc.setZoomFactor(zoomNow());
+    tell(pane);
+    letScroll(pane);
+  }
+  function letScroll(pane) {
+    clearTimeout(pane.looking);
+    pane.looking = setTimeout(() => {
+      const wc = pane.view.webContents;
+      if (!wc.isDestroyed() && isLexisUrl(wc.getURL())) wc.executeJavaScript(LET_SCROLL).catch(() => {});
+    }, 250);
   }
 
   // ---- the pane ----------------------------------------------------------------
@@ -176,13 +242,18 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
       const view = new WebContentsView({ webPreferences: {
         session: lexisSession(), sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: false,
       } });
-      pane = { win, view, error: "", note: "", zoom: 0, popups: new Set() };
+      pane = { win, view, error: "", note: "", popups: new Set() };
       panes.set(win.id, pane);
       const wc = view.webContents;
       guard(wc, pane);
       view.setVisible(false);              // until the shell says where it goes
       win.contentView.addChildView(view);
       for (const ev of ["did-start-loading", "did-stop-loading", "did-navigate", "did-navigate-in-page", "page-title-updated"]) wc.on(ev, () => tell(pane));
+      wc.on("did-navigate", () => fit(pane));
+      for (const ev of ["dom-ready", "did-stop-loading", "did-navigate-in-page"]) wc.on(ev, () => letScroll(pane));
+      // Lexis fills a page in after it has loaded, with no event for it.
+      pane.watch = setInterval(() => { if (view.getVisible()) letScroll(pane); }, 2000);
+      wc.on("zoom-changed", (_e, way) => zoom(pane, way === "in" ? 1 : -1)); // Ctrl and the wheel
       wc.on("did-start-navigation", (d) => { if (d.isMainFrame && !d.isSameDocument) { pane.error = ""; pane.note = ""; } });
       wc.on("did-fail-load", (_e, code, why, _url, top) => {
         if (!top || code === -3) return;   // -3: stopped, or another page asked for
@@ -200,6 +271,8 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
     const pane = panes.get(win.id);
     if (!pane) return;
     panes.delete(win.id);
+    clearInterval(pane.watch);
+    clearTimeout(pane.looking);
     for (const c of pane.popups) if (!c.isDestroyed()) { const w = BrowserWindow.fromWebContents(c); if (w) w.destroy(); }
     if (!win.isDestroyed()) {
       win.contentView.removeChildView(pane.view);
@@ -247,7 +320,9 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
       const z = win.webContents.getZoomFactor() || 1;
       const n = (v) => Math.max(0, Math.round((Number(v) || 0) * z));
       const b = { x: n(p.x), y: n(p.y), width: n(p.width), height: n(p.height) };
+      const was = pane.view.getBounds().width;
       pane.view.setBounds(b);
+      if (was !== b.width) letScroll(pane);
       pane.view.setVisible(p.visible === true && b.width > 0 && b.height > 0);
     });
     on("pdfplus:lexis-do", (win, a, pane) => {
@@ -259,6 +334,9 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
       else if (what === "forward") { if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward(); }
       else if (what === "reload") { if (wc.getURL()) wc.reload(); else wc.loadURL(HOME).catch(() => {}); }
       else if (what === "browser") { const u = wc.getURL(); openInBrowser(isLexisUrl(u) ? u : HOME); }
+      else if (what === "larger") zoom(pane, 1);
+      else if (what === "smaller") zoom(pane, -1);
+      else if (what === "actual") zoom(pane, 0);
       else if (what === "close") close(win);
       else if (what === "find") {
         const text = String(a.text || "").slice(0, 200);

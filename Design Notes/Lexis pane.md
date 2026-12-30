@@ -49,11 +49,28 @@ A window Lexis opens blank or by posting a form (its print and delivery) is
 let open, in the same session and rules. A download goes to Downloads if it is
 a document (`SAVEABLE`).
 
+## Zoom, and a page wider than the pane
+
+The owner (2026-12-30), after trying it on the real site: the page "works, but
+it doesn't let me adjust the zoom or move a lateral or horizontal" scroll bar.
+
+- Electron does nothing with Ctrl and the wheel; it says `zoom-changed` and
+  leaves it to the app, which had not listened. The bar now has − 100% + too.
+  The zoom is one number for the pane (`settings.json` `lexisZoom`), put back
+  on every page, since Chromium keeps one per host.
+- The divider and the page's vertical bar work; dragging the divider
+  "revealed the right side vertical scroll". So Lexis was wider than the pane
+  and hid what ran past its side. `LET_SCROLL` lets the page, or a box nearly
+  as big as it, scroll sideways where it hides an overflow; run on load, on a
+  change of width or zoom, and every 2 s, as Lexis fills pages in late. Which
+  of Lexis's boxes does the hiding has not been seen: if a bar is still
+  missing, ask the owner for a picture of the page (a case is public).
+
 ## Not seen on the real site
 
 The cloud session cannot reach Lexis. Its sign-in page did load in the Claude
-desktop app's browser pane on the owner's computer. Not tried: a case after
-signing in; being signed in here and in Chrome at once; whether the sign-in
-outlives a restart (a cookie Lexis sets for the session alone does not);
-printing and delivery; and all of it on Windows beyond the CI run.
+desktop app's browser pane on the owner's computer, and the owner
+(2026-12-30) says the real site works in PDF+'s. Not known: being signed in
+here and in Chrome at once; whether the sign-in outlives a restart (a cookie
+Lexis sets for the session alone does not, tested); printing and delivery.
 `test-lexis-pane.mjs` answers Lexis's addresses itself.

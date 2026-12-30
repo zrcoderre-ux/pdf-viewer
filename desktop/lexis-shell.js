@@ -26,6 +26,8 @@
     reload: SVG('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'),
     find: SVG('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
     browser: SVG('<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'),
+    smaller: SVG('<path d="M5 12h14"/>'),
+    larger: SVG('<path d="M5 12h14M12 5v14"/>'),
     close: SVG('<path d="M18 6 6 18M6 6l12 12"/>'),
   };
   const CSS = `
@@ -40,6 +42,7 @@
     .lx-bar button:hover:not(:disabled), .lx-bar button:focus-visible { background: color-mix(in srgb, var(--c-text) 12%, transparent); outline: none; }
     .lx-bar button:disabled { opacity: .35; cursor: default; }
     .lx-title { flex: 1; min-width: 0; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text-2); }
+    .lx-bar .lx-zoom { min-width: 44px; font-variant-numeric: tabular-nums; }
     .lx-find { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
     .lx-find[hidden] { display: none; }
     .lx-find input { flex: 1; min-width: 40px; height: 26px; padding: 0 8px; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-page); color: inherit; font: inherit; }
@@ -87,7 +90,13 @@
     findBox.setAttribute("aria-label", findBox.placeholder);
     const findCount = el("span");
     find.append(findBox, findCount);
+    const actual = el("button", "lx-zoom", "100%");
+    actual.type = "button";
+    actual.dataset.lexis = "actual";
+    actual.title = "Back to 100% (Ctrl+0)";
+    actual.addEventListener("click", () => L.do({ what: "actual" }));
     bar.append(back, forward, btn("reload", "Reload (F5)"), title, find,
+      btn("smaller", "Smaller (Ctrl and −, or Ctrl and the mouse wheel)"), actual, btn("larger", "Larger (Ctrl and +, or Ctrl and the mouse wheel)"),
       btn("find", "Find on this page (Ctrl+F)"),
       btn("browser", "Open this page in Chrome", "Open in Chrome"),
       btn("close", "Close Lexis"));
@@ -206,6 +215,7 @@
       state = s;
       back.disabled = !s.back;
       forward.disabled = !s.forward;
+      if (s.zoom) actual.textContent = `${s.zoom}%`;
       title.textContent = s.note || (s.loading ? "Loading Lexis…" : s.title || "Lexis");
       title.title = s.note || s.title || "";
       hole.textContent = s.error || "Lexis is behind what is open here. It comes back when that closes.";

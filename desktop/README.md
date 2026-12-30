@@ -29,7 +29,9 @@ right, the document staying on the left. The first time, sign in to Lexis
 there: the pane does not share Chrome's sign-in, and how long Lexis keeps you
 signed in is up to Lexis. Drag the divider to make one side wider
 (double-click: halves). The pane's bar has Back, Forward, Reload, Find
-(Ctrl+F), **Open in Chrome** and Close; Ctrl + and Ctrl − change the text size.
+(Ctrl+F), **Open in Chrome** and Close; − and + (or Ctrl and the mouse wheel, Ctrl +, Ctrl −)
+change its zoom, which is kept. A Lexis page wider than the pane scrolls
+sideways.
 Several citations opened at once (Open all) still go to Chrome, a tab each.
 
 **Tools → Open Lexis links beside the page** turns this off, and links open in
