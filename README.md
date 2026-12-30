@@ -279,6 +279,7 @@ viewer/ui.js                         Menus, context menus, toasts, dialogs
 viewer/annotations.js                Comment tools on screen: drawing, selecting, moving, editing, undo, comments list
 viewer/bookmark-edits.js             Bookmarks renamed and deleted in the panel, before a save (pure; test-bookmark-edits.mjs)
 viewer/comment-copy.js               The comments written out to paste: PDF name, page and lines, passage, comment (pure; test-comment-copy.mjs)
+viewer/exhibit-cites.js              Which exhibit a page belongs to, and its page number (pure; test-exhibit-cites.mjs)
 viewer/annot-pdf.js                  Comments as PDF annotations: read, write with appearance streams, flatten (test-annot-pdf.mjs)
 viewer/features.js                   Document tools: password, pages, crop, numbering, sanitize, flatten, export, compress, compare, properties, presentation
 viewer/pdf-crypt.js                  PDF password security: RC4 / AES-128 / AES-256 open, AES-256 protect (test-pdf-crypt.mjs)

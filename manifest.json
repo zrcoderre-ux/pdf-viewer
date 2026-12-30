@@ -67,6 +67,7 @@
         "viewer/toa.js",
         "viewer/cite-list.js",
         "viewer/comment-copy.js",
+        "viewer/exhibit-cites.js",
         "viewer/bookmark-edits.js",
         "viewer/footer-naming.js",
         "viewer/disambiguation.js",
