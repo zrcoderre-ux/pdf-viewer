@@ -17,7 +17,7 @@ import {
   quadForRect, quadBox, markupEdge, arrowHead, lineRect, inkRect,
   uprightSize, FREETEXT_PAD, LINE_HEIGHT,
 } from "./annot-pdf.js";
-import { copyable } from "./comment-copy.js";
+import { copyable, saysOf, kindOf } from "./comment-copy.js";
 import { layoutEdit, SUP_SCALE, SUP_RISE } from "./pdf-text-edit.js";
 
 // ── Tools ────────────────────────────────────────────────────────────────────
@@ -2024,7 +2024,7 @@ function onContextMenu(e) {
   if (a.type === "stamp") items.push({ label: "Change stamp text…", icon: "stamp", action: () => editStampLabel(a) });
   items.push({ label: a.contents ? "Edit comment" : "Add comment", icon: "message", action: () => openNotePopup(a.id) });
   if (a.quote) items.push({ label: "Copy text", icon: "copy", action: () => navigator.clipboard?.writeText(a.quote).catch(() => {}) });
-  if (host.copyComment && copyable(a)) items.push({ label: "Copy with page and comment", icon: "copy", action: () => host.copyComment(a) });
+  if (host.copyComment && copyable(a)) items.push({ label: saysOf(a) ? "Copy with page and comment" : "Copy with page", icon: "copy", action: () => host.copyComment(a) });
   if (a.quads) {
     items.push("-");
     for (const k of ["highlight", "underline", "strikeout"]) {
@@ -2057,26 +2057,27 @@ function duplicate(a) {
 
 // ── Comments panel ───────────────────────────────────────────────────────────
 
-/** The comments the list shows for `query`, in page order. */
-export function listed(query = "") {
+/** The comments the list shows for `query` under the filter `kind` ("all", "comments", "highlights"), in page order. */
+export function listed(query = "", kind = "all") {
   const q = query.trim().toLowerCase();
   return [...annots.values()]
     .filter((a) => a.type !== "link" && a.type !== "textedit")
+    .filter((a) => kind === "all" || kindOf(a) === kind)
     .filter((a) => !q || [a.contents, a.text, a.quote, a.label, a.author, TYPE_LABEL[a.type]].some((v) => v && String(v).toLowerCase().includes(q)))
     .sort((a, b) => a.page - b.page || b.rect[3] - a.rect[3] || a.rect[0] - b.rect[0]);
 }
 
-/** Draw the Comments list into `listEl`, filtered by `query`. */
-export function renderComments(listEl, query = "") {
+/** Draw the Comments list into `listEl`, filtered by `query` and `kind` (listed). */
+export function renderComments(listEl, query = "", kind = "all") {
   if (!listEl) return;
   const q = query.trim();
-  const items = listed(query);
+  const items = listed(query, kind);
   listEl.textContent = "";
   if (!items.length) {
     const empty = document.createElement("div");
     empty.className = "panel-empty";
     empty.innerHTML = `${icon("message", { size: 26 })}<div></div>`;
-    empty.querySelector("div").textContent = annots.size && q ? "No comment matches." : "No comments yet. Pick a tool under Comment to highlight, add notes, or draw on the page.";
+    empty.querySelector("div").textContent = annots.size && q ? "No comment matches." : listed().length && kind !== "all" ? (kind === "comments" ? "Nothing here has a comment." : "No highlights without a comment.") : "No comments yet. Pick a tool under Comment to highlight, add notes, or draw on the page.";
     listEl.appendChild(empty);
     return;
   }

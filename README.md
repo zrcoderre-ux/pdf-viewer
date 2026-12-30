@@ -53,10 +53,12 @@ edited or deleted the same way.
   delete). **Undo / Redo** (Ctrl Z / Ctrl Y) cover every change.
 - **Copy the comments.** The button at the top of the comments list copies
   them to paste elsewhere: the PDF's name, then each comment's page and lines,
-  the highlighted words and what it says. Search first to copy only the ones
+  the highlighted words and what it says. Highlights with no comment are left
+  out. Search first to copy only the ones
   shown, or right-click one comment and choose *Copy with page and comment*.
 - **Comments list.** The speech-bubble button on the right lists every
-  comment by page, with its author, date and text; search it, and click one to
+  comment by page, with its author, date and text; show **All**, only
+  **Comments** or only **Highlights** with no comment; search it, and click one to
   go to it. The author name is set under Document properties (or in the
   text reader's comment box: one setting for both).
 - **Fill & Sign.** Signatures and initials can be drawn, typed (in a choice of

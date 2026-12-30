@@ -21,7 +21,17 @@ export function saysOf(a) {
   return note(a.contents);
 }
 
-/** Whether there is anything of `a` to copy: marked words, or something said. */
+/** Whether `a` is a comment for the Copy button: one that says something. A highlight alone is not (owner, 2026-12-30). */
+export function hasComment(a) {
+  return copyable(a) && !!saysOf(a);
+}
+
+/** Which of the list's filters `a` comes under besides All: "comments" (it says something), "highlights" (marked words with no comment), or neither. */
+export function kindOf(a) {
+  return hasComment(a) ? "comments" : a.quads ? "highlights" : "";
+}
+
+/** Whether a comment's own menu can copy it: marked words, or something said. */
 export function copyable(a) {
   if (!a || a.type === "link" || a.type === "textedit") return false;
   return !!a.quads || !!saysOf(a);
@@ -39,6 +49,24 @@ export function passageOf(quote, read) {
   const sq = squash(q), sr = squash(r);
   if (q.length >= 499) return sr.length > sq.length * 0.9 ? r : q;
   return sq.includes(sr) && sr.length < sq.length * 0.9 ? r : q;
+}
+
+/** Whether an entry's note says more than the passage it is on: some programs put the highlighted words there. */
+export function saysMore(e) {
+  return !!note(e.says) && squash(e.says) !== squash(e.passage);
+}
+
+/**
+ * Whether markup `b` is the rest of `a`'s passage on the page beside it: one
+ * selection across a page break makes a markup a page, each keeping the whole
+ * selection as its quote, and the comment goes on one. `read` is what stands
+ * under `a`: where that is all of the quote, `b` is a mark of its own on the
+ * same words.
+ */
+export function restOf(a, b, read) {
+  if (!a.quads || !b.quads || a === b || a.type !== b.type || Math.abs(a.page - b.page) !== 1 || saysOf(b)) return false;
+  if (!a.quote || a.quote !== b.quote) return false;
+  return a.quote.length >= 499 || squash(read).length < squash(a.quote).length;
 }
 
 /**
@@ -68,8 +96,7 @@ export function entryText(e, me = "") {
   lines.push(e.where + (kind ? ` (${kind})` : ""));
   const passage = oneLine(e.passage), says = note(e.says);
   if (passage) lines.push(`“${passage}”`);
-  // Some programs put the highlighted words in the note as well.
-  if (says && squash(says) !== squash(passage)) {
+  if (saysMore(e)) {
     const by = oneLine(e.author);
     lines.push(`Comment${by && by !== oneLine(me) ? ` (${by})` : ""}: ${says}`);
   }

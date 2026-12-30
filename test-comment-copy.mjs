@@ -39,6 +39,11 @@ check("a sticky note", C.entryText({ type: "note", where: "p. 2", says: "Check" 
 check("a strike says it is one", C.entryText({ ...hl, type: "strikeout", says: "" }).split("\n")[0], "p. 5:3-6 (struck through)");
 check("the name, then each", C.commentsText("Motion.pdf", [{ where: "p. 1", says: "A" }, { where: "p. 2", says: "B" }]), "Motion.pdf\n\np. 1\nComment: A\n\np. 2\nComment: B");
 check("what can be copied", [{ type: "highlight", quads: [[]] }, { type: "note", contents: "" }, { type: "note", contents: "x" }, { type: "freetext", text: "x" }, { type: "ink" }, { type: "link", contents: "x" }].map(C.copyable), [true, false, true, true, false, false]);
+check("the button's: only what says something", [{ type: "highlight", quads: [[]] }, { type: "highlight", quads: [[]], contents: "x" }, { type: "note", contents: "x" }].map(C.hasComment), [false, true, true]);
+check("a note repeating its passage says nothing more", [C.saysMore({ passage: "the lease", says: "the  lease" }), C.saysMore(hl)], [false, true]);
+const mark = (page, quote, contents = "") => ({ type: "highlight", quads: [[]], page, quote, contents });
+check("the other half of a passage over a page break", C.restOf(mark(2, "one two", "x"), mark(1, "one two"), "two"), true);
+check("the same words marked on the next page are their own", C.restOf(mark(2, "one two", "x"), mark(1, "one two"), "one two"), false);
 check("the selection where both say the same", C.passageOf("the lease", "the le ase"), "the lease");
 check("the page's own words where the file kept none", C.passageOf("", "the lease"), "the lease");
 check("a selection over a page break: this page's part", C.passageOf("the lease was signed on May 2 by both", "on May 2 by both"), "on May 2 by both");
@@ -106,6 +111,13 @@ try {
   const clip = () => v.evaluate(() => navigator.clipboard.readText());
 
   console.log("--- in the viewer ---");
+  // Highlights alone: the button is not there for them.
+  await v.evaluate(async () => {
+    const A = await import("/viewer/annotations.js");
+    window.__A = A;
+    const [x, y] = [A.all().find((a) => a.quads), 742 - 10 * 24];
+    A.load([...A.all(), { ...x, id: "bare", origRef: null, contents: "", quote: "", quads: [[90, y + 10, 330, y + 10, 90, y - 3, 330, y - 3]], rect: [90, y - 3, 330, y + 10] }]);
+  });
   // A comment of the reader's own, on page 1 of the pleading, lines 3-4.
   const span = (t) => v.locator("#pages .textLayer span", { hasText: t }).first();
   await span("Page 1 line 3 ").scrollIntoViewIfNeeded();
@@ -127,6 +139,11 @@ try {
   const THEIRS = "p. 2:4-5 (PDF p. 3)\n“Page 2 line 4 says the lease was signed. Page 2 line 5 says the lease was signed.”\nComment (Opposing Counsel): Compare the declaration.";
   check("every comment, in page order", await clip(), ["Smith Decl.pdf", MINE, THEIRS, "p. 2:20 (PDF p. 3)\nComment: Exhibit missing?"].join("\n\n"));
   if (process.env.SHOT) await v.screenshot({ path: process.env.SHOT });
+  const shown = async (k) => { await v.click(`#comments-kind [data-kind=${k}]`); await v.waitForTimeout(150); return [await v.locator(".comment-card").count(), await v.locator("#comments-copy").isVisible()]; };
+  check("the filter: comments", await shown("comments"), [3, true]);
+  check("…highlights with none, and nothing to copy", await shown("highlights"), [1, false]);
+  if (process.env.SHOT) await v.screenshot({ path: process.env.SHOT.replace(/\.png$/, " (highlights).png") });
+  check("…everything", await shown("all"), [4, true]);
   await v.click("#zoom-in");
   await v.waitForTimeout(1500);
   await v.click("#comments-copy");
@@ -145,6 +162,25 @@ try {
   await v.locator("button", { hasText: "Copy with page and comment" }).click();
   await v.waitForTimeout(300);
   check("one, from its right-click menu", await clip(), `Smith Decl.pdf\n\n${THEIRS}`);
+  await span("Page 2 line 10 ").click({ button: "right" });
+  await v.locator("button", { hasText: /^Copy with page$/ }).click();
+  await v.waitForTimeout(300);
+  check("a highlight alone, from its own menu only", await clip(), "Smith Decl.pdf\n\np. 2:10 (PDF p. 3)\n“Page 2 line 10 says the lease was signed.”");
+
+  // One passage over a page break: a mark a page, the comment on the second.
+  await v.evaluate(() => {
+    const A = window.__A, x = A.all().find((a) => a.quads), L = (l) => 742 - l * 24;
+    const m = (id, page, l, contents) => ({ ...x, id, page, origRef: null, author: "", contents, quote: "Page 1 line 28 says the lease was signed. 1 Page 2 line 1 says the lease was signed.", quads: [[90, L(l) + 10, 330, L(l) + 10, 90, L(l) - 3, 330, L(l) - 3]], rect: [90, L(l) - 3, 330, L(l) + 10] });
+    A.load([m("p1", 2, 28, ""), m("p2", 3, 1, "Runs over.")]);
+  });
+  await v.fill("#comments-filter", "");
+  await v.waitForTimeout(400);
+  await v.click("#comments-copy");
+  await v.waitForTimeout(300);
+  check("a passage over a page break, whole", await clip(), "Smith Decl.pdf\n\npp. 1:28-2:1 (PDF pp. 2-3)\n“Page 1 line 28 says the lease was signed. Page 2 line 1 says the lease was signed.”\nComment: Runs over.");
+  await v.evaluate(() => { const A = window.__A; A.load(A.all().filter((a) => !a.contents)); });
+  await v.waitForTimeout(400);
+  check("nothing but highlights: no button", await v.locator("#comments-copy").isVisible(), false);
   check("no page errors", errors, []);
 } catch (e) {
   fails++; console.log("  FAIL  " + (e.stack || e));
