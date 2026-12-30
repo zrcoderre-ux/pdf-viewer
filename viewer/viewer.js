@@ -5958,15 +5958,23 @@ let activePanel = "pages";
 // (`thumbPanelWidth`), except Bookmarks, which fits its longest title
 // (`bookmarksFit`, within BOOKMARKS_FIT_MIN..MAX; a longer one ends in "…" and
 // shows whole on hover). A double-click on the edge gives the open panel its
-// own width back.
+// own width back. Pages never dragged stands one thumbnail wide
+// (PAGES_PANEL_WIDTH), whatever the old shared width was; dragged wider, its
+// thumbnails stay THUMB_WIDTH and stand more to a row.
 const panelWidths = {};
 let legacyPanelWidth = null;
 let bookmarksFit = null;
 const BOOKMARKS_FIT_MIN = 180, BOOKMARKS_FIT_MAX = 360;
+// The width a page is pictured at in the Pages panel, whatever the panel's
+// (the owner, 2026-12-29: "Page thumbnails are enormous. Not really thumbnails
+// at all" — they filled the panel however wide it had been dragged).
+const THUMB_WIDTH = 120;
+const PAGES_PANEL_WIDTH = 168; // one thumbnail, its padding and a scroll bar
 const PANEL_DEFAULT_WIDTH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--thumb-panel-width")) || 232;
 function panelWidthFor(name) {
   if (panelWidths[name]) return panelWidths[name];
   if (name === "bookmarks") return bookmarksFit || PANEL_DEFAULT_WIDTH;
+  if (name === "pages") return PAGES_PANEL_WIDTH;
   return legacyPanelWidth || PANEL_DEFAULT_WIDTH;
 }
 // The width the bookmarks' longest title needs, measured on the open panel
@@ -6011,14 +6019,12 @@ async function drawThumb(item) {
     const page = await pdfDoc.getPage(pn);
     const rotation = (((page.rotate + pageRotation.delta(pn)) % 360) + 360) % 360;
     const base = page.getViewport({ scale: 1, rotation });
-    const cssW = Math.max(60, (panelPagesEl.clientWidth || 200) - 44);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const vp = page.getViewport({ scale: (cssW / base.width) * dpr, rotation });
+    const vp = page.getViewport({ scale: (THUMB_WIDTH / base.width) * dpr, rotation });
     const canvas = item.querySelector("canvas");
     canvas.width = Math.round(vp.width);
     canvas.height = Math.round(vp.height);
-    canvas.style.width = `${cssW}px`;
-    canvas.style.height = `${Math.round(cssW * base.height / base.width)}px`;
+    canvas.style.aspectRatio = `${base.width} / ${base.height}`;
     await renderPageOnto(page, canvas, { viewport: vp }).promise; // by way of the fonts' document (pdf-fonts.js)
   } catch { item.__drawn = false; }
 }
@@ -6028,7 +6034,6 @@ async function renderThumbnails() {
   thumbsRendered = true;
   thumbObserver.disconnect();
   panelPagesEl.innerHTML = "";
-  const cssW = Math.max(60, (panelPagesEl.clientWidth || 200) - 44);
   for (let pn = 1; pn <= pdfDoc.numPages; pn++) {
     const vp = pageViewportByNum.get(pn);
     const item = document.createElement("div");
@@ -6037,9 +6042,8 @@ async function renderThumbnails() {
     item.tabIndex = 0;
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 0;
-    const ratio = vp ? vp.height / vp.width : 1.294;
-    canvas.style.width = `${cssW}px`;
-    canvas.style.height = `${Math.round(cssW * ratio)}px`;
+    canvas.style.width = `${THUMB_WIDTH}px`;
+    canvas.style.aspectRatio = vp ? `${vp.width} / ${vp.height}` : "8.5 / 11";
     const label = document.createElement("span");
     label.className = "thumb-label";
     label.textContent = pn;

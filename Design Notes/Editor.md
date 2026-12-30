@@ -115,7 +115,12 @@ that reaches only into the margin gets no sideways scroll. With it:
   (`panelWidths` in storage), a panel never dragged takes the old shared
   `thumbPanelWidth`, and Bookmarks never dragged fits its longest title
   (`measureBookmarksFit`, 180-360px; a longer title ends in "…" and shows
-  whole on hover). A double-click on the edge gives the open panel its own
+  whole on hover). Pages never dragged ignores the shared width and stands one
+  thumbnail wide (`PAGES_PANEL_WIDTH`, 168px), and a thumbnail is `THUMB_WIDTH`
+  (120px) whatever the panel's width: a wider panel stands more to a row
+  (owner, 2026-12-29: "Page thumbnails are enormous", each having filled a
+  panel dragged wide for something else).
+  A double-click on the edge gives the open panel its own
   width back. A bookmark's right-click menu renames or deletes it (owner,
   2026-12-29): `bookmark-edits.js` holds the edits by a bookmark's place in the
   FILE's outline, `annotations.js` keeps them in its undo history and

@@ -655,8 +655,11 @@ body.side-hidden #side { display: none; }
   border-radius: 4px; padding: 3px 9px; cursor: pointer; font-size: 12px;
 }
 #pages-nocr:disabled { background: transparent; border-color: var(--btn-border); color: var(--text-muted); cursor: default; }
-#pages-list li { user-select: none; }
+/* Small enough to stand two to a row in the panel. */
+#pages-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(122px, 100%), 1fr)); gap: 4px; }
+#pages-list li { user-select: none; min-width: 0; }
 #pages-list li.pages-doc {
+  grid-column: 1 / -1;
   font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-muted);
   padding: 10px 6px 4px; border-radius: 0; border-bottom: 1px solid var(--border); margin-bottom: 2px;
 }
@@ -664,12 +667,12 @@ body.side-hidden #side { display: none; }
    viewer's Pages panel shows a PDF. */
 #pages-list li.page-row { flex-direction: column; align-items: center; gap: 5px; padding: 8px 6px 6px; border-radius: 8px; }
 #pages-list .pr-thumb {
-  position: relative; width: min(100%, 190px); aspect-ratio: 8.5 / 11; flex: none; overflow: hidden;
+  position: relative; width: min(100%, 110px); aspect-ratio: 8.5 / 11; flex: none; overflow: hidden;
   background: #fff; border-radius: 3px; box-shadow: 0 0 0 1px var(--btn-border), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 #pages-list .pr-thumb > :is(img, canvas) { display: block; width: 100%; height: 100%; }
 #pages-list .pr-tick { position: absolute; top: 6px; left: 6px; margin: 0; width: 16px; height: 16px; cursor: pointer; }
-#pages-list .pr-head { display: flex; align-items: center; justify-content: center; gap: 6px; max-width: 100%; }
+#pages-list .pr-head { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px 6px; max-width: 100%; }
 #pages-list .pr-label { min-width: 0; font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #pages-list .pr-tag.nocr { background: #c62828; }
 #pages-list .pr-tag.again { background: var(--accent); }
