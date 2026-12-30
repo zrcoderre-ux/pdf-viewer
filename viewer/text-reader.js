@@ -72,6 +72,7 @@ import { buildRedactedPdf, readBadLayerPages, markBadLayerInBytes, setCitedBranc
 import * as CP from "./cited-pages.js";
 import * as CC from "./cite-check.js";
 import * as RC from "./record-cites.js";
+import * as PF from "./pdf-facts.js"; // a PDF the list of cited pages does not name
 import * as OB from "./objections.js";
 import * as JN from "./judicial-notice.js";
 import * as RO from "./roster.js";
@@ -4436,6 +4437,8 @@ async function renameDoc(m, typed, { pdfHandle = null, say = (msg, o) => toast(m
   if (newPdf && redactStores.has(oldPdf)) { redactStores.set(newPdf, redactStores.get(oldPdf)); redactStores.delete(oldPdf); }
   for (const set of [seenDocs, confirmedDocs]) if (set.delete(oldName)) set.add(newName);
 
+  if (newPdf && newPdf !== oldPdf) await citedRenamed(oldPdf, newPdf);
+
   // The folder read again, as after a run, and the document opened under its
   // new name where it was the one being read.
   forgetPdfs();
@@ -4488,6 +4491,36 @@ async function renamePdfHere(handle, typed, { say } = {}) {
   }
 }
 window.__textReaderRenamePdf = (handle, typed, opts) => renamePdfHere(handle, typed, opts);
+/**
+ * A PDF of this folder the viewer renamed alone (no export pairs with it, as
+ * in every folder run with `pseudonymized_text = off`): the folder's list, PDF
+ * mode and the record links go on under the new name. Until 2026-12-30 they
+ * kept the old one, and the PDF could not be opened from the list again.
+ */
+async function pdfRenamedAlone(handle, was) {
+  const now = handle && handle.name;
+  if (!dirHandle || !now || was === now) return false;
+  const entry = folderPdfs.find((p) => p.name === was);
+  if (!entry) return false;
+  let nh = null;
+  try {
+    nh = await dirHandle.getFileHandle(now);
+    if (!(await nh.isSameEntry(handle)) && !(await handle.isSameEntry(nh))) return false; // another folder's
+    if (now.toLowerCase() !== was.toLowerCase() && await entryExists(dirHandle, was)) return false;
+  } catch { return false; }
+  if (!folderPdfs.includes(entry)) return false;
+  folderPdfs = folderPdfs.map((p) => (p === entry ? { ...p, name: now, handle: nh } : p));
+  const ord = DO.orderOf(lsGet, stateFolder());
+  if (ord.pdfs.includes(was)) DO.saveOrder(lsGet, lsSet, stateFolder(), { docs: ord.docs, pdfs: ord.pdfs.map((n) => (n === was ? now : n)) });
+  const held = pdfCache.get(was);
+  pdfCache.delete(was);
+  if (held) held.then(closePdfInfo, () => {});
+  await citedRenamed(was, now);
+  pmRenamed(was, now);
+  refreshRecordLinks();
+  return true;
+}
+window.__textReaderPdfRenamed = (handle, was) => pdfRenamedAlone(handle, was);
 
 /**
  * A document opened on its own: attach the key of the case folder it sits
@@ -22719,9 +22752,11 @@ async function readCitedIn(h) {
     try { fh = await sub.getFileHandle(CP.CITED_FILE); } catch { continue; }
     const store = CP.parseStore(await (await fh.getFile()).text());
     if (!store) continue;
-    let matches = {};
-    try { matches = CP.parseMatches(await (await (await sub.getFileHandle(CP.MATCHES_FILE)).getFile()).text()); } catch { /* none yet */ }
-    return { dir: sub, store, matches };
+    let kept = "";
+    try { kept = await (await (await sub.getFileHandle(CP.MATCHES_FILE)).getFile()).text(); } catch { /* none yet */ }
+    // The list under the names its PDFs have now (citedRenamed).
+    const renamed = PF.liveRenames(CP.parseRenamed(kept), store.files);
+    return { dir: sub, renamed, ...PF.withNewNames(store, CP.parseMatches(kept), renamed) };
   }
   return null;
 }
@@ -22731,15 +22766,122 @@ async function loadCited(h) {
   if (h) { try { got = await readCitedIn(h); } catch { got = null; } }
   if (mine !== citedLoad) return;
   cited = got;
+  if (cited) cited.listed = cited.store.files;
   if (!cited) closeCitedPop();
   refreshCitedBtn();
   closeRecordPop();
   refreshRecordLinks();
+  if (cited) readUnlisted(cited).catch((e) => console.warn("Cited pages: the folder's other PDFs:", e));
+}
+// ── PDFs THE LIST DOES NOT NAME ──
+//
+// The owner (2026-12-30): "Currently none of the declarations appear in the
+// options of pdfs to link". The list holds the PDFs PDF-Linker's last full run
+// read, by the names they had then, and only those were offered. One renamed
+// since is found by its size and goes on under its new name, its matches with
+// it; any other is read here (pdf-facts.js), one at a time behind everything
+// else, or at once when it is chosen.
+const factsRead = new Map(); // "name|size|time" → what this session read of a PDF
+async function readUnlisted(mine) {
+  const missing = () => folderPdfs.filter((p) => !Object.prototype.hasOwnProperty.call(mine.store.files, p.name));
+  if (!missing().length) return;
+  if (Object.keys(mine.store.files).some((n) => !folderPdfs.some((p) => p.name === n))) {
+    const folder = [];
+    for (const p of missing()) { try { const f = await p.handle.getFile(); folder.push({ name: p.name, size: f.size, mtime: f.lastModified }); } catch { /* unreadable: not offered a name */ } }
+    if (cited !== mine) return;
+    const names = PF.renamedFiles(mine.store.files, folder);
+    if (Object.keys(names).length) await takeNames(mine, names);
+  }
+  let read = 0;
+  for (const p of missing()) {
+    if (cited !== mine) return;
+    try {
+      const facts = await factsReadOf(p.name);
+      // Renamed and then saved, so of another size: the same bookmarks.
+      const gone = Object.keys(mine.listed).filter((n) => !folderPdfs.some((q) => q.name === n) && PF.sameDocument(facts, mine.listed[n]));
+      if (gone.length === 1 && cited === mine) await takeNames(mine, { [gone[0]]: p.name });
+      else await factsOf(mine, p.name);
+      read++;
+    } catch { /* encrypted or damaged: said when it is chosen */ }
+  }
+  if (read && cited === mine) { refreshCitedBtn(); refreshRecordLinks(); }
+}
+/**
+ * PDFs of the list renamed ({ was: now }): the list, the matches and the
+ * switches go on under the new names, and the names are kept beside the
+ * matches, since the list on disk is PDF-Linker's and still has the old ones.
+ */
+async function takeNames(mine, names) {
+  const keys = [...mine.store.cites.map((c) => c.key), ...recordSources];
+  let pins = {};
+  for (const [was, now] of Object.entries(names)) pins = { ...pins, ...PF.pinnedByRename(keys, mine.store.files, mine.matches, was, now) };
+  for (const [was, now] of Object.entries(names)) mine.renamed = PF.noteRename(mine.renamed, was, now, Object.prototype.hasOwnProperty.call(mine.listed, was));
+  const got = PF.withNewNames(mine.store, mine.matches, names);
+  mine.store = got.store;
+  mine.matches = { ...got.matches, ...pins };
+  mine.listed = PF.withNewNames({ files: mine.listed, cites: [] }, {}, names).store.files;
+  const all = lsGet(RECORD_KEY, {}) || {}, kept = all[stateFolder()];
+  if (kept && kept.files) {
+    kept.files = Object.fromEntries(Object.entries(kept.files).map(([n, on]) => [Object.prototype.hasOwnProperty.call(names, n) ? names[n] : n, on]));
+    lsSet(RECORD_KEY, all);
+  }
+  for (const [was, now] of Object.entries(names)) if (recordWindows.has(was)) { recordWindows.set(now, recordWindows.get(was)); recordWindows.delete(was); }
+  if (cited === mine) { refreshCitedBtn(); refreshRecordLinks(); }
+  try { await writeHandleBytes(await mine.dir.getFileHandle(CP.MATCHES_FILE, { create: true }), CP.matchesText(mine.matches, mine.renamed)); } catch { /* the next match writes it */ }
+}
+/** A PDF of the folder renamed in PDF+ (renameDoc, the PDF viewer): its links follow. The owner, 2026-12-30: "links need to update when a pdf name is changed". */
+async function citedRenamed(was, now) { if (cited && was !== now) await takeNames(cited, { [was]: now }); }
+/** What `name` holds, read here where the list does not say. */
+async function factsOf(mine, name) {
+  if (Object.prototype.hasOwnProperty.call(mine.store.files, name)) return;
+  const facts = await factsReadOf(name);
+  mine.store = { ...mine.store, files: { ...mine.store.files, [name]: facts } };
+}
+async function factsReadOf(name) {
+  const src = folderPdfs.find((p) => p.name === name);
+  if (!src) throw new Error("it is not in the folder open");
+  const file = src.file || (await src.handle.getFile());
+  const id = `${name}|${file.size}|${file.lastModified}`;
+  if (!factsRead.has(id)) {
+    const p = readFactsOf(file);
+    factsRead.set(id, p);
+    p.catch(() => factsRead.delete(id));
+  }
+  return factsRead.get(id);
+}
+async function readFactsOf(file) {
+  const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer(), worker: sharedPdfWorker(), ownerDocument: fontDocument() }).promise;
+  try {
+    const pages = [];
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const page = await pdf.getPage(n);
+      const vp = page.getViewport({ scale: 1 });
+      const text = await page.getTextContent();
+      pages.push({
+        width: vp.width, height: vp.height,
+        items: text.items.filter((i) => i.str).map((i) => { const [x, y] = vp.convertToViewportPoint(i.transform[4], i.transform[5]); return { str: i.str, x, y, w: i.width, h: i.height || Math.hypot(i.transform[2], i.transform[3]) }; }),
+      });
+      page.cleanup();
+    }
+    const outline = [];
+    const walk = async (list, level) => {
+      for (const it of list || []) {
+        if (level === 1 && it.title === CP.BRANCH) continue;
+        try {
+          const dest = typeof it.dest === "string" ? await pdf.getDestination(it.dest) : it.dest;
+          if (dest && dest[0]) outline.push([level, it.title, typeof dest[0] === "number" ? dest[0] : await pdf.getPageIndex(dest[0])]);
+        } catch { /* a bookmark to nowhere */ }
+        await walk(it.items, level + 1);
+      }
+    };
+    await walk(await pdf.getOutline().catch(() => null), 1);
+    return PF.readFacts(pages, outline);
+  } finally { pdf.destroy(); }
 }
 const citedNow = () => CP.withMatches(cited.store, cited.matches);
 // The cites that name an exhibit, a paragraph or a page the evidence does not
 // have (cite-check.js; the owner, 2026-12-13). Read off the list alone.
-const citedFindings = (now = citedNow()) => { try { return CC.check(cited.store, cited.matches, now); } catch { return []; } };
+const citedFindings = (now = citedNow()) => { try { return CC.check({ ...cited.store, files: cited.listed }, cited.matches, now); } catch { return []; } };
 function refreshCitedBtn() {
   if (!citedBtn) return;
   citedBtn.hidden = !cited;
@@ -22762,7 +22904,7 @@ function citedGroupRow(g, { had = null, say = citedNote, onMatch = (key, m, name
   const pick = citedEl("select", "cp-file");
   pick.title = "The PDF this is";
   pick.append(new Option("Choose its PDF…", ""));
-  const names = folderPdfs.map((p) => p.name).filter((n) => cited.store.files[n]);
+  const names = folderPdfs.map((p) => p.name);
   for (const n of names) pick.append(new Option(n, n));
   const start = citedEl("input", "cp-start"), end = citedEl("input", "cp-end");
   for (const [el, ph, tip] of [[start, "1", "The PDF page it starts on (1 where the whole PDF is it)"], [end, "last", "The PDF page it ends on (blank: the PDF's last page)"]]) { el.type = "number"; el.min = "1"; el.placeholder = ph; el.title = tip; }
@@ -22891,6 +23033,12 @@ async function writeHandleBytes(h, data) {
  */
 async function setCitedMatch(key, match, name, show = renderCitedPop) {
   if (!cited) return false;
+  if (match) {
+    citedNote("Reading the PDF…");
+    const mine = cited;
+    try { await factsOf(mine, match.file); } catch (e) { show(`${match.file} could not be read: ${e && e.message ? e.message : e}.`, true); return false; }
+    if (cited !== mine) return false;
+  }
   const before = citedNow();
   const next = { ...cited.matches };
   if (match) next[key] = match; else delete next[key];
@@ -22899,7 +23047,7 @@ async function setCitedMatch(key, match, name, show = renderCitedPop) {
   citedNote("Writing…");
   try {
     const fh = await cited.dir.getFileHandle(CP.MATCHES_FILE, { create: true });
-    await writeHandleBytes(fh, CP.matchesText(next));
+    await writeHandleBytes(fh, CP.matchesText(next, cited.renamed));
   } catch (e) {
     show(`Not matched: ${CP.MATCHES_FILE} could not be written (${e && e.message ? e.message : e}).`, true);
     return false;
@@ -22914,7 +23062,7 @@ async function setCitedMatch(key, match, name, show = renderCitedPop) {
       if (!h || !h.createWritable) throw new Error("it is not in the folder open");
       if (h.requestPermission && (await h.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error("writing it was not allowed");
       const bytes = new Uint8Array(await (await h.getFile()).arrayBuffer());
-      if ((await pdfPageCount(bytes)) !== cited.store.files[fileName].pages) throw new Error("its pages have changed since PDF-Linker last ran");
+      if ((await pdfPageCount(bytes)) !== cited.store.files[fileName].pages) throw new Error("its pages have changed since it was read");
       const out = await setCitedBranchInBytes(bytes, CP.citedBranch(after, fileName), CP.BRANCH);
       if (out) { await writeHandleBytes(h, out); wrote += 1; }
       pdfCache.delete(fileName);
@@ -29731,6 +29879,7 @@ function pmRenamed(oldPdf, newPdf) {
   if (f) { pmFrames.delete(oldPdf); pmFrames.set(newPdf, f); f.frame.title = newPdf; }
   pmText.delete(oldPdf);
   if (pmSplitRec && pmSplitRec.name === oldPdf) pmSplitRec.name = newPdf;
+  if (pmSplitFolderPdf === oldPdf) pmSplitFolderPdf = newPdf;
   if (!pmListOf) return; // PDF mode never opened: its list is made when it is
   const shown = pmList[pmAt] && pmList[pmAt].name;
   const want = shown === oldPdf ? newPdf : shown;
@@ -29905,6 +30054,8 @@ async function pmShow(idx, { page = 0, end = false, auto = false } = {}) {
   } catch { return false; } finally { pmBusy = false; }
   if (pmList[pmAt] !== src || !pdfModeOn) return false;
   const w = f.frame.contentWindow;
+  // Links asked for while a viewer was out of sight (a rename, a match made).
+  for (const v of recordHosts) { try { v.__pdfViewerRecordLinks.shown(); } catch { /* gone */ } }
   try {
     if (end) {
       const n = w.__pdfViewerPageCount();
@@ -30142,6 +30293,7 @@ const RECORD_HOW_KEY = "textReader.recordLinksOpen"; // "side" | "window"
 const RECORD_FOLDERS = 60;
 const recordBtn = $("pm-record"), recordPop = $("record-pop");
 const recordHosts = new Set(); // the viewers' windows given a host
+const recordSources = new Set(); // every source the briefs read this session cite
 const recordCounts = new Map(); // PDF name → { links, open }
 const recordWindows = new Map(); // PDF name → { win, handle } opened for a cite
 const recordHow = () => (lsGet(RECORD_HOW_KEY, "side") === "window" ? "window" : "side");
@@ -30206,6 +30358,7 @@ function readRecordLinks(name, pages) {
     if (others.some(([a, b]) => c.start < b && c.end > a)) continue; // a legal citation's own link stands there
     while (pi + 1 < at.length && at[pi + 1] <= c.start) pi++;
     const base = at[pi], len = pages[pi].text.length;
+    recordSources.add(c.key);
     const to = RC.place(c, cited.store, cited.matches, name);
     const state = !to ? "open" : to.exact ? "placed" : "partial";
     const what = RC.citeName(c);

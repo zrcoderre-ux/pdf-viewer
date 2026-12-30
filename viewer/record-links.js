@@ -21,10 +21,14 @@ import { contextMenu } from "./ui.js";
 
 export function createRecordLinks({ documentPages, rectsForSpans }) {
   let refs = null; // the pages as last built, or null while they are not
+  let waiting = false; // asked for while this viewer was hidden
   const host = () => window.__pdfRecordHost || null;
 
   function draw() {
     if (!refs) return;
+    // Behind another PDF nothing can be measured: drawn when it is shown.
+    waiting = !window.innerWidth || !document.documentElement.getClientRects().length;
+    if (waiting) return;
     for (const r of refs) for (const a of r.linkLayerDiv.querySelectorAll("a.record-link")) a.remove();
     const h = host();
     if (!h) return;
@@ -76,6 +80,8 @@ export function createRecordLinks({ documentPages, rectsForSpans }) {
     /** The pages are being built again. */
     reset() { refs = null; },
     refresh: draw,
+    /** The host has brought this viewer back on screen. */
+    shown() { if (waiting) draw(); },
     canConnect() { try { return !!(refs && host() && host().linked()); } catch { return false; } },
     connect(text) { const h = host(); if (h) h.connect(text); },
   };

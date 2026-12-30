@@ -15,7 +15,36 @@ don't want to accidentally link references in exhibits themselves)".
   no folder to look in and draws nothing. Nothing is written into the PDF.
 - **It needs `Cited Pages.json`** ("Cited pages.md"), what a full PDF-Linker
   run knows of each PDF's pages, paragraphs and exhibits. No list, no button.
-  A PDF added since that run is not offered until the next one.
+  A PDF the list does not name is read here (below).
+- **Every PDF of the folder can be chosen** (owner, 2026-12-30: "I don't want
+  the citations to appear in the Exhibits, not that I don't want to cite to
+  the exhibits. Currently none of the declarations appear in the options of
+  pdfs to link"). The box used to offer only the PDFs `Cited Pages.json`
+  names, so one renamed or added since the last full run was missing. Now
+  (`readUnlisted`, `viewer/pdf-facts.js`, `test-pdf-facts.mjs`) a listed name
+  the folder no longer has is the unlisted PDF of its very size, and its
+  matches follow it to the new name, written back at once; any other unlisted
+  PDF is read in PDF+ (pages, printed numbers, paragraphs, exhibit covers,
+  bookmarks) behind the opening, or at once when chosen. That reading is
+  simpler than PDF-Linker's: no condensed transcripts, and a scan with no text
+  layer gives its page count alone. It makes no "not in the evidence" finding
+  (`cited.listed`). It lasts the session; the next full run lists the PDF.
+- **A PDF renamed keeps its links** (owner, 2026-12-30: "links need to update
+  when a pdf name is changed"). `takeNames` moves the list, the matches, the
+  switches and the open windows to the new name, and keeps the pair under
+  `renamed` in `Cite Matches.json`, since the list on disk is PDF-Linker's and
+  still has the old one (PDF-Linker reads `matches` alone; a later run's list
+  makes the pair moot, `liveRenames`). A source that was found only by the old
+  name ("Marsh Decl.pdf" → "Tab 3.pdf") is matched to the PDF under its new
+  one (`pinnedByRename`), unless the new name is another declarant's. A rename
+  outside PDF+ is found on the next opening by size, or, where the PDF was
+  saved since, by the same bookmarks (`sameDocument`).
+- **A PDF renamed alone** (no export pairs with it, as in every folder run with
+  `pseudonymized_text = off`) used to leave the reader's list on the old name,
+  so the PDF could not be opened from it again. The viewer now tells the
+  reader (`__textReaderPdfRenamed`, `pdfRenamedAlone`).
+- **A viewer out of sight measures nothing**: links asked for then are drawn
+  when it is shown (`shown`, called by `pmShow`).
 - **Which PDFs** (`isPartyBrief`): the name leads with a brief's or a separate
   statement's word. "Marsh Decl ISO Motion" and "Reply Declaration of Marsh"
   are evidence. 🔗 Record cites turns one PDF on or off by hand

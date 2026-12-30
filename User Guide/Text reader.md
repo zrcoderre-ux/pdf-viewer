@@ -2704,7 +2704,8 @@ In PDF mode, the record cites in a party's brief or separate statement ("Marsh D
 - A **solid** underline goes to the cited page. A **dashed** one goes to the right PDF, but the cited page was not found in it. A **dotted** one has no PDF yet: click it, choose the PDF, and every cite to that source is linked, now and later.
 - For a cite PDF+ does not recognize ("Pltf. Compendium at 45"), select it, right-click and choose **Link this record cite to a PDF…**.
 - Only PDFs named as a motion, opposition, reply, separate statement or the like are linked, and never the declarations and exhibits attached behind them. **🔗 Record cites** in the top bar turns the links on or off for the PDF shown.
-- The folder needs a full PDF-Linker run first, since that is what reads each PDF's pages, paragraphs and exhibits.
+- The folder needs a full PDF-Linker run first, since that is what reads each PDF's pages, paragraphs and exhibits. A PDF you rename or add after that run can still be chosen; PDF+ reads it itself. Renaming a PDF keeps its links.
+- A brief's cites can go to any PDF in the folder, declarations and exhibits included. Those PDFs just get no links of their own.
 
 ## Page notes
 

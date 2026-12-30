@@ -5058,6 +5058,7 @@ async function renameOnDisk(shown, was) {
     recordFinalName(shownNow);
     return;
   }
+  const wasFile = h.name;
   try {
     await h.move(to);
   } catch (e) {
@@ -5069,6 +5070,8 @@ async function renameOnDisk(shown, was) {
     return;
   }
   try { if (after) await after(h); } catch { /* Recent keeps the old entry */ }
+  // A reader with this folder open goes on under the new name.
+  for (const w of readerWindows()) { try { await w.__textReaderPdfRenamed(h, wasFile); } catch { /* an older reader, or gone */ } }
   if (localFileHandle !== h) return;
   const shownNow = h.name.replace(/\.pdf$/i, "");
   filenameEl.textContent = shownNow;
@@ -5102,6 +5105,8 @@ function readerWindows() {
     if (w === w.parent) break;
   }
   try { visit(window.top, 0); } catch { /* none */ }
+  // A window opened for a record cite: the reader that opened it.
+  try { if (window.top.opener) visit(window.top.opener.top, 0); } catch { /* none, or gone */ }
   return out;
 }
 async function renameThroughReader(h, shown) {
@@ -7442,7 +7447,7 @@ Compare = createCompare({ pagesEl, scrollToPage, barsBottom });
 RecordLinks = createRecordLinks({ documentPages, rectsForSpans });
 // The host asks for the links to be read again: a cite matched to its PDF,
 // the links switched on or off for this one (text-reader.js, "RECORD LINKS").
-window.__pdfViewerRecordLinks = { refresh: () => RecordLinks.refresh() };
+window.__pdfViewerRecordLinks = { refresh: () => RecordLinks.refresh(), shown: () => RecordLinks.shown() };
 
 window.__pdfViewerCompare = {
   ready: () => !!pdfDoc && pagesTextReady,
