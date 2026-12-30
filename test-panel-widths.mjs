@@ -3,6 +3,8 @@
 // of the bookmark panel is empty space". Bookmarks fits its longest title
 // (180-360px); every other panel keeps the width it was dragged to; a drag is
 // kept for the panel it was made on; a double-click on the edge undoes it.
+// Pages (2026-12-29: "Page thumbnails are enormous") stands one 120px
+// thumbnail wide until it is dragged, and then more to a row, none bigger.
 //
 // Run: node test-panel-widths.mjs   (from the repo root)
 //
@@ -100,10 +102,24 @@ async function run() {
     await load(["Exhibits", ...Array.from({ length: 20 }, (_, i) => "Exhibit " + (i + 1)), "Exh A", "Exh B"], "Short.pdf");
     await page.waitForFunction(() => document.querySelectorAll("#pages > .page-wrapper").length === 3, null, { timeout: 20000 });
 
-    console.log("1. Pages keeps the width it was dragged to");
+    const thumbs = () => page.evaluate(() => {
+      const r = [...document.querySelectorAll("#panel-pages .thumb-item canvas")].map((c) => c.getBoundingClientRect());
+      return { sizes: [...new Set(r.map((b) => `${Math.round(b.width)}x${Math.round(b.height)}`))], rows: new Set(r.map((b) => Math.round(b.top))).size };
+    });
+
+    console.log("1. Pages one small thumbnail wide, whatever the old shared width; dragged, more to a row");
     await open("pages");
     await page.waitForTimeout(300);
-    check("Pages panel at 800px", await width(), 800);
+    check("Pages panel at 168px", await width(), 168);
+    check("three 120px thumbnails, one to a row", await thumbs(), { sizes: ["120x155"], rows: 3 });
+    const grip = await page.evaluate(() => { const r = document.getElementById("thumb-resize").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 200 }; });
+    await page.mouse.move(grip.x, grip.y);
+    await page.mouse.down();
+    await page.mouse.move(grip.x - 632, grip.y, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    check("dragged to 800px", await width(), 800);
+    check("still 120px, all in one row", await thumbs(), { sizes: ["120x155"], rows: 1 });
 
     console.log("2. Bookmarks fits its short titles");
     await open("bookmarks");
@@ -143,7 +159,7 @@ async function run() {
     await page.waitForTimeout(200);
     check("Bookmarks still 460px", await width(), 460);
     const saved = await page.evaluate(() => new Promise((r) => chrome.storage.local.get({ panelWidths: null }, (o) => r(o.panelWidths))));
-    check("saved by panel", saved, { bookmarks: 460 });
+    check("saved by panel", saved, { pages: 800, bookmarks: 460 });
     await page.dispatchEvent("#thumb-resize", "dblclick");
     await page.waitForTimeout(200);
     check("double-click: fitted again", await width(), 360);

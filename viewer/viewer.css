@@ -718,10 +718,12 @@ body.tools-collapsed .tool-btn .ti { width: auto; }
 body.thumbs-open #thumb-resize { display: block; }
 #thumb-resize:hover { background: linear-gradient(to right, transparent 3px, var(--c-accent) 3px, var(--c-accent) 5px, transparent 5px); }
 
+/* As many thumbnails to a row as the panel is wide enough for (THUMB_WIDTH
+   and its padding each); one at the panel's own width. */
 #panel-pages {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(132px, 100%), 1fr));
+  align-content: start;
   gap: 6px;
   padding: 12px 10px 20px;
 }
@@ -733,7 +735,7 @@ body.thumbs-open #thumb-resize { display: block; }
   cursor: pointer;
   border-radius: 10px;
   padding: 8px 6px 6px;
-  width: 100%;
+  min-width: 0;
 }
 .thumb-item:hover { background: var(--c-hover); }
 .thumb-item canvas {
@@ -861,8 +863,8 @@ body.thumbs-open #thumb-resize { display: block; }
 .thumb-item.organize .org-check { position: absolute; top: 12px; left: 12px; z-index: 2; cursor: pointer; width: 15px; height: 15px; }
 .org-thumb-box { display: flex; align-items: center; justify-content: center; width: 100%; overflow: hidden; }
 .org-thumb {
-  max-width: 100%;
-  max-height: 170px;
+  max-width: min(100%, 120px);
+  max-height: 120px; /* as tall as wide, so a turned page is not cut off */
   background: #fff;
   border-radius: 3px;
   box-shadow: 0 0 0 1px var(--c-border-strong), var(--shadow-1);
