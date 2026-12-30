@@ -273,6 +273,7 @@ test-strike.mjs                      Browser test (Playwright, Chromium, an OPFS
 test-comments.mjs                    Browser test (Playwright, Chromium, an OPFS case folder): 💬 comments made, marked, saved faked, reopened, changed and deleted; PDF-Linker's block byte for byte; none on Combined Text.txt; skips without them
 test-redact-spread.mjs               Browser test (Chromium): a hand redaction mark spread over the document and the case folder, and Find standing clear of the Redact bar
 test-pdf-columns.html                Browser test: a name wrapped down a caption's column on PDF pages laid out by pdf.js (open over http)
+test-bookmark-edits.mjs              Renaming and deleting bookmarks: the writer, and in Chromium the right-click menu, Ctrl+Z and Save
 test-comment-copy.mjs                Copying the comments: the text, and in Chromium the panel button and the right-click menu
 test-exhibit-cites.mjs               A passage copied from an exhibit: its exhibit and page, pure and in Chromium
 test-annot-pdf.mjs                   Node-runnable comment round trips (write, save, read back, edit, flatten) + page tools
@@ -341,6 +342,7 @@ viewer/highlights.js                 Selection, markup from a selection, box sel
 viewer/icons.js                      SVG icon set + [data-icon] hydration
 viewer/ui.js                         Menus, context menus, toasts, dialogs
 viewer/annotations.js                Comment model on screen: tools, drawing, selection, editing, undo, comments list
+viewer/bookmark-edits.js             Bookmarks renamed and deleted in the panel, before a save (test-bookmark-edits.mjs)
 viewer/comment-copy.js               The comments written out to paste: PDF name, page and lines, passage, comment (test-comment-copy.mjs)
 viewer/exhibit-cites.js              Which exhibit a page belongs to, and its page number (test-exhibit-cites.mjs)
 viewer/annot-pdf.js                  Comment model <-> PDF annotations; appearance streams; flatten (test-annot-pdf.mjs)

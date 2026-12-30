@@ -250,6 +250,10 @@ In addition to citation linking, the viewer supports:
   click, and is offered for web PDFs too (as a copy). See below.
   Saving a rotation, Organize pages and deleting pages keep the document's
   bookmarks; a bookmark to a page you delete is removed with it.
+- **Bookmarks** — right-click one in the Bookmarks panel to **Rename** it
+  (Enter keeps the new name, Esc the old one) or **Delete** it. Deleting one
+  that has others under it deletes those too; the menu says how many. Ctrl+Z
+  undoes either. The changes go into the PDF when you save.
 The **☀ / 🌙** button in the top bar toggles between dark (default) and light
 themes; the choice is remembered. Home has the same button at the top right,
 beside its settings; either one switches Home and every open tab and window at

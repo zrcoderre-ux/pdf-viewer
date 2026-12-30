@@ -14636,7 +14636,7 @@ function setPageRowTag(li, i, sources) {
 //
 // A picture is a picture: the screenshot's fakes cannot reach into it, so it
 // is blurred while one is taken (fakesForShot, body.shot-taking).
-const PAGES_THUMB_PX = 400;   // the width a PDF page is pictured at, in pixels (two to the CSS pixel)
+const PAGES_THUMB_PX = 240;   // the width a PDF page is pictured at, in pixels (two to the CSS pixel)
 const PAGES_THUMB_HELD = 600; // …and how many pictures are kept, the longest unshown let go first
 const PAGES_TEXT_LINES = 80;  // the most lines a text page's picture draws
 const pagesThumbs = new Map(); // "<pdf name>|<page>" → { url, ratio }, least recently shown first
@@ -15041,7 +15041,7 @@ function pagesDragFollow() {
 }
 function pagesDragRead() {
   const d = pagesDrag;
-  const li = pagesRowAtY(d.y);
+  const li = pagesRowAt(d.x, d.y);
   const far = Math.abs(d.x - d.x0) > 8 || Math.abs(d.y - d.y0) > 8;
   if (!d.moved) {
     if (!(li && li !== d.row) && !(far && pagesDragSpeed(d.y))) return;
@@ -15092,23 +15092,29 @@ function pagesDragTick() {
   pagesSideEl.scrollTop += d.v;
   d.raf = requestAnimationFrame(pagesDragTick);
 }
-/** The row at height `y` in the list, held inside what is in view — a gap between two reads the nearer. */
-function pagesRowAtY(y) {
+/**
+ * The row under (`x`, `y`) in the list, held inside what is in view. Between
+ * two, or past the end of a line of them, it is the nearest: the nearest line
+ * of rows first, then the nearest along it.
+ */
+function pagesRowAt(x, y) {
   const box = pagesSideEl.getBoundingClientRect();
   const bar = $("pages-bar");
   const top = bar.hidden ? box.top : bar.getBoundingClientRect().bottom;
-  const at = Math.max(top + 2, Math.min(box.bottom - 2, y));
   const lr = pagesListEl.getBoundingClientRect();
-  const x = lr.left + lr.width / 2;
-  for (let k = 0; k <= 48; k += 6) {
-    for (const yy of k ? [at + k, at - k] : [at]) {
-      if (yy < top || yy > box.bottom) continue;
-      const el = document.elementFromPoint(x, yy);
-      const li = el && el.closest && el.closest("#pages-list li");
-      if (li && li.__page) return li;
-    }
+  const ax = Math.max(lr.left + 2, Math.min(lr.right - 2, x));
+  const ay = Math.max(top + 2, Math.min(box.bottom - 2, y));
+  const el = document.elementFromPoint(ax, ay);
+  const at = el && el.closest && el.closest("#pages-list li");
+  if (at && at.__page) return at;
+  let best = null, bestDy = Infinity, bestDx = Infinity;
+  for (const li of pagesVisible) {
+    const r = li.getBoundingClientRect();
+    if (r.bottom <= top || r.top >= box.bottom) continue;
+    const dy = Math.max(r.top - ay, ay - r.bottom, 0), dx = Math.max(r.left - ax, ax - r.right, 0);
+    if (dy < bestDy || (dy === bestDy && dx < bestDx)) { best = li; bestDy = dy; bestDx = dx; }
   }
-  return null;
+  return best;
 }
 function pagesDragEnd() {
   const d = pagesDrag;
