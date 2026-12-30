@@ -37,7 +37,7 @@ In addition to citation linking, the viewer supports:
 - **Compare two PDFs** — with two PDFs side by side, the **Compare** button
   on the bar between them (under the link) reads the text of both and marks
   what differs: in red on the left, what the PDF on the right no longer has;
-  in green on the right, what it adds. A bar at the foot steps through the
+  in green on the right, what it adds. A bar at the foot of the wider side steps through the
   changes (the up and down arrows; each change is brought on screen on both
   sides and drawn in a stronger colour), shows the one you are on as the
   words struck and the words put in, and **List every change** opens them

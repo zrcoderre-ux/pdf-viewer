@@ -36,7 +36,7 @@
 //
 // COMPARE. The divider's ± button reads both PDFs' text and marks what
 // differs: on the left what the right-hand PDF lacks (red), on the right what
-// it adds (green). A bar at the foot of the split steps through the changes,
+// it adds (green). A bar at the foot of the wider half steps through the changes,
 // bringing each on screen on both sides, and lists them. The comparing is
 // text-diff.js (words, not lines, so text that only moved to another line or
 // page is no change); each viewer hands over its text and paints its own
@@ -56,7 +56,9 @@ const VIEWER_SRC = new URL("viewer.html", import.meta.url).href;
 const AT_KEY = "pdfSplitAt";
 const FURNITURE_KEY = "pdfSplitCompareAll";   // "1": line numbers, headers and footers compared too
 const AT_MIN = 0.2, AT_MAX = 0.8;
-const GAP = 6;  // the divider's width, px
+// The divider's width, px: wide enough to hold its buttons whole (26px each),
+// so none stands over the left PDF's scroll bar or the right PDF's page.
+const GAP = 30;
 const COMPARE_TITLE = "Compare — mark what the PDF on the right removes, adds or changes in the text";
 
 const CSS = `
@@ -103,15 +105,18 @@ const CSS = `
 .pdf-split-actions button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
 .pdf-split-bar { position: absolute; top: 0; bottom: 0; z-index: 4; width: ${GAP}px;
   left: calc(var(--pdf-split-at, 50%) - ${GAP / 2}px); cursor: col-resize; touch-action: none; background: #2a2e35; }
-.pdf-split-bar:hover, .pdf-split-dragging .pdf-split-bar { background: #2563eb; }
+.pdf-split-bar:hover, .pdf-split-dragging .pdf-split-bar { box-shadow: inset 2px 0 #2563eb, inset -2px 0 #2563eb; }
 .pdf-split-tools { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column;
-  gap: 2px; padding: 3px; border-radius: 16px; background: #1f2329; border: 1px solid #3a414b; box-shadow: 0 4px 14px rgba(0,0,0,.35); cursor: default; }
+  gap: 2px; cursor: default; }
 .pdf-split-tools button { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center;
   background: transparent; color: #e6e8eb; cursor: pointer; }
 .pdf-split-tools button:hover { background: rgba(255,255,255,.12); }
 .pdf-split-tools button[aria-pressed="true"] { background: #2563eb; color: #fff; }
-.pdf-split-compare { position: absolute; z-index: 5; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(780px, calc(100% - 32px));
+/* Over the foot of the wider half (applyAt), clear of both scroll bars. */
+.pdf-split-compare { --half: calc(100% - var(--pdf-split-at, 50%) - ${GAP / 2}px);
+  position: absolute; z-index: 5; left: calc(100% - var(--half) / 2); bottom: 20px; transform: translateX(-50%); width: min(780px, calc(var(--half) - 48px));
   display: flex; flex-direction: column; gap: 6px; color: #e6e8eb; font: 13px/1.4 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; pointer-events: none; }
+.pdf-split-compare.pdf-split-cmp-left { --half: calc(var(--pdf-split-at, 50%) - ${GAP / 2}px); left: calc(var(--half) / 2); }
 .pdf-split-compare > * { pointer-events: auto; }
 .pdf-split-cmp-bar, .pdf-split-cmp-panel { background: #1f2329; border: 1px solid #3a414b; border-radius: 10px; box-shadow: 0 6px 22px rgba(0,0,0,.4); }
 .pdf-split-cmp-bar { display: flex; align-items: center; gap: 6px; padding: 5px 6px; min-height: 32px; }
@@ -146,8 +151,6 @@ const CSS = `
 :root[data-theme="light"] .pdf-split-actions button { border-color: #d5d9e0; }
 :root[data-theme="light"] .pdf-split-actions button.primary { border-color: #2563eb; }
 :root[data-theme="light"] .pdf-split-bar { background: #d5d9e0; }
-:root[data-theme="light"] .pdf-split-bar:hover, :root[data-theme="light"] .pdf-split-dragging .pdf-split-bar { background: #2563eb; }
-:root[data-theme="light"] .pdf-split-tools { background: #fff; border-color: #d5d9e0; box-shadow: 0 4px 14px rgba(16,24,40,.14); }
 :root[data-theme="light"] .pdf-split-tools button { color: #1b1f24; }
 :root[data-theme="light"] .pdf-split-tools button:hover { background: rgba(16,24,40,.08); }
 :root[data-theme="light"] .pdf-split-tools button[aria-pressed="true"] { background: #2563eb; color: #fff; }
@@ -215,7 +218,8 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
 
   function applyAt() {
     const v = `${(at * 100).toFixed(3)}%`;
-    for (const el of [scope, frame, bar, pick]) if (el) el.style.setProperty("--pdf-split-at", v);
+    for (const el of [scope, frame, bar, pick, cmpEl]) if (el) el.style.setProperty("--pdf-split-at", v);
+    if (cmpEl) cmpEl.classList.toggle("pdf-split-cmp-left", at > 0.5);
   }
   function applyFlip() {
     for (const el of [scope, frame, bar, pick]) if (el) el.classList.toggle("pdf-split-flip", flipped);
@@ -548,6 +552,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
       if (listOpen) setList(false); else endCompare();
     });
     stage.appendChild(cmpEl);
+    applyAt();
     applyShown();
   }
   const part = (key) => (cmpEl ? cmpEl.querySelector(`[data-cmp="${key}"]`) : null);
