@@ -447,7 +447,8 @@ check("upcoming, unmarked, by date", upcoming(hearings, NOW).map((x) => x.row), 
 check("every one from today on", upcoming(hearings, NOW, { all: true }).map((x) => x.row), [3, 4, 5, 6, 7, 10]);
 check("days said", [dayText(day(2026, 11, 18), NOW), dayText(day(2026, 11, 19), NOW), dayText(day(2027, 1, 8), NOW).includes("2027")], ["Today", "Tomorrow", true]);
 check("how far off a day is, for its heading", [daysAwayText(day(2026, 11, 18), NOW), daysAwayText(day(2026, 11, 19), NOW), daysAwayText(day(2026, 11, 20), NOW), daysAwayText(day(2026, 11, 17), NOW), daysAwayText(day(2026, 11, 15), NOW), daysAway(day(2026, 12, 18), NOW)], ["", "", "in 2 days", "yesterday", "3 days ago", 30]);
-check("a day band's date and how far off it is, in sentence case", [dayLongText(day(2026, 11, 23), NOW), dayLongText(day(2027, 1, 8), NOW).includes("2027"), dayRelText(day(2026, 11, 18), NOW), dayRelText(day(2026, 11, 19), NOW), dayRelText(day(2026, 11, 21), NOW)], ["Monday, November 23", true, "today", "tomorrow", "in 3 days"]);
+check("a day band's date and how far off it is, in sentence case", [dayLongText(day(2026, 11, 23), NOW), dayLongText(day(2027, 1, 8), NOW).includes("2027"), dayRelText(day(2026, 11, 18), NOW), dayRelText(day(2026, 11, 19), NOW), dayRelText(day(2026, 11, 20), NOW)], ["Monday, November 23", true, "today", "tomorrow", "in 2 court days"]);
+check("…ahead in court days, the weekend and Thanksgiving left out; behind, or on a day the court is closed, in days", [dayRelText(day(2026, 11, 23), NOW), dayRelText(day(2026, 11, 30), NOW), dayRelText(day(2026, 11, 23), day(2026, 11, 20)), dayRelText(day(2026, 11, 21), NOW), dayRelText(day(2026, 11, 26), NOW), dayRelText(day(2026, 11, 15), NOW), dayRelText(day(2926, 11, 18), NOW).endsWith(" days"), dayRelText(day(2026, 11, 23) + 3600000, NOW)], ["in 3 court days", "in 6 court days", "in 1 court day", "in 3 days", "in 8 days", "3 days ago", true, "in 3 court days"]);
 
 // The owner's spec (2026-12-18): buttons open only on the cases to work
 // next, by what is done and what is fully briefed. Today is Friday, December 18.
@@ -829,7 +830,7 @@ async function browserPart() {
     await shell.waitForFunction(() => document.querySelectorAll("#hearing-list .hearing-item").length === 5, null, { timeout: 10000 });
     check("…and to work up shows them all", (await rows()).length, 5);
     // The days: how far off, how many; and every other case a shade apart.
-    check("each day says how far off, how many and how many done, in sentence case", await shell.$$eval("#hearing-list .hearing-day", (d) => d.map((e) => [...e.querySelectorAll(".hd-more")].map((x) => x.textContent).filter((t) => !/waiting on reply/.test(t)))), [["in 2 days", "2 hearings"], ["in 3 days", "1 of 2 done"], ["in 5 days", "1 hearing"]]);
+    check("each day says how far off, how many and how many done, in sentence case", await shell.$$eval("#hearing-list .hearing-day", (d) => d.map((e) => [...e.querySelectorAll(".hd-more")].map((x) => x.textContent).filter((t) => !/waiting on reply/.test(t)))), [[dayRelText(inDays(2), Date.now()), "2 hearings"], [dayRelText(inDays(3), Date.now()), "1 of 2 done"], [dayRelText(inDays(5), Date.now()), "1 hearing"]]);
     check("…the full date, not in capitals", await shell.$$eval("#hearing-list .hearing-day .hd-day", (d) => d.map((e) => [/^[A-Z][a-z]+day, [A-Z][a-z]+ \d{1,2}(, \d{4})?$/.test(e.textContent), getComputedStyle(e).textTransform])), [[true, "none"], [true, "none"], [true, "none"]]);
     check("…every other case shaded, from the top of each day", await shell.$$eval("#hearing-list .hearing-row", (rs) => rs.map((r) => r.classList.contains("alt"))), [false, true, false, true, false]);
     // The owner (2026-11-20): "there is now more room for the pdf linker

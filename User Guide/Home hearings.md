@@ -172,8 +172,9 @@ on file as eCourt reports them, or whose time for them has passed with none:
 an opposition and reply in, or none expected. A case whose dates PDF+ worked
 out itself (**Check eCourt**) is not counted until eCourt has been checked. Click one to list
 only those hearings; the one in use is underlined. Click it again (or **To
-work up**) to list them all. Each day's band gives its full date, how far off it is, how many are
-done and how many wait on a reply ("Monday, December 21 · in 3 days · 1 of 3
+work up**) to list them all. Each day's band gives its full date, how many court days away it is
+(weekends and court holidays left out; point at it for calendar days), how many are
+done and how many wait on a reply ("Monday, December 21 · in 1 court day · 1 of 3
 done · 1 waiting on reply"), and stays at the top while you scroll its day. A
 day with every case done folds to its band; click it to open it. It stays
 open while a case has a new filing, LEAKS, an open note, or its

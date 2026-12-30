@@ -1033,7 +1033,8 @@ help readability." (Idea 8, moving Case folders below Hearings, was refused:
   includes runs on no hearing.
 - **Day headings** say how far off and how many: `daysAway`/`daysAwayText`
   (hearing-sheet.js; "" for today and tomorrow, which `dayText` names, else
-  "in N days", "yesterday", "N days ago"), counted over the rows shown. Today
+  "in N days", "yesterday", "N days ago"; the band says court days since
+  2026-12-30, `dayRelText`), counted over the rows shown. Today
   and tomorrow get an accent bar and colour.
 - **Fewer icons.** The folder/calendar icon before each hearing is gone (the
   pill says where the folder stands). An empty sticky note is drawn at
@@ -1652,8 +1653,11 @@ Workup (fills a slot drawn with the bar, so it never moves Done), line
 controls, Take over, then Done and Off/On calendar (same width) at the right
 end. The bar starts at the case number's left edge.
 
-**Days.** Bands read "Monday, December 21 · in 3 days · 1 of 3 done · 1
-waiting on reply" (zero parts left out) and stick to the top while their day
+**Days.** Bands read "Monday, December 21 · in 1 court day · 1 of 3 done ·
+1 waiting on reply" (zero parts left out; the count is of court days since
+2026-12-30, the owner: "it should show how many court days out a case is",
+`dayRelText`, the calendar days on its hover; a day past, a date the court is
+closed on, or one over three years off is said in calendar days) and stick to the top while their day
 scrolls. A day with every case done folds ("… · all 2 done"), unless a case
 has a new filing, LEAKS, an open note, or its folder still in
 Downloads; a click, Enter or Space opens it (`unfoldedDays`). Find case,

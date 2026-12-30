@@ -1055,11 +1055,21 @@ export function dayLongText(at, now) {
   if (t.getFullYear() !== new Date(now).getFullYear()) opts.year = "numeric";
   return t.toLocaleDateString(undefined, opts);
 }
-/** "today", "tomorrow", "in 3 days", "yesterday", "3 days ago": how far off a day band's day is. */
+/**
+ * How far off a day band's day is: "today", "tomorrow", "in 3 court days",
+ * "yesterday", "3 days ago". Ahead, in court days (the owner, 2026-12-30: "it
+ * should show how many court days out a case is"), weekends and court holidays
+ * left out. A date the court is closed on, or one years off (a mistyped year),
+ * is said in calendar days.
+ */
 export function dayRelText(at, now) {
   if (!at) return "";
   const n = daysAway(at, now);
-  return n === 0 ? "today" : n === 1 ? "tomorrow" : daysAwayText(at, now);
+  if (n === 0) return "today";
+  if (n === 1) return "tomorrow";
+  if (n < 0 || n > 1100 || !isCourtDay(new Date(at))) return daysAwayText(at, now);
+  const c = courtDaysTo(at, now);
+  return `in ${c} court day${c === 1 ? "" : "s"}`;
 }
 
 // ---- Which cases open (the owner's spec, 2026-12-18) ---------------------------
@@ -1177,9 +1187,9 @@ export function courtDayGap(a, b) {
 export const GOAL_COURT_DAYS = 3;
 /** Court days from today to `at`: 1 for the next court day. */
 export function courtDaysTo(at, now) {
-  const d = new Date(new Date(now).setHours(0, 0, 0, 0));
+  const d = new Date(new Date(now).setHours(0, 0, 0, 0)), end = new Date(at).setHours(0, 0, 0, 0);
   let n = 0;
-  while (d.getTime() < at) { d.setDate(d.getDate() + 1); if (isCourtDay(d)) n++; }
+  while (d.getTime() < end) { d.setDate(d.getDate() + 1); if (isCourtDay(d)) n++; }
   return n;
 }
 /** The first day with a hearing at least three court days away (rows in date order), or null. */
