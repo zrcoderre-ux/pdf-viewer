@@ -150,6 +150,46 @@ and in the app and `split.html` the left is the tab's own PDF.
 
 A record cite opens its PDF beside with no card (`show`; "Record links.md").
 
+## The same PDF twice (`viewer/twin-view.js`)
+
+The owner, 2026-12-30: "I should be able to open a second copy of a pdf in
+side by side mode (for cases where I want to look at different parts of the
+same pdf side by side". The card's first choice is **This PDF again**
+(`.pdf-split-again`, `loadCopy`), in every host. It opens at the page the
+first is on, from the bytes the first viewer holds (`__pdfViewerCopy`), so a
+PDF opened from a link or behind a password needs neither again.
+
+Two viewers of one file would be rival copies of it: the second one saved
+finds the file changed on disk, and overwriting drops what the first saved.
+So the two are linked as one document (`window.__pdfTwin` in each):
+
+- **Annotations.** The whole set, its undo history and whether it is unsaved
+  go to the other side 60 ms after a change (`share`, `takeShared` in
+  `annotations.js`). Both hold the same bytes, so an `origRef` means the same
+  annotation in each. Before anything is done in one viewer (`pointerdown`,
+  `keydown`, `focus`, captured on the window) the other is settled: a text box
+  or note still being typed there is finished and sent, so the two never
+  change the set at the same time.
+- **The bytes.** Everything that writes the document reads it back through
+  `reloadEditedBytes`, which hands them on (`Twin.reloaded`) with the handle,
+  the on-disk stamp and the name; the other side reads them in place, keeping
+  its page. What arrives meanwhile waits its turn (`inTurn`). A document
+  reopened from disk after the "changed on disk" question goes over too.
+- **Each side's own:** page, zoom, pages turned on screen only, Find,
+  proposed redactions.
+- **Unsaved changes are asked about once.** The split's `hasUnsaved` is false
+  while its viewer is a copy, and the copy's `beforeunload` stands down: the
+  first viewer has everything. `unlink` (another PDF opened in either, the
+  split closed) sends what is pending first.
+- **Linked however it came about.** A viewer says when it has read a document
+  (`pdfviewer:loaded`), and `relink` links the two sides where their handles
+  are one file: PDF mode's ‹ › reaching the PDF already beside, a record
+  cite into its own PDF. Not where both have unsaved changes, or one has and
+  the bytes differ; Save's own question is for that. The same file in two
+  tabs of the app is not linked.
+
+The tests are parts D and E of `test-side-by-side.mjs`.
+
 ## Swap sides
 
 The owner, 2026-12-17: "Add a button that flops the right and left

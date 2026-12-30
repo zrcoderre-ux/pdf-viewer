@@ -46,6 +46,7 @@ import { pickSignature, pickImage } from "./signature.js";
 // Built at the end of this module, once everything they reach is defined.
 let RecordLinks = null;
 let Find = null;
+let Twin = null;          // this PDF open twice side by side: the other viewer of it (twin-view.js)
 let Compare = null;       // Side by side's Compare, this viewer's half (compare-marks.js)
 let pagesTextReady = false; // every page's text is in its layer (its own, or recognized)
 let Features = null;
@@ -85,6 +86,7 @@ import { repairTextLayer } from "./text-layer.js";
 import { fetchPdf } from "./web-pdf.js";
 import { placePlainUrls } from "./plain-urls.js";
 import { stashFile } from "./split-view.js";
+import { createTwin } from "./twin-view.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL(
   "pdfjs/build/pdf.worker.mjs"
@@ -1779,6 +1781,20 @@ function askStaleWrite(disk, { picked = false } = {}) {
 }
 /** The document read again as it now stands on disk; what was unsaved is dropped. */
 async function reopenFromDisk(disk) {
+  // Open twice side by side, the other viewer reads it again with this one.
+  const beside = Twin && Twin.window(), wasSecond = !!beside && Twin.isSecond();
+  try { await reopenThis(disk); } finally {
+    if (beside) {
+      try {
+        const there = beside.__pdfTwin;
+        Twin.adopt(beside, wasSecond);
+        there.adopt(window, !wasSecond);
+        await there.takeDocument(Twin, null, Twin.share());
+      } catch (e) { console.warn("[pdf-viewer] side by side:", e); }
+    }
+  }
+}
+async function reopenThis(disk) {
   const name = (disk && disk.file && disk.file.name) || openDocFileName() || "The PDF";
   if (disk && disk.handle && disk.file) await loadLocalFile(disk.file, disk.handle);
   else if (localFileHandle && disk && disk.file) await loadLocalFile(disk.file, localFileHandle);
@@ -2020,6 +2036,8 @@ window.addEventListener("beforeunload", () => {
 // Reset per-document state before rendering a new PDF (whether it arrived by
 // URL fetch or as a local file). Shared by loadAndRender and loadLocalFile.
 function resetForNewDocument() {
+  // Another document: no longer one PDF open twice (twin-view.js).
+  if (Twin) Twin.unlink();
   // New PDF -> drop the previous document's comments and markup (and their
   // undo history). renderAllPages also runs on zoom, where they are kept;
   // hence clearing here, not there.
@@ -2274,6 +2292,7 @@ async function loadAndRender() {
     // pointed at this same file (pickedOverChanged).
     if (isLocalDocument) pdfDisk = { key: "", sha: documentKey(new Uint8Array(buf).slice(0)) };
     await renderBytes(buf);
+    window.dispatchEvent(new Event("pdfviewer:loaded"));
   } catch (err) {
     if (!err.quiet) {
       console.error(err);
@@ -2329,6 +2348,7 @@ async function loadLocalFile(file, handle) {
     bytes.set(new Uint8Array(ab));
     pdfDisk = { key: handle ? fileStamp(file) : "", sha: documentKey(bytes.slice(0)) };
     await renderBytes(bytes, { sourceName: file.name });
+    window.dispatchEvent(new Event("pdfviewer:loaded")); // side by side looks whether the other side is this same PDF
   } catch (err) {
     if (!err.quiet) {
       console.error(err);
@@ -2346,7 +2366,8 @@ window.__pdfViewerHasUnsaved = () => Annots.hasUnsaved();
 // Re-run PDF-Linker saves every PDF open in its PDF mode before the run.
 window.__pdfViewerSave = () => saveEditedPdf();
 window.addEventListener("beforeunload", (e) => {
-  if (Annots.hasUnsaved()) { e.preventDefault(); e.returnValue = ""; }
+  // The copy of a PDF open twice leaves the asking to the viewer it came from.
+  if (Annots.hasUnsaved() && !(Twin && Twin.isSecond())) { e.preventDefault(); e.returnValue = ""; }
 });
 
 // Re-render at the current zoom. The PWA tab shell calls this when a tab that
@@ -2363,6 +2384,12 @@ window.__pdfViewerReflow = () => { if (pdfDoc) renderAllPages(); };
 // which is why the shell only moves one with nothing unsaved.
 window.__pdfViewerSource = () => ({ handle: localFileHandle, page: pdfDoc ? visiblePageNumber() : 0 });
 window.__pdfViewerGoToPage = (pn) => goToPage(pn);
+// The document on screen as a file, for a second copy of it side by side: the
+// bytes this viewer works on (opened, where the file has a password), its
+// unsaved comments following through the link (twin-view.js). Null with none.
+window.__pdfViewerCopy = () => (pdfBytes && pdfDoc
+  ? { name: openDocFileName() || `${serverFilename || filenameEl.textContent || "document"}.pdf`, handle: localFileHandle, file: new File([pdfBytes.slice(0)], openDocFileName() || `${serverFilename || "document"}.pdf`, { type: "application/pdf" }), page: visiblePageNumber() }
+  : null);
 
 // The text reader's PDF mode (text-reader.js, "PDF mode") drives the viewer
 // it embeds through these: how many pages there are and whether each page's
@@ -6698,7 +6725,9 @@ async function exitOrganize() {
 // `plan`, when the edit moved or turned pages, is the page plan it applied, so
 // OCR'd pages follow their page (see remapOcrPages); without one, every page is
 // where it was.
-async function reloadEditedBytes(out, plan = null, { keepPlace = false } = {}) {
+// `fromTwin`: the other viewer of a PDF open twice changed it (twin-view.js); a
+// page turned on screen only stays turned, unless the plan moved the pages.
+async function reloadEditedBytes(out, plan = null, { keepPlace = false, fromTwin = false } = {}) {
   if (plan) remapOcrPages(plan);
   const pn = keepPlace ? visiblePageNumber() : null;
   const y = keepPlace ? window.scrollY : 0;
@@ -6708,7 +6737,7 @@ async function reloadEditedBytes(out, plan = null, { keepPlace = false } = {}) {
   resetOrganizeState();
   // The bytes we're about to load already carry whatever rotation was pending,
   // so keeping the view angles would turn every page a second time.
-  pageRotation.clear();
+  if (!fromTwin || plan) pageRotation.clear();
   thumbDataUrlCache.clear();
   thumbsRendered = false;
   panelPagesEl.innerHTML = "";
@@ -6734,6 +6763,7 @@ async function reloadEditedBytes(out, plan = null, { keepPlace = false } = {}) {
     } else window.scrollTo(0, y);
   }
   if (thumbnailPanelEl.classList.contains("open")) refreshOpenPanel();
+  if (Twin && !fromTwin) Twin.reloaded(plan);
 }
 
 async function applyOrganize() {
@@ -7560,6 +7590,29 @@ Annots.init({
   copyComment: (a) => copyComments([a], { alone: true }),
 });
 setMarkupSink((pn, rects, kind, text) => (Features.guard("annotate") ? Annots.createMarkup(pn, rects, kind, text) : null));
+
+Twin = createTwin({
+  Annots,
+  hasDoc: () => !!(pdfDoc && pdfBytes),
+  bytes: () => pdfBytes,
+  file: () => ({
+    handle: localFileHandle, disk: pdfDisk, editing: editingAllowed, local: isLocalDocument, security: docSecurity, source: sourceBytes,
+    overrode: userOverrodeName, name: serverFilename, shown: filenameEl.textContent,
+  }),
+  takeFile: (f) => {
+    localFileHandle = f.handle;
+    pdfDisk = f.disk;
+    isLocalDocument = f.local;
+    docSecurity = f.security;
+    sourceBytes = f.source;
+    setEditingEnabled(f.editing);
+    syncSecurityTools();
+    userOverrodeName = f.overrode;
+    serverFilename = f.name;
+    if (filenameEl.textContent !== f.shown) paintDisplayName(f.shown);
+  },
+  reload: (bytes, plan) => reloadEditedBytes(bytes, plan, { keepPlace: true, fromTwin: true }),
+});
 
 Features = createFeatures({
   getBytes: () => pdfBytes,
