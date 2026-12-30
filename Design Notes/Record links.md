@@ -88,6 +88,15 @@ don't want to accidentally link references in exhibits themselves)".
   (`autoRange`, `locate`), never a guess. Solid: placed. Dashed: its PDF is
   known and the page was not found, so it opens where the source starts and
   says so. Dotted: no PDF known, and a click asks for it.
+- **An exhibit with no cover sheet read is placed by the PDF's bookmarks**
+  (owner, 2026-12-30: "if the source pdf has bookmarks, it can try to match the
+  bookmark as a fallback"; `markedExhibit`, `bookmarkRange`). One bookmark
+  naming it ("Exhibit A", "Ex. 3 - Lease") in the source's pages, never two and
+  never a heading about it; a cover sheet read comes first. "p. 2" counts after
+  the bookmarked page where next to nothing was read on it (`sparse`: a cover,
+  or a scan with no text layer), else from it. Links only. A bookmark added
+  since the list was written is seen for a cite whose PDF is known, on the next
+  opening of the folder; a bare "Ex. B" goes by the listed bookmarks.
 - **A form named by hand** is a match under `text|<its words>` with `text` and
   `bare` beside the usual fields in `Cite Matches.json`. PDF-Linker reads no
   cite with that key, so it gets links and no bookmarks.

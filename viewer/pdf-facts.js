@@ -45,10 +45,12 @@ export function rowsOf({ items, width, height }) {
  * `outline`: [[level, title, 0-based page]].
  */
 export function readFacts(pages, outline = []) {
+  const sparse = []; // pages with next to no words: a cover sheet, or a picture
   const printed = [], paragraphs = [], paraTops = [], covers = {};
   let last = null;
   pages.forEach((page, p) => {
     const rows = rowsOf(page);
+    if (rows.reduce((n, r) => n + r.text.length, 0) < 200) sparse.push(p);
     // The one number standing alone in the foot, else in the head.
     const lone = (rs) => { const got = rs.map((r) => STAMP_RE.exec(r.text)).filter(Boolean).map((m) => Number(m[1])); return got.length === 1 ? got : []; };
     const foot = lone(rows.filter((r) => r.y > 0.88));
@@ -66,7 +68,7 @@ export function readFacts(pages, outline = []) {
   });
   const exhibits = {};
   for (const [k, ps] of Object.entries(covers)) exhibits[k] = ps.filter((p, i) => !i || p !== ps[i - 1] + 1);
-  return { pages: pages.length, printed, paragraphs, paraTops, exhibits, outline, readHere: true };
+  return { pages: pages.length, printed, paragraphs, paraTops, exhibits, sparse, outline, readHere: true };
 }
 
 /**
