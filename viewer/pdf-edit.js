@@ -50,6 +50,10 @@ import { applyTextEdits } from "./pdf-text-edit.js";
 export async function buildEditedPdf({ srcBytes, annotations = null, appendBytes = [], insertAt = null, report = null, badLayer = null }) {
   const doc = await PDFDocument.load(srcBytes);
   if (badLayer) setBadLayerMarks(doc, badLayer);
+  if (annotations && annotations.bookmarkEdits) {
+    const missed = applyBookmarkEdits(doc, annotations.bookmarkEdits);
+    if (report) report.bookmarksMissed = missed;
+  }
   if (annotations) {
     // Paragraphs edited in place are not annotations: their old glyphs come
     // out of the page and the new text goes in (pdf-text-edit.js).
@@ -291,6 +295,91 @@ export async function setCitedBranchInBytes(bytes, rows, title) {
   if (doc.isEncrypted) throw Object.assign(new Error("the PDF is encrypted"), { encrypted: true });
   if (!setOutlineBranch(doc, rows, title)) return null;
   return doc.save({ useObjectStreams: false });
+}
+
+/**
+ * Rename and take out bookmarks of `doc` (`edits`: bookmark-edits.js). A
+ * bookmark is named by its place in the outline, read here in the order pdf.js
+ * reads it for the panel, and is changed only where the title found there is
+ * the one the panel showed. A deleted bookmark takes what is under it along;
+ * its objects leave the file. Everything else about a bookmark (where it goes,
+ * its colour, whether it is open) stays. Returns how many edits found no
+ * bookmark.
+ */
+export function applyBookmarkEdits(doc, edits) {
+  const ctx = doc.context, cat = doc.catalog;
+  const N = (n) => PDFName.of(n);
+  const look = (x) => (x instanceof PDFRef ? ctx.lookup(x) : x);
+  const titles = (edits && edits.titles) || {}, gone = (edits && edits.gone) || {};
+  const root = look(cat.get(N("Outlines")));
+  const at = new Map(); // place → node
+  const top = { item: root, ref: null, kids: [], parent: null };
+  if (root instanceof PDFDict && root.get(N("First")) instanceof PDFRef) {
+    const seen = new Set([root.get(N("First")).toString()]);
+    const queue = [{ ref: root.get(N("First")), parent: top, path: "" }];
+    while (queue.length) {
+      const q = queue.shift();
+      const item = look(q.ref);
+      if (!(item instanceof PDFDict)) continue;
+      const path = q.path + q.parent.kids.length;
+      const node = { item, ref: q.ref, kids: [], parent: q.parent };
+      q.parent.kids.push(node);
+      at.set(path, node);
+      const add = (ref, parent, prefix) => {
+        if (!(ref instanceof PDFRef) || seen.has(ref.toString())) return;
+        seen.add(ref.toString());
+        queue.push({ ref, parent, path: prefix });
+      };
+      add(item.get(N("First")), node, path + ".");
+      add(item.get(N("Next")), q.parent, q.path);
+    }
+  }
+  // Two readers of one title can differ in a space or an odd character.
+  const plain = (s) => String(s || "").normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
+  const find = (path, was) => {
+    const node = at.get(path);
+    if (!node) return null;
+    const t = look(node.item.get(N("Title")));
+    const now = t instanceof PDFString || t instanceof PDFHexString ? t.decodeText() : "";
+    return plain(now) === plain(was) ? node : null;
+  };
+  let missed = 0;
+  for (const [path, { title, was }] of Object.entries(titles)) {
+    const node = find(path, was);
+    if (node) node.item.set(N("Title"), PDFHexString.fromText(title)); else missed++;
+  }
+  const out = [];
+  for (const [path, { was }] of Object.entries(gone)) {
+    const node = find(path, was);
+    if (node) out.push(node); else missed++;
+  }
+  if (!out.length) return missed;
+  const drop = (node) => { node.kids.forEach(drop); ctx.delete(node.ref); };
+  for (const node of out) {
+    const i = node.parent.kids.indexOf(node);
+    if (i >= 0) node.parent.kids.splice(i, 1);
+    drop(node);
+  }
+  if (!top.kids.length) { cat.delete(N("Outlines")); return missed; }
+  // The links and counts again: a closed bookmark keeps its minus sign.
+  const relink = (node) => {
+    let shown = 0;
+    node.kids.forEach((k, i) => {
+      if (i) k.item.set(N("Prev"), node.kids[i - 1].ref); else k.item.delete(N("Prev"));
+      if (i < node.kids.length - 1) k.item.set(N("Next"), node.kids[i + 1].ref); else k.item.delete(N("Next"));
+      const under = relink(k);
+      shown += 1 + (under > 0 ? under : 0);
+    });
+    if (!shown) { for (const key of ["First", "Last", "Count"]) node.item.delete(N(key)); return 0; }
+    node.item.set(N("First"), node.kids[0].ref);
+    node.item.set(N("Last"), node.kids[node.kids.length - 1].ref);
+    const c = look(node.item.get(N("Count")));
+    const open = node === top || (c instanceof PDFNumber && c.asNumber() > 0);
+    node.item.set(N("Count"), PDFNumber.of(open ? shown : -shown));
+    return open ? shown : -shown;
+  };
+  relink(top);
+  return missed;
 }
 
 // Reorder / rotate / delete pages in one pass. `plan` is the desired final page

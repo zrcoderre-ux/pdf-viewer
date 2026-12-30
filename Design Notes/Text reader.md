@@ -2522,14 +2522,16 @@ banner. Rows are keyed by the page OBJECT (`pagesRowOf`, `pagesPicked`), never
 the index, since `reelShift` renumbers every page below a document hung above;
 `pagesShape` is the list of objects the rows were built for, so the same pages
 update in place and a changed list (another document, a reel member added) is
-built again.
+built again. The rows are a grid of small pictures (110px, two to a line in
+the 300px panel; a heading takes a line of its own): one to a line at 190px
+was not a thumbnail (owner, 2026-12-29). Test: `test-pages-tab-screen.mjs`.
 
 The pictures are drawn only as a row comes within 400px of the tab's view
 (`pagesThumbObserver`, rooted on the tab; `pagesVisible`). A page with a PDF
 matched (`pdfTarget`) is pictured as that PDF page (`fillPageThumb`): drawn by
 `pumpPageThumbs` one at a time, the rows on screen first, through
 `drawPdfThumb` — `loadPdf`, then a `later` job at the back of `pdfJobs`, so a
-page on the stage is always drawn first — at `PAGES_THUMB_PX` (400) wide on a
+page on the stage is always drawn first — at `PAGES_THUMB_PX` (240) wide on a
 `fontCanvas` (`renderPdfThumb`), read back as a JPEG and kept as an object URL
 by PDF page (`pagesThumbs`, at most `PAGES_THUMB_HELD`, the longest unshown
 revoked first and never one a row in view shows; `letGoOfPageThumbs`). The
@@ -2559,7 +2561,7 @@ reading third). Ticks are made as a list's rows are selected: a drag
 (`pagesDrag`, from the row pressed) becomes one once the pointer is over
 another row, or 8px out and held at the edge (`pagesDragRead`), and from there
 `pagesDragRun` ticks every page from the one it began on to the one under the
-pointer (`pagesRowAtY`, a gap read as the nearer row), putting back as they
+pointer (`pagesRowAt`, a gap read as the nearest row, the nearest line of them first), putting back as they
 were (`base`) the pages the run lets go of; held within `PAGES_EDGE` of the
 list's top (under its sticky bar) or foot it scrolls the list
 (`pagesDragTick`, faster the further out), and a scroll of the list from the

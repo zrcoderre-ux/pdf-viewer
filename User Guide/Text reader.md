@@ -2226,8 +2226,8 @@ app, which routes it to the reader tab.
 
 - **The Pages tab: every page, and ⊘ Did not OCR on several at once.** The
   side panel's **Pages** tab (beside Documents) is the PDF viewer's Pages
-  panel for a text export: a **picture of every page** with its label under
-  it, and a tag where it reads **DID NOT OCR**, is asked to be **OCR'd
+  panel for a text export: a **small picture of every page**, two to a row,
+  with its label under it, and a tag where it reads **DID NOT OCR**, is asked to be **OCR'd
   again**, or is handed over as **Use my text**. Where the export's PDF is
   matched, the picture is that PDF page, so a scan the OCR made nothing of is
   plain at a glance; where none is, it is the text page drawn small. A click
