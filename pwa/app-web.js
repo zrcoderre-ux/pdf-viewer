@@ -5045,7 +5045,7 @@ async function renderHearings(sheet, hv, dlState, now, line) {
       if (hg.date) lastDate = hg.date;
       // The day in sentence case, how far off, how many done of how many and
       // how many wait on a reply, each left out where it is nothing (the
-      // owner's spec, 2026-12-18): "Monday, December 21 · in 3 days · 1 of 3
+      // owner's spec, 2026-12-18): "Monday, December 21 · in 1 court day · 1 of 3
       // done · 1 waiting on reply"; a day all done folds to its band ("…
       // today · all 2 done"), and a click, Enter or Space opens it.
       const d = days.get(dayKey) || { n: 0, done: 0, reply: 0 };
@@ -5065,6 +5065,8 @@ async function renderHearings(sheet, hv, dlState, now, line) {
         const x = document.createElement("span");
         x.className = "hd-more";
         x.textContent = t;
+        // The calendar days on the hover of a count of court days.
+        if (t === rel && / court days?$/.test(rel)) x.title = `${hearingLib.daysAwayText(hg.date, now)}, weekends and court holidays counted`;
         head.appendChild(x);
       }
       if (hg.date && goalAt && hg.date === goalAt) {
