@@ -1590,6 +1590,12 @@ select.form-field { padding: 0; background-image: none; border-radius: 2px; colo
 .linkLayer a.citation-link[data-kind="rule"]    { color: #b06000; }
 .linkLayer a.citation-link[data-kind="caci"]    { color: #00838f; }
 .linkLayer a.citation-link[data-kind="supra"]   { color: #8430ce; border-bottom-style: dashed; }
+/* Record cites in a party's brief (record-links.js): plum, dashed where the
+   PDF is known and the cited page was not found in it, dotted amber where the
+   PDF is still to be chosen. */
+.linkLayer a.citation-link[data-kind="record"]  { color: #a61e6b; }
+.linkLayer a.citation-link[data-kind="record"][data-state="partial"] { border-bottom-style: dashed; }
+.linkLayer a.citation-link[data-kind="record"][data-state="open"] { color: #b06000; border-bottom-style: dotted; }
 /* Short-form references: same base blue as a full case cite, faded underline. */
 .linkLayer a.citation-link[data-kind="shortform"] { color: #1a73e8; border-bottom-color: rgba(26, 115, 232, 0.5); }
 

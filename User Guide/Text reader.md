@@ -2697,6 +2697,15 @@ PDF-Linker bookmarks each PDF at the pages the folder's separate statements and 
 
 **Cites to what is not there.** The same button checks every cite against what its source holds, and its **⚠** counts the ones that fail: a cite to an exhibit with no cover sheet in the declaration or in any other PDF of the folder ("Marsh Decl., Ex. C"; "Ex. 7"), to a paragraph past the declaration's last numbered one ("¶ 12" where it ends at ¶ 6), or to a page the source does not print or is too short to hold (page 90 of a deposition excerpt that prints 1 and 44 to 46). Each line says what the source does have and who cites it; the citing document's name opens it at the cite. A cite whose source has not been found is not judged, only listed to match. Where PDF-Linker read no exhibit cover at all, or not every page's number, the finding sits apart under **Not found, and may only be unread**. Matching an exhibit to its PDF takes its finding away. In the **▦ Fact table** a flagged cite is underlined in a red wave and says why on hover. The paragraph check needs a folder PDF-Linker has run in full since this was added; nothing is read by a model.
 
+## Record cites as links
+
+In PDF mode, the record cites in a party's brief or separate statement ("Marsh Decl., ¶ 5", "Ex. 3, p. 12", "Okafor Depo. 45:3-10") are links. Click one and the cited page opens **side by side**; Ctrl+click opens it in a **new window**. Right-click a link to pick either, or to change what a plain click does.
+
+- A **solid** underline goes to the cited page. A **dashed** one goes to the right PDF, but the cited page was not found in it. A **dotted** one has no PDF yet: click it, choose the PDF, and every cite to that source is linked, now and later.
+- For a cite PDF+ does not recognize ("Pltf. Compendium at 45"), select it, right-click and choose **Link this record cite to a PDF…**.
+- Only PDFs named as a motion, opposition, reply, separate statement or the like are linked, and never the declarations and exhibits attached behind them. **🔗 Record cites** in the top bar turns the links on or off for the PDF shown.
+- The folder needs a full PDF-Linker run first, since that is what reads each PDF's pages, paragraphs and exhibits.
+
 ## Page notes
 
 With the case folder open, **📌 Notes** pins a note to the page you are reading, in the text or in PDF mode (the button stays on the bar there). Type the note and press **Save** (or Ctrl+Enter); closing the list keeps what you typed. Each page label in the text has its own 📌, which reads **📌 Note** where the page carries one and opens that page's note.

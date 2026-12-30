@@ -71,6 +71,7 @@ import * as RD from "./redact.js";
 import { buildRedactedPdf, readBadLayerPages, markBadLayerInBytes, setCitedBranchInBytes, pageCount as pdfPageCount } from "./pdf-edit.js";
 import * as CP from "./cited-pages.js";
 import * as CC from "./cite-check.js";
+import * as RC from "./record-cites.js";
 import * as OB from "./objections.js";
 import * as JN from "./judicial-notice.js";
 import * as RO from "./roster.js";
@@ -22732,6 +22733,8 @@ async function loadCited(h) {
   cited = got;
   if (!cited) closeCitedPop();
   refreshCitedBtn();
+  closeRecordPop();
+  refreshRecordLinks();
 }
 const citedNow = () => CP.withMatches(cited.store, cited.matches);
 // The cites that name an exhibit, a paragraph or a page the evidence does not
@@ -22750,11 +22753,11 @@ function refreshCitedBtn() {
 function closeCitedPop() { if (citedPop) { citedPop.hidden = true; citedPop.replaceChildren(); hideTool(citedPop); } }
 const citedEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 /** One source to match: what cites it, and the PDF, pages and numbering to say. */
-function citedGroupRow(g) {
+function citedGroupRow(g, { had = null, say = citedNote, onMatch = (key, m, name) => setCitedMatch(key, m, name) } = {}) {
   const row = citedEl("div", "cp-group");
   row.dataset.key = g.key;
   row.append(citedEl("div", "cp-name", g.name));
-  row.append(citedEl("div", "cp-sub", `${g.count} cite${g.count === 1 ? "" : "s"} not placed${g.labels.length ? ` (${CP.joinLabels(g.labels)}${g.count > g.labels.length ? ", …" : ""})` : ""}: ${g.examples.join("  ·  ")}`));
+  if (g.count) row.append(citedEl("div", "cp-sub", `${g.count} cite${g.count === 1 ? "" : "s"} not placed${g.labels.length ? ` (${CP.joinLabels(g.labels)}${g.count > g.labels.length ? ", …" : ""})` : ""}: ${g.examples.join("  ·  ")}`));
   const line = citedEl("div", "cp-line");
   const pick = citedEl("select", "cp-file");
   pick.title = "The PDF this is";
@@ -22774,14 +22777,21 @@ function citedGroupRow(g) {
   cover.append(coverBox, " starts with a cover sheet");
   cover.title = "Counting pages: page 1 is the page after the exhibit's cover sheet";
   cover.hidden = !g.exhibit;
+  if (had) { // matched already: as it stands, to change
+    if (names.includes(had.file)) pick.value = had.file;
+    if (had.start > 1) start.value = had.start;
+    if (had.end) end.value = had.end;
+    if (had.numbering) how.value = had.numbering;
+    if (had.cover === false) coverBox.checked = false;
+  }
   const go = citedEl("button", "primary", "Match");
   go.title = "Bookmark these cites in that PDF now, and keep the match for every later run";
   go.addEventListener("click", () => {
-    if (!pick.value) { citedNote("Choose the PDF first.", true); return; }
+    if (!pick.value) { say("Choose the PDF first.", true); return; }
     const m = { file: pick.value, start: Math.max(1, parseInt(start.value, 10) || 1), numbering: how.value };
     if (parseInt(end.value, 10) > 0) m.end = parseInt(end.value, 10);
     if (g.exhibit) { m.exhibit = true; m.cover = coverBox.checked; }
-    setCitedMatch(g.key, m, g.name);
+    onMatch(g.key, m, g.name);
   });
   line.append(pick, citedEl("span", "cp-word", "PDF pages"), start, citedEl("span", "cp-word", "to"), end, how, cover, go);
   row.append(line);
@@ -22847,8 +22857,8 @@ function renderCitedPop(note = "", error = false) {
       const n = now.filter((c) => c.to && c.to.how === "match" && CP.matchKeys(c).find((x) => Object.prototype.hasOwnProperty.call(cited.matches, x)) === k).length;
       const sample = cited.store.cites.find((c) => CP.matchKeys(c).includes(k));
       const row = citedEl("div", "cp-match");
-      const name = sample ? (k.includes("#") ? (sample.key === "ex" ? "" : sample.source + ", ") + `Ex. ${sample.exhibit}` : sample.key === "ex" ? "Ex." : sample.source) : k;
-      row.append(citedEl("span", "cp-name", name), citedEl("span", "cp-sub", ` → ${m.file}, PDF p. ${m.start || 1}${m.end ? `–${m.end}` : " on"} (${n} bookmarked)`));
+      const name = m.text ? `“${m.text}”` : sample ? (k.includes("#") ? (sample.key === "ex" ? "" : sample.source + ", ") + `Ex. ${sample.exhibit}` : sample.key === "ex" ? "Ex." : sample.source) : k;
+      row.append(citedEl("span", "cp-name", name), citedEl("span", "cp-sub", ` → ${m.file}, PDF p. ${m.start || 1}${m.end ? `–${m.end}` : " on"} (${m.text ? "links only" : `${n} bookmarked`})`));
       const undo = citedEl("button", "secondary", "Remove");
       undo.title = "Take this match back: its bookmarks come out of the PDF";
       undo.addEventListener("click", () => setCitedMatch(k, null, name));
@@ -22879,8 +22889,8 @@ async function writeHandleBytes(h, data) {
  * run, then the `Cited` branch of every PDF the match moves a cite in or
  * out of.
  */
-async function setCitedMatch(key, match, name) {
-  if (!cited) return;
+async function setCitedMatch(key, match, name, show = renderCitedPop) {
+  if (!cited) return false;
   const before = citedNow();
   const next = { ...cited.matches };
   if (match) next[key] = match; else delete next[key];
@@ -22891,8 +22901,8 @@ async function setCitedMatch(key, match, name) {
     const fh = await cited.dir.getFileHandle(CP.MATCHES_FILE, { create: true });
     await writeHandleBytes(fh, CP.matchesText(next));
   } catch (e) {
-    renderCitedPop(`Not matched: ${CP.MATCHES_FILE} could not be written (${e && e.message ? e.message : e}).`, true);
-    return;
+    show(`Not matched: ${CP.MATCHES_FILE} could not be written (${e && e.message ? e.message : e}).`, true);
+    return false;
   }
   cited.matches = next;
   const failed = [];
@@ -22913,14 +22923,17 @@ async function setCitedMatch(key, match, name) {
     }
   }
   refreshCitedBtn();
+  refreshRecordLinks();
   const mine = (c) => CP.matchKeys(c).find((k) => Object.prototype.hasOwnProperty.call(next, k)) === key;
   const got = after.filter((c) => mine(c) && c.to).length, of = after.filter(mine).length;
   let note;
-  if (!match) note = `${name}: the match is taken back${wrote ? ` and its bookmarks are out of ${wrote} PDF${wrote === 1 ? "" : "s"}` : ""}.`;
+  if (match && !of) note = `${name}: linked to ${match.file} in the folder's briefs, now and on every later opening.`;
+  else if (!match) note = `${name}: the match is taken back${wrote ? ` and its bookmarks are out of ${wrote} PDF${wrote === 1 ? "" : "s"}` : ""}.`;
   else if (!got) note = `${name}: matched, but none of its ${of} cited place${of === 1 ? "" : "s"} could be found in those pages of ${match.file}. Check the pages and how they are numbered.`;
   else note = `${name}: ${got} of ${of} cite${of === 1 ? "" : "s"} bookmarked in ${match.file}${got < of ? "; the rest name a page not found there" : ""}.`;
   if (failed.length) note += ` Not written (PDF-Linker's next full run writes them): ${failed.join("; ")}.`;
-  renderCitedPop(note, failed.length > 0 || (!!match && !got));
+  show(note, failed.length > 0 || (!!match && of > 0 && !got));
+  return true;
 }
 if (citedBtn) {
   citedBtn.addEventListener("click", () => { if (toolFront(citedPop)) return; if (citedPop.hidden) renderCitedPop(); else closeCitedPop(); });
@@ -29627,14 +29640,26 @@ let pmQuietUntil = 0;        // the wheel is spent, not obeyed, until then (Date
 // own unsaved changes, and goes only when it is closed. It is not one of the
 // folder's frames: scrolling past its end, its auto-scroll and its Find stay
 // in its own PDF.
+let pmSplitFolderPdf = "";   // the folder's PDF it shows, by name; "" where it shows another file
 let pmSplitRec = null;       // { name, stamp } of what it opened, for the way back to the text
 const pmSplit = createSplit({
   stage: pmStage,
   primary: () => pmWin(),
   choices: () => pmList.filter((p, i) => i !== pmAt),
   choicesLabel: "This case folder's PDFs",
-  wire: (w) => w.addEventListener("keydown", (e) => { if (pmKey(e)) { e.preventDefault(); e.stopPropagation(); } }, true),
-  onLoad: (src, file) => { pmSplitRec = { name: src.name, stamp: `${file.size}:${file.lastModified}` }; },
+  wire: (w) => {
+    w.addEventListener("keydown", (e) => { if (pmKey(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
+    // A brief shown on this side has its record cites linked too, where it is
+    // the folder's own file (RECORD LINKS).
+    recordHostOn(w, () => pmSplitFolderPdf, true);
+  },
+  onLoad: async (src, file) => {
+    pmSplitRec = { name: src.name, stamp: `${file.size}:${file.lastModified}` };
+    pmSplitFolderPdf = "";
+    const mine = folderPdfs.find((p) => p.name === src.name);
+    try { if (mine && mine.handle && src.handle && (await mine.handle.isSameEntry(src.handle))) pmSplitFolderPdf = mine.name; } catch { /* another file of that name */ }
+    refreshRecordLinks();
+  },
 });
 /** The PDF beside, by name, where it holds unsaved changes. */
 function pmSplitUnsaved() { return pmSplit.hasUnsaved() ? [pmSplit.shown().name] : []; }
@@ -29808,6 +29833,7 @@ function pmSyncBar() {
   pmPrevBtn.disabled = pmAt <= 0;
   pmNextBtn.disabled = pmAt >= pmList.length - 1;
   pmWhereEl.textContent = pmList.length ? `${pmAt + 1} of ${pmList.length}` : "";
+  syncRecordBtn();
   pmFolderShow();
 }
 
@@ -29831,6 +29857,8 @@ function pmMakeFrame(src) {
     if (!file) throw new Error(`could not read ${src.name}`);
     f.stamp = `${file.size}:${file.lastModified}`;
     pmWire(w);
+    // By the frame, not the name it opened under: a PDF can be renamed.
+    recordHostOn(w, () => frame.title, false);
     pmSplit.attach(w);
     await w.__pdfViewerLoadLocal(file, src.handle || null);
   })();
@@ -30087,6 +30115,270 @@ async function pmFindSummary(q) {
   }
 }
 
+// ── RECORD LINKS: a brief's record cites open the PDF they cite ─────────────
+//
+// The owner (2026-12-30): "I want to add the ability to hyperlink record
+// citations in PDF+. Then, when clicked, they could be opened in either a new
+// window or side by side. I could manually connect the record cite format to
+// the correct pdf when it is not obvious. This function should be limited to
+// the parties briefs (I don't want to accidentally link references in
+// exhibits themselves)".
+//
+// In PDF mode, a PDF whose name says it is a party's brief or separate
+// statement has its record cites underlined (record-cites.js reads them off
+// the pages' text; record-links.js draws them). Its attached declarations and
+// exhibits are left out by page. 🔗 Record cites, beside the PDF's name, turns
+// them on or off for the PDF shown, kept by folder. A click opens the cited
+// page beside the brief, or in a window of its own: whichever the right-click
+// menu was last told; Ctrl+click and the middle button always take the window.
+//
+// Where a cite goes is what `Cited Pages.json` knows of the folder's PDFs
+// (CITED PAGES), the operator's match first. A cite whose PDF is not known is
+// dotted, and a click asks for it; the match is the Cited pages tool's own,
+// kept in `Cite Matches.json`, so the bookmarks follow it. A form the grammar
+// does not read is selected, right-clicked and named by hand (`text|…`).
+const RECORD_KEY = "textReader.recordLinks"; // { stateFolder: { files: { pdf: on }, when } }
+const RECORD_HOW_KEY = "textReader.recordLinksOpen"; // "side" | "window"
+const RECORD_FOLDERS = 60;
+const recordBtn = $("pm-record"), recordPop = $("record-pop");
+const recordHosts = new Set(); // the viewers' windows given a host
+const recordCounts = new Map(); // PDF name → { links, open }
+const recordWindows = new Map(); // PDF name → { win, handle } opened for a cite
+const recordHow = () => (lsGet(RECORD_HOW_KEY, "side") === "window" ? "window" : "side");
+/** Whether PDF `name`'s record cites are linked: { on, asked } (`asked`: by the switch, not its name). */
+function recordOn(name) {
+  if (!cited || !name || !folderPdfs.some((p) => p.name === name)) return { on: false, asked: false };
+  const kept = (((lsGet(RECORD_KEY, {}) || {})[stateFolder()] || {}).files || {})[name];
+  return typeof kept === "boolean" ? { on: kept, asked: true } : { on: RC.isPartyBrief(name), asked: false };
+}
+function setRecordOn(name, on) {
+  const all = lsGet(RECORD_KEY, {}) || {};
+  const folder = stateFolder();
+  const files = { ...((all[folder] || {}).files || {}) };
+  if (on === RC.isPartyBrief(name)) delete files[name]; else files[name] = on;
+  delete all[folder];
+  if (Object.keys(files).length) all[folder] = { files, when: Date.now() };
+  for (const k of Object.keys(all).slice(0, Math.max(0, Object.keys(all).length - RECORD_FOLDERS))) delete all[k];
+  lsSet(RECORD_KEY, all);
+  refreshRecordLinks();
+}
+function syncRecordBtn() {
+  const name = pmList[pmAt] && pmList[pmAt].name;
+  recordBtn.hidden = !cited || !name;
+  if (recordBtn.hidden) return;
+  const { on } = recordOn(name);
+  const n = on && recordCounts.get(name);
+  recordBtn.setAttribute("aria-pressed", String(on));
+  recordBtn.textContent = "🔗 Record cites" + (n && n.open ? ` (${n.open} to match)` : "");
+  recordBtn.title = (on
+    ? `Record cites in this PDF are links${n ? ` (${n.links})` : ""}: click one to open the page it cites ${recordHow() === "side" ? "beside this PDF" : "in a new window"}, Ctrl+click for a new window, right-click for more. A dotted one has no PDF yet: click it to choose. Pages after an exhibit cover or in an attached declaration are left alone. Press to turn the links off for this PDF.`
+    : "Record cites are not linked in this PDF: its name does not say it is a party's brief or separate statement, or they were turned off here. Press to link them.");
+}
+recordBtn.addEventListener("click", () => { const p = pmList[pmAt]; if (p) setRecordOn(p.name, !recordOn(p.name).on); });
+/** Every viewer's links read again: a match made, the switch pressed, the list read. */
+function refreshRecordLinks() {
+  for (const w of [...recordHosts]) {
+    try { if (w.closed || !w.__pdfRecordHost) { recordHosts.delete(w); continue; } w.__pdfViewerRecordLinks.refresh(); } catch { recordHosts.delete(w); }
+  }
+  syncRecordBtn();
+}
+/** Read the record cites of PDF `name` off its pages (citation-linker.js documentPages). */
+function readRecordLinks(name, pages) {
+  const { on, asked } = recordOn(name);
+  recordCounts.delete(name);
+  if (!on) return [];
+  const off = RC.attachedPages(pages.map((p) => p.text), cited.store.files[name], { forced: asked });
+  // One text, page after page, an attached page blank: an "Id." carries over
+  // a page's end, and nothing is read across an exhibit.
+  const at = [];
+  let text = "";
+  const others = [];
+  pages.forEach((p, i) => {
+    at.push(text.length);
+    for (const [a, b] of p.authorities) if (!off[i]) others.push([text.length + a, text.length + b]);
+    text += (off[i] ? "" : p.text) + "\n\f\n";
+  });
+  const has = (k) => Object.prototype.hasOwnProperty.call(cited.matches, k);
+  const cites = RC.findRecordCites(text, { phrases: RC.phrasesOf(cited.matches), others, known: (key) => has(key) });
+  const links = [];
+  let pi = 0;
+  for (const c of cites) {
+    if (others.some(([a, b]) => c.start < b && c.end > a)) continue; // a legal citation's own link stands there
+    while (pi + 1 < at.length && at[pi + 1] <= c.start) pi++;
+    const base = at[pi], len = pages[pi].text.length;
+    const to = RC.place(c, cited.store, cited.matches, name);
+    const state = !to ? "open" : to.exact ? "placed" : "partial";
+    const what = RC.citeName(c);
+    const title = !to ? `${what}: its PDF is not known. Click to choose it.`
+      : to.exact ? `${what}: ${to.file}, PDF page ${to.page + 1}`
+        : `${what}: not found in ${to.file}, which opens at PDF page ${to.page + 1}. Right-click to choose another PDF.`;
+    links.push({
+      page: pages[pi].pageNumber, start: c.start - base, end: Math.min(c.end - base, len), from: c.from - base, to: Math.min(c.to - base, len),
+      state, title, cite: { ...c, citing: name }, dest: to,
+    });
+  }
+  recordCounts.set(name, { links: links.length, open: links.filter((l) => l.state === "open").length });
+  if (pmList[pmAt] && pmList[pmAt].name === name) setTimeout(syncRecordBtn, 0);
+  return links;
+}
+/** Give a viewer's window its host. `nameOf` → the folder's PDF it shows; `second`: it is the Side by side's own. */
+function recordHostOn(w, nameOf, second) {
+  recordHosts.add(w);
+  w.__pdfRecordHost = {
+    read: (pages) => readRecordLinks(nameOf(), pages),
+    linked: () => recordOn(nameOf()).on,
+    open: (l, how) => openRecordLink(l, how, second),
+    connect: (text) => connectRecordText(text, nameOf()),
+    menu: (l) => {
+      const items = l.dest ? [
+        { label: second ? "Open on the other side" : "Open side by side", icon: "columns", action: () => openRecordLink(l, "side", second) },
+        { label: "Open in a new window", icon: "external", action: () => openRecordLink(l, "window", second) },
+        "-",
+        { label: recordHow() === "side" ? "Make a click open a new window" : "Make a click open side by side", icon: "link", action: () => { lsSet(RECORD_HOW_KEY, recordHow() === "side" ? "window" : "side"); syncRecordBtn(); } },
+      ] : [];
+      items.push({ label: l.dest ? "Choose another PDF for this cite…" : "Choose this cite's PDF…", icon: "folder", action: () => renderRecordPop(l.cite, l.dest) });
+      return items;
+    },
+  };
+}
+async function openRecordLink(l, how, second) {
+  if (!l.dest) { renderRecordPop(l.cite, null); return; }
+  const src = folderPdfs.find((p) => p.name === l.dest.file);
+  if (!src) { toast(`${l.dest.file} is not in the case folder open.`, { error: true }); return; }
+  const page = l.dest.page + 1;
+  let ok;
+  if ((how || recordHow()) === "window") ok = await openRecordWindow(src, page);
+  // From the PDF beside, the other side is the folder's own.
+  else ok = second ? await pmShowPdf(src.name, page) : await pmSplit.show(src, page);
+  if (ok && !l.dest.exact) toast(`${RC.citeName(l.cite)} was not found in ${src.name}: it is open at PDF page ${page}, where ${l.cite.source || "it"} starts.`, { ms: 6000 });
+}
+/** The PDF in a window of its own, one a PDF: a second cite to it turns that window to its page. */
+async function openRecordWindow(src, page) {
+  const had = recordWindows.get(src.name);
+  try {
+    if (had && !had.win.closed && had.handle === src.handle && had.win.__pdfViewerPageCount && had.win.__pdfViewerPageCount()) {
+      had.win.__pdfViewerGoToPage(page);
+      had.win.focus();
+      return true;
+    }
+  } catch { /* gone: opened again */ }
+  // Opened before the file is read, while the click that asked is fresh.
+  const w = window.open(new URL("viewer.html", location.href).href, "_blank", `popup=yes,width=${Math.min(1100, screen.availWidth - 80)},height=${screen.availHeight - 80}`);
+  if (!w) { toast("The new window was blocked. Allow pop-ups for PDF+, then click the cite again.", { error: true }); return false; }
+  recordWindows.set(src.name, { win: w, handle: src.handle });
+  try {
+    const file = src.file || (await src.handle.getFile());
+    for (let t = 0; typeof w.__pdfViewerLoadLocal !== "function"; t++) {
+      if (w.closed) return false;
+      if (t > 400) throw new Error("the viewer did not start");
+      await pmSleep(50);
+    }
+    await w.__pdfViewerLoadLocal(file, src.handle || null);
+    w.__pdfViewerGoToPage(page);
+    return true;
+  } catch (e) {
+    try { w.close(); } catch { /* gone */ }
+    toast(`Could not open ${src.name}: ${e && e.message ? e.message : e}`, { error: true });
+    return false;
+  }
+}
+function closeRecordPop() { recordPop.hidden = true; recordPop.replaceChildren(); }
+/** The box that asks which PDF a cite's source is. `form`: a form named by hand, its words to edit. */
+function renderRecordPop(cite, dest, form = null) {
+  if (!cited) return;
+  const say = (text, error = false) => { const n = recordPop.querySelector(".cp-note"); if (n) { n.textContent = text; n.classList.toggle("error", !!error); } };
+  const source = cite.key === "ex" ? "exhibits cited with no declaration" : form ? form.text : cite.source;
+  const head = citedEl("div");
+  head.append(citedEl("b", "", form ? "Link these words to a PDF" : `Which PDF is ${cite.exhibit == null && cite.source ? cite.source : RC.citeName(cite)}?`));
+  const body = citedEl("div");
+  let bare = null, words = null;
+  if (form) {
+    const line = citedEl("label", "rp-form", "The cite's words, without its page:");
+    words = citedEl("input");
+    words.type = "text";
+    words.value = form.text;
+    line.append(words);
+    const also = citedEl("label", "rp-pick");
+    bare = citedEl("input");
+    bare.type = "checkbox";
+    bare.checked = form.bare;
+    also.append(bare, "Link them where no page or paragraph follows, too");
+    body.append(line, also);
+  }
+  // One exhibit of a source, or all the source.
+  let scope = "source";
+  const exKey = cite.key + "#" + cite.exhibit;
+  if (!form && cite.exhibit != null) {
+    if (cite.key === "ex" || Object.prototype.hasOwnProperty.call(cited.matches, exKey) || (dest && !dest.exact)) scope = "exhibit";
+    for (const [value, text] of [["exhibit", `Only Ex. ${cite.exhibit}${cite.key === "ex" ? "" : ` of ${cite.source}`}`], ["source", `Every cite to ${source}`]]) {
+      const l = citedEl("label", "rp-pick");
+      const r = citedEl("input");
+      r.type = "radio";
+      r.name = "record-scope";
+      r.value = value;
+      r.checked = scope === value;
+      r.addEventListener("change", () => { scope = value; fill(); });
+      l.append(r, text);
+      body.append(l);
+    }
+  }
+  const slot = citedEl("div");
+  body.append(slot);
+  const fill = () => {
+    const exhibit = scope === "exhibit";
+    const key = exhibit ? exKey : cite.key;
+    const kept = cited.matches[key];
+    const row = citedGroupRow({ key, name: exhibit ? RC.citeName({ ...cite, kind: "exhibit" }) : source, exhibit, count: 0, examples: [], labels: [] }, {
+      had: kept || (dest && !exhibit ? { file: dest.file } : null),
+      say,
+      onMatch: async (k, m, name) => {
+        if (form) {
+          const text = words.value.replace(/\s+/g, " ").trim();
+          if (!/[A-Za-z]{2}/.test(text)) { say("Type the words the brief cites it by.", true); words.focus(); return; }
+          k = RC.phraseKey(text);
+          m = { ...m, text, bare: bare.checked };
+          name = `“${text}”`;
+        } else if (kept && kept.text) m = { ...m, text: kept.text, bare: !!kept.bare };
+        say("Writing…");
+        let error = false;
+        const done = await setCitedMatch(k, m, name, (note, bad) => { error = bad; if (bad) say(note, true); else toast(note, { ms: 6000 }); });
+        if (!cited || recordPop.hidden) return;
+        if (!citedPop.hidden) renderCitedPop();
+        if (!done || error) return;
+        closeRecordPop();
+      },
+    });
+    row.querySelector(".cp-name").hidden = true;
+    row.querySelector("button.primary").textContent = "Link";
+    row.querySelector("button.primary").title = "Link these cites to that PDF, now and on every later opening";
+    slot.replaceChildren(row);
+    if (kept) {
+      const undo = citedEl("button", "secondary", "Take this match back");
+      undo.addEventListener("click", async () => { await setCitedMatch(key, null, source, (note, bad) => toast(note, { error: bad, ms: 6000 })); closeRecordPop(); });
+      slot.append(undo);
+    }
+  };
+  fill();
+  const foot = citedEl("div", "cp-actions");
+  const close = citedEl("button", "secondary", "Cancel");
+  close.addEventListener("click", closeRecordPop);
+  foot.append(citedEl("p", "cp-note", cite.raw ? `Cited as “${cite.raw}”.` : ""), close);
+  recordPop.replaceChildren(head, body, foot);
+  recordPop.hidden = false;
+  (words || recordPop.querySelector(".cp-file")).focus();
+}
+/** Words selected in a brief, named as a record cite: one the grammar reads is that cite's own source, else a form of its own. */
+function connectRecordText(text, citing) {
+  if (!cited) return;
+  const phrases = RC.phrasesOf(cited.matches);
+  const c = RC.findRecordCites(text, { phrases, known: () => true }).find((x) => !x.key.startsWith("text|"));
+  if (c && c.from <= 3) { renderRecordPop({ ...c, citing }, RC.place(c, cited.store, cited.matches, citing)); return; }
+  const form = RC.formOf(text);
+  if (form.text.length > 120) { toast("Select the cite alone, as “Pltf. Compendium at 45”.", { error: true }); return; }
+  renderRecordPop({ key: RC.phraseKey(form.text), source: form.text, exhibit: null, kind: "whole", raw: RC.squash(text), citing }, null, form);
+}
+recordPop.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeRecordPop(); } });
+
 // ── in and out ──
 async function enterPdfMode() {
   if (!pmTakeList()) return;
@@ -30130,6 +30422,7 @@ async function exitPdfMode() {
   document.body.classList.remove("pdf-mode");
   pmStage.hidden = true;
   pmToggleOrder(false);
+  closeRecordPop();
   pmControls.hidden = true;
   pmEdgeHint(0);
   pdfModeBtn.setAttribute("aria-pressed", "false");
@@ -30272,6 +30565,8 @@ window.addEventListener("keydown", (e) => {
   if (pmKey(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (!pdfModeOn) return;
   if (e.target && e.target.closest && e.target.closest("#pm-controls, #pm-order-panel, #pdf-mode-btn, .pdf-split-pick") && !e.ctrlKey && !e.metaKey && !e.altKey) return;
+  // The record cite's box has a box to type in: Ctrl+C and V are its own.
+  if (e.target && e.target.closest && e.target.closest("#record-pop")) return;
   e.stopImmediatePropagation();
   if (e.ctrlKey || e.metaKey) e.preventDefault();
   try { const w = pmWin(); if (w) w.focus(); } catch { /* ok */ }

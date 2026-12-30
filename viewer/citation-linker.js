@@ -3045,7 +3045,108 @@ export function ingestPage(pageNumber, textContent, opts = {}) {
   const endInDoc = documentText.length;
 
   pageRanges.push({ pageNumber, start: startInDoc, end: endInDoc });
-  pageJoinedItemMaps.push({ pageNumber, joinedStart: startInDoc, itemRanges });
+  pageJoinedItemMaps.push({ pageNumber, joinedStart: startInDoc, itemRanges, items: textContent.items || [] });
+}
+
+/**
+ * A page's numbered margin: the ranges of its joined text that are pleading
+ * line numbers. Numbers of one or two digits, items of their own, eight or
+ * more of them in one column at the left of the page's text.
+ */
+function marginRanges({ items, itemRanges }) {
+  const nums = [];
+  let left = Infinity;
+  for (const { start, end, itemIndex } of itemRanges) {
+    const it = items[itemIndex];
+    if (!it || !it.transform || !/\S/.test(it.str)) continue;
+    left = Math.min(left, it.transform[4]);
+    if (/^\s*\d{1,2}\s*$/.test(it.str)) nums.push({ start, end, x: it.transform[4] });
+  }
+  const col = nums.filter((n) => n.x < left + 40);
+  return col.length >= 8 ? col.map((n) => [n.start, n.end]) : [];
+}
+
+/**
+ * The document as the record links read it (record-links.js): each page's
+ * joined text with its line numbers blanked, character for character, and the
+ * spans of the legal citations found on it.
+ */
+export function documentPages() {
+  return pageJoinedItemMaps.map((m) => {
+    const range = pageRanges.find((r) => r.pageNumber === m.pageNumber);
+    const end = range ? range.end - 3 : documentText.length;
+    let text = documentText.slice(m.joinedStart, end);
+    const margins = marginRanges(m);
+    for (const [a, b] of margins) text = text.slice(0, a) + " ".repeat(b - a) + text.slice(b);
+    const authorities = documentCites.filter((c) => c.span[0] >= m.joinedStart && c.span[1] <= end)
+      .map((c) => [c.span[0] - m.joinedStart, c.span[1] - m.joinedStart]);
+    return { pageNumber: m.pageNumber, text, margins, authorities };
+  });
+}
+
+// `s` without its white space, and where each character left stood.
+function squeezed(s) {
+  let text = "";
+  const pos = [];
+  for (let i = 0; i < s.length; i++) if (!/\s/.test(s[i])) { text += s[i]; pos.push(i); }
+  return { text, pos };
+}
+/**
+ * The boxes of spans of a page's text, over its text layer: `page` one of
+ * documentPages', `spans` [{ start, end, from, to }] in its text (`from`,
+ * `to`: a longer stretch the span is part of, to find it by). Returns
+ * [[{ left, top, width, height }]], one list for each span.
+ *
+ * By the characters alone: the text layer holds the same ones in the same
+ * order as the joined text, however the space between them is written, so a
+ * character's number in one is its number in the other. Where the two differ
+ * (a layer that dropped an item) the longer stretch is looked for nearest its
+ * place. A line number inside a wrapped cite gets no box.
+ */
+export function rectsForSpans(page, spans, textLayerDiv, linkLayerDiv) {
+  if (!spans.length) return [];
+  const m = pageJoinedItemMaps.find((p) => p.pageNumber === page.pageNumber);
+  if (!m) return spans.map(() => []);
+  const raw = squeezed(documentText.slice(m.joinedStart, m.joinedStart + page.text.length));
+  const nodes = [], where = [];
+  let dom = "";
+  for (const span of textLayerDiv.querySelectorAll("span")) {
+    const node = span.firstChild;
+    if (!node || typeof node.data !== "string") continue;
+    const sq = squeezed(node.data);
+    for (const p of sq.pos) where.push([nodes.length, p]);
+    dom += sq.text;
+    nodes.push(node);
+  }
+  const same = dom === raw.text;
+  const indexOf = (p) => { let lo = 0, hi = raw.pos.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (raw.pos[mid] < p) lo = mid + 1; else hi = mid; } return lo; };
+  const inMargin = (i) => page.margins.some(([a, b]) => raw.pos[i] >= a && raw.pos[i] < b);
+  const layer = linkLayerDiv.getBoundingClientRect();
+  return spans.map((s) => {
+    const a = indexOf(s.start), b = indexOf(s.end), from = indexOf(s.from ?? s.start), to = indexOf(s.to ?? s.end);
+    let shift = 0;
+    if (!same) {
+      const needle = raw.text.slice(from, to);
+      let best = -1;
+      for (let at = needle ? dom.indexOf(needle) : -1; at >= 0; at = dom.indexOf(needle, at + 1)) if (best < 0 || Math.abs(at - from) < Math.abs(best - from)) best = at;
+      if (best < 0) return [];
+      shift = best - from;
+    }
+    const pieces = []; // [node, first, last]
+    for (let i = a; i < b; i++) {
+      const w = where[i + shift];
+      if (!w || inMargin(i)) continue;
+      const last = pieces[pieces.length - 1];
+      if (last && last[0] === w[0]) last[2] = w[1]; else pieces.push([w[0], w[1], w[1]]);
+    }
+    const out = [];
+    for (const [n, first, last] of pieces) {
+      const range = document.createRange();
+      try { range.setStart(nodes[n], first); range.setEnd(nodes[n], last + 1); } catch { continue; }
+      for (const r of range.getClientRects()) if (r.width > 0.5 && r.height > 0.5) out.push({ left: r.left - layer.left, top: r.top - layer.top, width: r.width, height: r.height });
+    }
+    return out;
+  });
 }
 
 export function runDetection() {

@@ -35,6 +35,7 @@
       <div id="pm-order-panel" class="pm-order-panel" hidden><p class="pm-order-hint">Click a PDF to open it. Drag it, or use ↑ ↓, to change the order.</p><ul></ul></div>
       <button id="pm-next" title="The folder's next PDF (Alt+PageDown). Scrolling on past the last page — or auto-scroll reaching it — goes on into it too">›</button>
       <span id="pm-where" class="pm-where"></span>
+      <button id="pm-record" hidden aria-pressed="false">🔗 Record cites</button>
       <span id="pm-find" class="pm-where" title="The viewer's Find (Ctrl+F) reads the whole case folder in PDF mode: past the last match in this PDF, › goes on to the next PDF that has one"></span>
     </span>
     <button id="edit-toggle" title="Allow editing — a document opens protected; turn this on to type in it (the real names still never reach the file)" aria-pressed="false" disabled>✎ Edit</button>
@@ -527,6 +528,7 @@
     <p class="sp-note" id="swap-pop-note"></p>
   </div>
   <div id="cited-pop" hidden role="dialog" aria-label="Cited pages"></div>
+  <div id="record-pop" hidden role="dialog" aria-label="Link a record cite to its PDF"></div>
   <div id="dupe-pop" hidden role="dialog" aria-label="Duplicate exhibits"></div>
   <div id="obj-pop" hidden role="dialog" aria-label="Objections"></div>
   <div id="jn-pop" hidden role="dialog" aria-label="Judicial notice"></div>

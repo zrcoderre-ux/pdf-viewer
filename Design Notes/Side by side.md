@@ -145,6 +145,8 @@ a second press puts the card away (`cancelCard`). The divider's × still
 closes at once. The left side is not switched here: PDF mode's ‹ › do that,
 and in the app and `split.html` the left is the tab's own PDF.
 
+A record cite opens its PDF beside with no card (`show`; "Record links.md").
+
 ## Swap sides
 
 The owner, 2026-12-17: "Add a button that flops the right and left

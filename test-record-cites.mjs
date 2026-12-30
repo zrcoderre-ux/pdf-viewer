@@ -1,0 +1,75 @@
+// Tests for a brief's record cites as links (viewer/record-cites.js). The
+// owner (2026-12-30): "hyperlink record citations in PDF+ … limited to the
+// parties briefs (I don't want to accidentally link references in exhibits
+// themselves)".
+//
+// Run: node test-record-cites.mjs   (from the repo root). Every name is invented.
+
+import * as R from "./viewer/record-cites.js";
+
+let fails = 0, passes = 0;
+function check(label, got, want) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (ok) passes++; else fails++;
+  console.log(`  ${ok ? "PASS" : "FAIL"}  ${label}`);
+  if (!ok) { console.log(`        got : ${JSON.stringify(got)}`); console.log(`        want: ${JSON.stringify(want)}`); }
+}
+const read = (s, o) => R.findRecordCites(s, o).map((c) => `${s.slice(c.start, c.end).replace(/\s+/g, " ")} → ${c.key}${c.exhibit != null ? "#" + c.exhibit : ""} ${c.kind}${c.n == null ? "" : " " + c.n}`);
+
+console.log("1. the forms, each cited place a link of its own");
+check("a declaration, and its exhibit after it", read("(Marsh Decl., ¶ 5; Ex. 3, p. 12.)"), ["Marsh Decl., ¶ 5 → decl|marsh para 5", "Ex. 3, p. 12 → decl|marsh#3 page 12"]);
+check("a deposition's pages and lines", read("Okafor Depo. 45:3-10, 46:2-5"), ["Okafor Depo. 45:3-10 → depo|okafor page 45", "46:2-5 → depo|okafor page 46"]);
+check("…its transcript and volume named", read("Okafor Dep. Tr. Vol. II, 45:3-46:2"), ["Okafor Dep. Tr. Vol. II, 45:3-46:2 → depo|okafor page 45"]);
+check("a list of paragraphs and of exhibits", read("Marsh Supp. Decl. ¶¶ 4, 7-9 and 12, Exs. A and B."), ["Marsh Supp. Decl. ¶¶ 4 → decl|marsh|supp para 4", "7-9 → decl|marsh|supp para 7", "12 → decl|marsh|supp para 12", "Exs. A → decl|marsh|supp#A exhibit", "B → decl|marsh|supp#B exhibit"]);
+check("an exhibit TO a declaration is that declaration's", read("Exhibit C to the Marsh Declaration, ¶ 4, and Exhibit “D” to the Declaration of Lee Okafor."), ["Exhibit C to the Marsh Declaration → decl|marsh#C exhibit", "¶ 4 → decl|marsh para 4", "Exhibit “D” to the Declaration of Lee Okafor → decl|okafor#D exhibit"]);
+check("a cite wrapped over lines", read("Dana\nMarsh\n   \nDecl.,\n¶ 5."), ["Marsh Decl., ¶ 5 → decl|marsh para 5"]);
+check("…and over a page's end, the page's own number no part of it", [read("Marsh Decl.,\n\f\n¶ 5."), read("Marsh Decl.,\n12\n\f\n¶ 5.")], [["Marsh Decl., ¶ 5 → decl|marsh para 5"], []]);
+check("…never over a page left out", read("Marsh Decl.,\n\f\n\n\f\n¶ 5."), []);
+check("a record's abbreviation, cited twice", [read("(COE 123; COE 125.)"), read("(COE 123.)")], [["COE 123 → abbr|coe page 123", "COE 125 → abbr|coe page 125"], []]);
+check("a year, a row's number and a word are no page", read("Ex. 3, 2019. Marsh Decl., ¶ 5\n2. On May 3. Exhibit A, I submit."), ["Ex. 3 → ex#3 exhibit", "Marsh Decl., ¶ 5 → decl|marsh para 5", "Exhibit A → ex#A exhibit"]);
+check("a declaration named with no place in it is not linked", read("The Marsh Declaration is inadmissible."), []);
+
+console.log("2. Id.");
+check("the record cite before it", read("(Marsh Decl., ¶ 5.) (Id., ¶ 7.) (Id., Ex. C.)"), ["Marsh Decl., ¶ 5 → decl|marsh para 5", "Id., ¶ 7 → decl|marsh para 7", "Id., Ex. C → decl|marsh#C exhibit"]);
+const law = "(Marsh Decl., ¶ 5.) Roe v. Poe (2017) 1 Cal.5th 1. (Id. at p. 5.)";
+check("a case before it: not the record's", read(law, { others: [[20, law.indexOf(" (Id")]] }), ["Marsh Decl., ¶ 5 → decl|marsh para 5"]);
+check("…nor a fact's number", read("(Marsh Decl., ¶ 5.) (UMF 4.) (Id. at 3.)"), ["Marsh Decl., ¶ 5 → decl|marsh para 5"]);
+
+console.log("3. a form named by hand");
+check("its words, the page left off", ["(Pltf. Compendium at 45.)", "Tab 4", "Jt. App’x 12-14", "Marsh Statement ¶ 4"].map((s) => R.formOf(s)), [{ text: "Pltf. Compendium", bare: false }, { text: "Tab 4", bare: true }, { text: "Jt. App’x", bare: false }, { text: "Marsh Statement", bare: false }]);
+const phrases = R.phrasesOf({ "text|pltf. compendium": { file: "C.pdf", text: "Pltf. Compendium" }, "text|tab 4": { file: "T.pdf", text: "Tab 4", bare: true }, "decl|marsh": { file: "M.pdf" } });
+check("read wherever it stands", read("Pltf. Compendium at 45; the Pltf. Compendium; Tab 4 shows; Tab 41", { phrases }), ["Pltf. Compendium at 45 → text|pltf. compendium page 45", "Tab 4 → text|tab 4 whole"]);
+
+console.log("4. which PDFs are a party's brief");
+const yes = ["Motion for Protective Order.pdf", "Opposition to Motion to Compel Deposition.pdf", "MSJ - MPA.pdf", "Separate Statement.pdf", "Defendant's Reply_Brief.pdf", "Notice of Motion and Motion; Declaration of Marsh.pdf"];
+const no = ["Marsh Decl ISO Motion.pdf", "Reply Declaration of Marsh.pdf", "Exhibits to Motion.pdf", "Motion Exhibits.pdf", "Minute Order.pdf", "Proposed Order on Motion.pdf", "Complaint.pdf", "Request for Judicial Notice ISO Demurrer.pdf", "Scan 004.pdf"];
+check("briefs", yes.filter((n) => !R.isPartyBrief(n)), []);
+check("everything else", no.filter((n) => R.isPartyBrief(n)), []);
+
+console.log("5. what is attached behind a brief is left out");
+check("from an exhibit's cover to the end", R.attachedPages(["Motion", "Argument", "EXHIBIT 1", "a letter", "MEMORANDUM"], { outline: [[1, "Memorandum of Points and Authorities", 4]] }), [false, false, true, true, true]);
+check("a cover PDF-Linker read", R.attachedPages(["a", "b", "c"], { exhibits: { A: [1] } }), [false, true, true]);
+check("from a declaration, until a bookmark opens a brief", R.attachedPages(["Motion", " 1\nI, Dana Marsh, declare:", "x", "Argument"], { outline: [[1, "Memorandum of Points and Authorities", 3]] }), [false, true, true, false]);
+check("a brief's own heading about a declaration is no declaration", R.attachedPages(["a", "b"], { outline: [[2, "The Declaration of Dana Marsh Is Inadmissible", 1]] }), [false, false]);
+check("the words EXHIBIT 1 in an argument are no cover", R.attachedPages(["Exhibit 1 " + "shows the notice was sent on time. ".repeat(10)]), [false]);
+check("turned on by hand, a declaration's own pages are linked", R.attachedPages(["I, Dana Marsh, declare:", "x", "EXHIBIT A"], null, { forced: true }), [false, false, true]);
+
+console.log("6. where a cite goes");
+const files = {
+  "Marsh Decl.pdf": { pages: 6, printed: [], paragraphs: [[0, 1], [1, 5]], exhibits: { C: [3] }, outline: [] },
+  "Transcript Vol 1.pdf": { pages: 3, printed: [[1], [44], [45]], paragraphs: [], exhibits: {}, outline: [] },
+  "Compendium.pdf": { pages: 9, printed: [], paragraphs: [], exhibits: { 7: [4] }, outline: [] },
+  "Motion.pdf": { pages: 20, printed: [], paragraphs: [], exhibits: { 7: [15], 9: [17] }, outline: [] },
+};
+const go = (s, matches = {}, o = {}) => { const c = R.findRecordCites(s, o)[0]; const p = R.place(c, { files }, matches, "Motion.pdf"); return p && [p.file, p.page, p.exact]; };
+check("the file named for it", [go("Marsh Decl., ¶ 6"), go("Marsh Decl., Ex. C, p. 2")], [["Marsh Decl.pdf", 1, true], ["Marsh Decl.pdf", 5, true]]);
+check("a page it does not have: its start, and said so", go("Marsh Decl., Ex. C, p. 40"), ["Marsh Decl.pdf", 0, false]);
+check("a declaration's exhibit filed apart", go("Marsh Decl., Ex. 7"), ["Compendium.pdf", 4, true]);
+check("a bare exhibit: the one other PDF with its cover, else the brief's own", [go("Ex. 7"), go("Ex. 9"), go("Ex. 11")], [["Compendium.pdf", 4, true], ["Motion.pdf", 17, true], null]);
+check("no file named for it: asked, not guessed", go("Okafor Depo. 45:3"), null);
+check("the operator's match", go("Okafor Depo. 45:3", { "depo|okafor": { file: "Transcript Vol 1.pdf", start: 1, numbering: "printed" } }), ["Transcript Vol 1.pdf", 2, true]);
+check("…over what the folder says, and one exhibit's over its source's", [go("Marsh Decl., ¶ 6", { "decl|marsh": { file: "Compendium.pdf", start: 2 } }), go("Ex. 7, p. 2", { "ex#7": { file: "Transcript Vol 1.pdf", numbering: "count", cover: false } })], [["Compendium.pdf", 1, false], ["Transcript Vol 1.pdf", 1, true]]);
+check("a form named by hand", go("Pltf. Compendium at 45", { "text|pltf. compendium": { file: "Transcript Vol 1.pdf", text: "Pltf. Compendium" } }, { phrases }), ["Transcript Vol 1.pdf", 2, true]);
+
+console.log(`\n${passes} passed, ${fails} failed`);
+process.exit(fails ? 1 : 0);
