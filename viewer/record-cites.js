@@ -21,7 +21,7 @@
 //
 // Pure: no DOM.
 
-import { locate, matchKeys, matchRange, locatorText } from "./cited-pages.js";
+import { locate, exhibitRange, matchKeys, matchRange, locatorText } from "./cited-pages.js";
 import { autoRange, titleNames } from "./cite-check.js";
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -207,7 +207,12 @@ function sourcesOf(text, phrases) {
 function locatorsFrom(text, pos, limit, exhibit, { plural = false, open = null } = {}) {
   const got = [];
   let exAt = open; // where an exhibit named and not yet pushed starts
-  const push = (kind, n, start, end) => { got.push({ kind, n, exhibit, start: exAt == null ? start : exAt, end }); exAt = null; };
+  let near = null; // the pages just cited, where a paragraph after them is
+  const push = (kind, n, start, end, thru = n) => {
+    if (kind === "page") near = { n: near ? near.n : n, to: thru, exhibit };
+    got.push({ kind, n, exhibit, start: exAt == null ? start : exAt, end, ...(kind === "para" && near && near.exhibit === exhibit ? { near: { n: near.n, to: near.to } } : {}) });
+    exAt = null;
+  };
   const moreExhibits = () => {
     for (;;) {
       const m = sticky(MORE_EX_RE, text, pos);
@@ -247,7 +252,7 @@ function locatorsFrom(text, pos, limit, exhibit, { plural = false, open = null }
       nums.forEach((v, i) => {
         let stop = end;
         if (i + 1 < nums.length) stop = v.start + text.slice(v.start, nums[i + 1].start).replace(/(?:\s|,|&|and)+$/, "").length;
-        push(kind, v.n, v.start, stop);
+        push(kind, v.n, v.start, stop, Math.max(...m[0].match(/\d+/g).map(Number)));
       });
       pos = end;
       return true;
@@ -328,8 +333,8 @@ export function findRecordCites(text, { phrases = [], others = [], known = null 
     const to = Math.max(r.end, src.end);
     taken = to;
     const raw = squash(text.slice(src.start, to));
-    for (const g of got) cites.push({ key, source, exhibit: g.exhibit, kind: g.kind, n: g.n, raw, start: g.start, end: g.end, from: src.start, to });
-    spans.push({ from: src.start, to, key, source, exhibit: r.exhibit, last: cites[cites.length - 1] });
+    for (const g of got) cites.push({ key, source, exhibit: g.exhibit, kind: g.kind, n: g.n, ...(g.near ? { near: g.near } : {}), raw, start: g.start, end: g.end, from: src.start, to });
+    spans.push({ from: src.start, to, key, source, exhibit: r.exhibit, own: got.some((g) => g.kind === "para" && g.exhibit == null), last: cites[cites.length - 1] });
   });
   const counts = new Map();
   for (const c of cites) if (c.key.startsWith("abbr|")) counts.set(c.key, (counts.get(c.key) || new Set()).add(c.from));
@@ -354,8 +359,13 @@ export function findRecordCites(text, { phrases = [], others = [], known = null 
     const raw = squash(text.slice(m.index, to));
     const base = { key: rec.key, source: rec.source, raw, from: m.index, to };
     if (!r.got.length) ids.push({ ...base, exhibit: rec.last.exhibit, kind: rec.last.kind, n: rec.last.n, start: m.index, end: idEnd });
-    else r.got.forEach((g, i) => ids.push({ ...base, exhibit: g.exhibit != null ? g.exhibit : g.kind === "page" || rec.key === "ex" ? rec.exhibit : null, kind: g.kind, n: g.n, start: i ? g.start : m.index, end: g.end }));
-    lastMark = { at: to, from: m.index, rec: { ...rec, exhibit: ids[ids.length - 1].exhibit, last: ids[ids.length - 1] } };
+    // An "Id." for an exhibit is for its paragraphs too (the owner,
+    // 2026-12-30: "the latter pilcrows also refer to that exhibit's
+    // paragraphs, not the declaration itself"). Only after a cite that gave
+    // the declaration's own paragraph ("Marsh Decl., ¶ 5, Ex. A") does a ¶
+    // with no page before it go on with the declaration.
+    else r.got.forEach((g, i) => ids.push({ ...base, exhibit: g.exhibit != null ? g.exhibit : g.kind === "para" && !g.near && rec.own ? null : rec.exhibit, kind: g.kind, n: g.n, ...(g.near ? { near: g.near } : {}), start: i ? g.start : m.index, end: g.end }));
+    lastMark = { at: to, from: m.index, rec: { ...rec, exhibit: ids[ids.length - 1].exhibit, own: r.got.length ? ids.slice(-r.got.length).some((d) => d.kind === "para" && d.exhibit == null) : rec.own, last: ids[ids.length - 1] } };
   }
   // An "Id." cite's own exhibit was read as a bare one: the "Id." has it.
   const inId = (c) => ids.some((d) => c.from >= d.from && c.from < d.to);
@@ -392,9 +402,14 @@ export const placeKey = (c) => (c.kind === "whole" || c.kind === "exhibit" ? nul
  * starts paragraphs on both sides of `n`, or at it: { page, sure }. Unsure,
  * the page is the last one starting a lower number, or null.
  */
-export function paraPage(info, rng, n) {
+export function paraPage(info, rng, n, exhibit = null) {
   const tops = new Map(info.paraTops || info.paraLast || []);
-  const lo = rng.start || 0, hi = rng.end == null ? info.pages - 1 : rng.end;
+  let lo = rng.start || 0, hi = rng.end == null ? info.pages - 1 : rng.end;
+  if (exhibit != null && !rng.exhibit) {
+    const at = exhibitRange(info, exhibit, lo, hi);
+    if (!at) return { page: null, sure: false };
+    [lo, hi] = at;
+  }
   const on = (info.paragraphs || []).filter(([p, low]) => p >= lo && p <= hi && low <= n && tops.has(p) && tops.get(p) >= n);
   return on.length === 1 ? { page: on[0][0], sure: true } : { page: null, sure: false };
 }
@@ -411,18 +426,33 @@ export function place(cite, store, matches, citing, own = {}) {
   const files = (store && store.files) || {};
   const land = (file, rng, how) => {
     const info = files[file];
+    // Not found: where the exhibit starts, else the source.
+    const begin = () => {
+      const at = cite.exhibit != null && !rng.exhibit && [info, own[file]].map((i) => i && exhibitRange(i, cite.exhibit, rng.start || 0, rng.end == null ? i.pages - 1 : rng.end)).find(Boolean);
+      return at ? at[0] : Math.min(rng.start || 0, info.pages - 1);
+    };
     let page = cite.kind === "whole" ? Math.min(rng.start || 0, info.pages - 1) : locate(info, rng, cite);
     // PDF-Linker lists no paragraphs for a page starting fewer than three,
     // so ¶ 3 of a declaration can be missing, or put on the page before.
-    if (cite.kind === "para" && cite.exhibit == null && !rng.exhibit && !paraPage(info, rng, cite.n).sure) {
-      const got = own[file] && paraPage(own[file], rng, cite.n);
+    // "pp. 4–6, ¶ 1": in those pages, or at the first of them.
+    if (cite.kind === "para" && cite.near) {
+      const at = (n) => locate(info, rng, { ...cite, kind: "page", n });
+      const first = at(cite.near.n);
+      if (first != null) {
+        const last = Math.max(first, at(cite.near.to) ?? first);
+        const seen = [info, own[file]].map((i) => i && paraPage(i, { ...rng, start: first, end: last, exhibit: true }, cite.n)).find((g) => g && g.sure);
+        return { file, page: seen ? seen.page : first, exact: true, how, ...(seen || own[file] ? {} : { unsure: true }) };
+      }
+    }
+    if (cite.kind === "para" && !paraPage(info, rng, cite.n, cite.exhibit).sure) {
+      const got = own[file] && paraPage(own[file], rng, cite.n, cite.exhibit);
       if (got && got.sure) page = got.page;
       else if (!own[file]) return { file, page: page == null ? Math.min(rng.start || 0, info.pages - 1) : page, exact: page != null, how, unsure: true };
     } else if (page == null && cite.exhibit != null) {
       if (own[file]) page = locate(own[file], rng, cite);
       else return { file, page: Math.min(rng.start || 0, info.pages - 1), exact: false, how, unsure: true };
     }
-    return page == null ? { file, page: Math.min(rng.start || 0, info.pages - 1), exact: false, how } : { file, page, exact: true, how };
+    return page == null ? { file, page: begin(), exact: false, how } : { file, page, exact: true, how };
   };
   const one = placeKey(cite);
   if (one && has(matches || {}, one) && files[matches[one].file]) {

@@ -77,6 +77,13 @@ don't want to accidentally link references in exhibits themselves)".
   last thing cited was a record cite, not a case or a UMF number. A bare
   number is no page where it is a year, opens the next row, or stands alone on
   its line (the page's own number at its foot). "UMF 12" is not linked.
+- **"Id." after an exhibit is the exhibit's, its ¶s too** (owner, 2026-12-30:
+  "where the Id. points back at an exhibit, the latter pilcrows also refer to
+  that exhibit's paragraphs, not the declaration itself (Id. at pp. 4–6, ¶¶
+  1–2.)"). One exception, my reading: after "Marsh Decl., ¶ 5, Ex. A", an "Id.,
+  ¶ 6" with no page goes on with the declaration's own paragraphs. A paragraph
+  after pages (`near`) is looked for in those pages alone, and is the first of
+  them where it is not read there. One not found opens at the exhibit's cover.
 - **Where a cite goes** (`place`): the operator's match, then the folder
   (`autoRange`, `locate`), never a guess. Solid: placed. Dashed: its PDF is
   known and the page was not found, so it opens where the source starts and

@@ -58,7 +58,7 @@ export function matchesText(matches, renamed = {}) {
   return JSON.stringify({ format: FORMAT, matches, ...(Object.keys(renamed).length ? { renamed } : {}) }, null, 1) + "\n";
 }
 
-function exhibitRange(info, ident, lo, hi) {
+export function exhibitRange(info, ident, lo, hi) {
   const all = info.exhibits || {};
   const covers = (all[String(ident)] || []).filter((p) => p >= lo && p <= hi);
   if (covers.length !== 1) return null;

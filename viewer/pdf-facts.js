@@ -53,6 +53,8 @@ export function readFacts(pages, outline = []) {
     const lone = (rs) => { const got = rs.map((r) => STAMP_RE.exec(r.text)).filter(Boolean).map((m) => Number(m[1])); return got.length === 1 ? got : []; };
     const foot = lone(rows.filter((r) => r.y > 0.88));
     printed.push(foot.length ? foot : lone(rows.filter((r) => r.y < 0.12)));
+    const cover = rows.map((r) => EXHIBIT_RE.exec(r.text)).find(Boolean);
+    if (cover && !(covers[cover[1].toUpperCase()] || []).includes(p - 1)) last = null; // an exhibit counts its own
     // Paragraphs: three or more rising on a page, or the next in turn.
     const nums = rows.map((r) => PARA_RE.exec(r.text)).filter(Boolean).map((m) => Number(m[1])).filter((n) => n > 0);
     if (nums.length && nums.every((n, i) => !i || n > nums[i - 1]) && (nums.length >= 3 || nums[0] === (last || 0) + 1)) {
@@ -60,7 +62,6 @@ export function readFacts(pages, outline = []) {
       last = nums[nums.length - 1];
       paraTops.push([p, last]);
     }
-    const cover = rows.map((r) => EXHIBIT_RE.exec(r.text)).find(Boolean);
     if (cover) (covers[cover[1].toUpperCase()] ||= []).push(p);
   });
   const exhibits = {};

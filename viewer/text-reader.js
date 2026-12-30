@@ -30427,7 +30427,7 @@ async function openRecordLink(l, how, second) {
   if ((how || recordHow()) === "window") ok = await openRecordWindow(src, page);
   // From the PDF beside, the other side is the folder's own.
   else ok = second ? await pmShowPdf(src.name, page) : await pmSplit.show(src, page);
-  if (ok && !l.dest.exact) toast(`${RC.citeName(l.cite)} was not found in ${src.name}: it is open at PDF page ${page}, where ${l.cite.source || "it"} starts.`, { ms: 6000 });
+  if (ok && !l.dest.exact) toast(`${RC.citeName(l.cite)} was not found in ${src.name}: it is open at PDF page ${page}.`, { ms: 6000 });
 }
 /** The PDF in a window of its own, one a PDF: a second cite to it turns that window to its page. */
 async function openRecordWindow(src, page) {
