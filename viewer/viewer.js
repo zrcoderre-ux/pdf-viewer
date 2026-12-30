@@ -28,7 +28,7 @@ import {
 } from "./highlights.js";
 import { buildEditedPdf, applyPagePlan, stampBates, stampHeaderFooter, stampWatermark, splitPdf, appendImagesAsPages, fillForm, inspectDocument, buildRedactedPdf } from "./pdf-edit.js";
 import * as Annots from "./annotations.js";
-import { copyable, saysOf, passageOf, joinPieces, commentsText } from "./comment-copy.js";
+import { hasComment, saysOf, saysMore, restOf, passageOf, joinPieces, commentsText } from "./comment-copy.js";
 import { quadBox } from "./annot-pdf.js";
 import { findTextBlocks, fontStyleFromName } from "./pdf-text-edit.js";
 import { hydrateIcons, setIcon, icon } from "./icons.js";
@@ -6193,19 +6193,21 @@ chrome.storage.local.get({ sidePanel: null }, ({ sidePanel }) => {
 
 // Comments: the list follows the annotation set, a beat behind it.
 let _commentsTimer = 0;
+let commentsKind = "all"; // the list's filter: all, comments, highlights (annotations.js, listed)
 function renderCommentsPanel() {
-  Annots.renderComments(commentsListEl, commentsFilterEl ? commentsFilterEl.value : "");
+  Annots.renderComments(commentsListEl, commentsFilterEl ? commentsFilterEl.value : "", commentsKind);
   syncCommentsCopy();
 }
 
 // ── Copying the comments ─────────────────────────────────────────────────────
 //
 // The Comments panel's Copy button: the PDF's name, then each comment listed
+// that says something (a highlight alone is left out; owner, 2026-12-30)
 // with its page and lines, its highlighted words and what it says
 // (comment-copy.js). The page and lines are the ones a copy with citation
 // gives (lineLocator): as printed on the page.
 function commentsToCopy() {
-  return Annots.listed(commentsFilterEl ? commentsFilterEl.value : "").filter(copyable);
+  return Annots.listed(commentsFilterEl ? commentsFilterEl.value : "", commentsKind).filter(hasComment);
 }
 function syncCommentsCopy() {
   if (!commentsCopyEl) return;
@@ -6247,32 +6249,46 @@ function textUnder(a) {
   return joinPieces(pieces);
 }
 /** Where a comment is: "p. 5:3-6", or "p. 5" on a page without line numbers; the PDF's own page beside it where the printed number is another. */
-function whereOf(a) {
-  const vp = pageViewportByNum.get(a.page);
-  const boxes = a.quads ? a.quads.map(quadBox) : [a.rect];
-  let str = "";
-  if (vp && printedPage(a.page) > 0) {
-    const { pageHeight, pageY } = vp.rawDims;
-    let top = (pageY + pageHeight - Math.max(...boxes.map((b) => b[3]))) / pageHeight;
-    let bottom = (pageY + pageHeight - Math.min(...boxes.map((b) => b[1]))) / pageHeight;
-    // A sticky note's icon is as tall as two lines: the line at its middle.
-    if (a.type === "note") top = bottom = (top + bottom) / 2;
-    str = lineLocator(new Map([[a.page, { top, bottom }]]), [a.page]).str;
+function whereOf(parts) {
+  if (parts.length > 1 && printedPage(parts[0].page) > 0) {
+    const str = lineLocator(new Map(parts.map((p) => [p.page, bandOf(p)])), parts.map((p) => p.page)).str;
+    return printedPage(parts[0].page) === parts[0].page ? str : `${str} (PDF pp. ${parts[0].page}-${parts[parts.length - 1].page})`;
   }
+  const a = parts[0];
+  const str = pageViewportByNum.get(a.page) && printedPage(a.page) > 0 ? lineLocator(new Map([[a.page, bandOf(a)]]), [a.page]).str : "";
   if (!str) return `PDF p. ${a.page}`;
   return printedPage(a.page) === a.page ? str : `${str} (PDF p. ${a.page})`;
 }
-async function copyComments(list) {
+/** How far down its page a comment runs, as lineLocator takes it. */
+function bandOf(a) {
+  const vp = pageViewportByNum.get(a.page);
+  const boxes = a.quads ? a.quads.map(quadBox) : [a.rect];
+  const { pageHeight, pageY } = vp.rawDims;
+  let top = (pageY + pageHeight - Math.max(...boxes.map((b) => b[3]))) / pageHeight;
+  let bottom = (pageY + pageHeight - Math.min(...boxes.map((b) => b[1]))) / pageHeight;
+  // A sticky note's icon is as tall as two lines: the line at its middle.
+  if (a.type === "note") top = bottom = (top + bottom) / 2;
+  return { top, bottom };
+}
+/** A comment as it is copied: a passage running over a page break whole, though each page has a mark of its own. */
+function copyEntry(a) {
+  const read = a.quads ? textUnder(a) : "";
+  const rest = a.quads ? Annots.all().filter((b) => restOf(a, b, read)) : [];
+  const parts = [a, ...rest].sort((x, y) => x.page - y.page);
+  return {
+    type: a.type, author: a.author, says: saysOf(a), where: whereOf(parts),
+    passage: rest.length ? parts.map((p) => (p === a ? read : textUnder(p))).join(" ") : passageOf(a.quote, read),
+  };
+}
+async function copyComments(list, { alone = false } = {}) {
   if (!list.length || !Features.guard("copy")) return;
   // The lines and the words come off the pages, which a long document is still laying out.
   if (!pagesTextReady) { flashStatus("The pages are still being read. Copy again in a moment."); return; }
   const name = saveNameForDoc();
-  const entries = list.map((a) => ({
-    type: a.type, author: a.author, says: saysOf(a), where: whereOf(a),
-    passage: a.quads ? passageOf(a.quote, textUnder(a)) : "",
-  }));
+  const entries = list.map(copyEntry).filter((e) => alone || saysMore(e));
+  if (!entries.length) { flashStatus("These highlights have no comments to copy"); return; }
   const ok = await writeClipboard(commentsText(name, entries, Annots.getAuthor()));
-  flashStatus(ok ? `Copied ${list.length === 1 ? "1 comment" : `${list.length} comments`} from ${name}` : "Copy failed");
+  flashStatus(ok ? `Copied ${alone && !saysMore(entries[0]) ? "the passage" : entries.length === 1 ? "1 comment" : `${entries.length} comments`} from ${name}` : "Copy failed");
 }
 if (commentsCopyEl) commentsCopyEl.addEventListener("click", () => copyComments(commentsToCopy()));
 function syncCommentsBadge() {
@@ -6289,6 +6305,11 @@ Annots.onChange((what = {}) => {
   _commentsTimer = setTimeout(renderCommentsPanel, what.selection ? 0 : 120);
 });
 if (commentsFilterEl) commentsFilterEl.addEventListener("input", renderCommentsPanel);
+for (const b of document.querySelectorAll("#comments-kind button")) b.addEventListener("click", () => {
+  commentsKind = b.dataset.kind;
+  for (const x of document.querySelectorAll("#comments-kind button")) x.setAttribute("aria-pressed", String(x === b));
+  renderCommentsPanel();
+});
 
 // Attachments: files embedded in the PDF, saved out on a click.
 function syncAttachmentsRail() {
@@ -7367,7 +7388,7 @@ Annots.init({
   pickImageFor: (kind) => (kind === "image" ? pickImage() : pickSignature(kind)),
   getTextBlocks: textBlocksForPage,
   sampleTextColor,
-  copyComment: (a) => copyComments([a]),
+  copyComment: (a) => copyComments([a], { alone: true }),
 });
 setMarkupSink((pn, rects, kind, text) => (Features.guard("annotate") ? Annots.createMarkup(pn, rects, kind, text) : null));
 

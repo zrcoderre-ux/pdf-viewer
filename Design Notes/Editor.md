@@ -232,8 +232,14 @@ the PDF's own beside it where they differ), never paragraph numbers. The
 words are read off the text layer under the quads (`textUnder`): the kept
 `quote` is cut at 500 characters, is the whole selection on both pages of one
 across a page break, and is missing on a markup another program or PDF-Linker
-made. `passageOf` keeps the quote where the two agree. A plain highlight is
-copied without a comment; a drawing or stamp only where it carries one. It
+made. `passageOf` keeps the quote where the two agree. The button leaves out a
+highlight with no comment (owner, 2026-12-30: "Just highlights alone shouldn't
+be copied"), one whose note only repeats its words included (`hasComment`,
+`saysMore`); its right-click menu still copies it. A comment on a passage over
+a page break takes in the mark on the other page (`restOf`), which carries none.
+The list's **All / Comments / Highlights** filter (owner, 2026-12-30) is
+`kindOf`: a highlight with a comment is under Comments, not Highlights, and a
+bare drawing only under All. It starts at All in every document. It
 covers the open PDF, not the case folder. Test: `test-comment-copy.mjs`.
 
 **Resize pages** (`resizeDialog`; `pdf-edit.js` `resizePages`, `resizePlan`,

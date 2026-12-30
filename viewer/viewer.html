@@ -265,6 +265,11 @@
     <div id="panel-comments" hidden>
       <div class="comments-tools">
         <input id="comments-filter" type="search" placeholder="Search comments" aria-label="Search comments">
+        <div id="comments-kind" class="comments-kind" role="group" aria-label="Show">
+          <button data-kind="all" aria-pressed="true" title="Everything on the pages">All</button>
+          <button data-kind="comments" aria-pressed="false" title="Only what has a comment, highlighted or not">Comments</button>
+          <button data-kind="highlights" aria-pressed="false" title="Only highlights, underlines and strikethroughs with no comment">Highlights</button>
+        </div>
         <button id="comments-copy" class="btn sm" title="Copy each comment with its page and lines, the highlighted words and the PDF's name" hidden></button>
       </div>
       <div id="comments-list"></div>
