@@ -41,13 +41,25 @@ the pointer), on an error (so the message is seen), and on Home.
 `openExternal` offers every trusted link to `take`. One from a document window
 opens there; one from a case tool's own window, in the document window last in
 front; one from Text blocks, Motion guide or the Leftover check goes to the
-browser, since those stand over Word. Two or more within 200 ms (Open all,
-Shift+Space) all go to the browser. With Home in front, or the setting off
+browser, since those stand over Word. Up to eight within 200 ms (Open all,
+Shift+Space) take a tab each, the first in front; more all go to the browser
+(`TOGETHER_MOST`), each tab being a whole Lexis page in memory. With Home in front, or the setting off
 (`settings.json` `lexisPane`), the browser too.
 
 A window Lexis opens blank or by posting a form (its print and delivery) is
 let open, in the same session and rules. A download goes to Downloads if it is
 a document (`SAVEABLE`).
+
+## Tabs
+
+The owner (2026-12-30): "add tabs to the in app lexis screen, so I can have a
+few open at once (but only one that is actually taking up half the screen."
+Each tab is a `WebContentsView` of its own, all of them children of the window
+and one visible (`toFront`), so a tab left keeps its page and place. A link
+opens a new tab unless a tab was opened for that same address (`asked`), which
+then comes forward; a link Lexis itself opens in a new tab gets one, behind
+where it was middle-clicked. Closing the last closes the pane. Tabs are not
+kept over a restart.
 
 ## Zoom, and a page wider than the pane
 
