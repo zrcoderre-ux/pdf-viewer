@@ -1,0 +1,244 @@
+// Browser test for the Lexis pane (desktop/lexis-pane.js, lexis-shell.js): a
+// Lexis link opened from a document shows beside it, in a session of its own.
+// Lexis is a stand-in here (the session's https answered by this test), so
+// this says nothing of the real site: Design Notes/Lexis pane.md.
+//
+// Run: node test-lexis-pane.mjs     (as test-desktop.mjs; needs the same)
+//      SHOTS=<folder> also writes pictures of the window
+
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const REPO = path.dirname(fileURLToPath(import.meta.url));
+const DESKTOP = path.join(REPO, "desktop");
+const PW = process.env.PLAYWRIGHT_MODULE || "/opt/node-tools/node_modules/playwright/index.mjs";
+function skip(why) { console.log(`SKIP: ${why}`); process.exit(process.env.PDFPLUS_REQUIRE_TEST ? 1 : 0); }
+if (!fs.existsSync(PW)) skip("Playwright is not installed at " + PW);
+let ELECTRON;
+try { ELECTRON = createRequire(path.join(DESKTOP, "package.json"))("electron"); } catch { skip("Electron is not installed"); }
+if (typeof ELECTRON !== "string" || !fs.existsSync(ELECTRON)) skip("Electron's binary is not installed");
+if (process.platform === "linux" && !process.env.DISPLAY && !process.env.PDFPLUS_UNDER_XVFB) {
+  const r = spawnSync("xvfb-run", ["-a", "-s", "-screen 0 1500x950x24", process.execPath, ...process.argv.slice(1)], { stdio: "inherit", env: { ...process.env, PDFPLUS_UNDER_XVFB: "1" } });
+  if (r.error) skip("no display, and xvfb-run is not installed");
+  process.exit(r.status ?? 1);
+}
+const { _electron: electron } = await import(pathToFileURL(PW).href);
+
+let fails = 0, passes = 0;
+function check(label, got, want) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (ok) passes++; else fails++;
+  console.log(`  ${ok ? "PASS" : "FAIL"}  ${label}`);
+  if (!ok) console.log(`        got : ${JSON.stringify(got)}\n        want: ${JSON.stringify(want)}`);
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, ms = 10000) {
+  const t0 = Date.now();
+  for (;;) {
+    let v;
+    try { v = await fn(); } catch { v = undefined; }
+    if (v || Date.now() - t0 > ms) return v;
+    await sleep(60);
+  }
+}
+function pdfWith(text) {
+  const content = `BT /F1 18 Tf 60 700 Td (${text}) Tj ET`;
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+  let out = "%PDF-1.4\n";
+  const offs = [];
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const x = out.length;
+  out += `xref\n0 6\n0000000000 65535 f \n` + offs.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("");
+  return Buffer.from(out + `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`, "latin1");
+}
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pdfplus-lexis-"));
+const profile = path.join(tmp, "profile"), downloads = path.join(tmp, "Downloads");
+fs.mkdirSync(downloads);
+const brief = path.join(tmp, "Opening Brief.pdf");
+fs.writeFileSync(brief, pdfWith("People v. Anderson \\(1972\\) 6 Cal.3d 628"));
+const ENV = { ...process.env, PDFPLUS_USER_DATA: profile };
+const SWITCHES = process.platform === "linux" ? ["--no-sandbox"] : [];
+let app = null, win = null;
+const errors = [];
+
+async function launch() {
+  app = await electron.launch({ executablePath: ELECTRON, args: [DESKTOP, ...SWITCHES, brief], cwd: DESKTOP, env: ENV });
+  await app.evaluate(({ app, shell, dialog, session }, downloads) => {
+    app.setPath("downloads", downloads);
+    globalThis.__opened = []; globalThis.__asked = []; globalThis.__seen = [];
+    shell.openExternal = async (u) => { globalThis.__opened.push(u); };
+    dialog.showMessageBox = async (...a) => { const o = a.find((x) => x && x.buttons); globalThis.__asked.push(o.detail || o.message); return { response: 1 }; };
+    session.fromPartition("persist:lexis").protocol.handle("https", (req) => {
+      const u = new URL(req.url);
+      globalThis.__seen.push(u.host + u.pathname);
+      if (u.pathname === "/go-away") return new Response("", { status: 302, headers: { location: "https://elsewhere.example/" } });
+      if (u.pathname === "/broken") throw new Error("no");
+      if (u.pathname === "/file.pdf" || u.pathname === "/file.exe") return new Response("x", { headers: { "content-type": "application/octet-stream", "content-disposition": `attachment; filename="Anderson${u.pathname.slice(5)}"` } });
+      const t = u.searchParams.get("pdsearchterms") || u.pathname;
+      return new Response(`<!doctype html><title>${t} - Lexis+</title><body style="font:17px Georgia;margin:32px;background:#fff"><h2>${t}</h2><p>Stand-in for a Lexis page. capital capital capital</p>
+        <a id=same href="/case/2">Next case</a> <a id=tab target=_blank href="/case/3">In a tab</a> <a id=out href="https://elsewhere.example/x">Elsewhere</a>`,
+      { headers: { "content-type": "text/html" } });
+    });
+  }, downloads);
+  win = await app.firstWindow();
+  win.on("pageerror", (e) => errors.push(e.message));
+  await win.waitForLoadState("load");
+  await until(() => win.evaluate(() => document.querySelectorAll("#tabs .tab").length === 1));
+}
+/** The Lexis view of the first window: its bounds, whether it shows, its page. */
+const view = () => app.evaluate(({ BrowserWindow, session }) => {
+  const ses = session.fromPartition("persist:lexis");
+  const v = BrowserWindow.getAllWindows()[0].contentView.children.find((c) => c.webContents && c.webContents.session === ses);
+  return v ? { b: v.getBounds(), on: v.getVisible(), url: v.webContents.getURL(), title: v.webContents.getTitle(), loading: v.webContents.isLoading() } : null;
+});
+const inLexis = (code) => app.evaluate(({ webContents, session }, code) => {
+  const ses = session.fromPartition("persist:lexis");
+  return webContents.getAllWebContents().find((c) => c.session === ses).executeJavaScript(code, true);
+}, code);
+const main = () => app.evaluate(() => ({ opened: globalThis.__opened.splice(0), asked: globalThis.__asked.splice(0) }));
+const frame = async () => (await win.waitForSelector("iframe.tab-view.active", { state: "attached" })).contentFrame();
+const press = (what) => win.click(`[data-lexis="${what}"]`);
+const at = (p) => until(async () => { const v = await view(); return v && !v.loading && v.url.includes(p) && v; });
+async function shot(name) {
+  if (!process.env.SHOTS) return;
+  await sleep(500);
+  spawnSync("import", ["-window", "root", path.join(process.env.SHOTS, name + ".png")]);
+}
+
+try {
+  await launch();
+  console.log("1. A citation clicked in the PDF opens beside it");
+  const f = await frame();
+  const sel = 'a[href*="plus.lexis.com"]';
+  await f.waitForSelector(sel, { state: "attached", timeout: 20000 });
+  await f.evaluate((s) => document.querySelector(s).click(), sel);
+  let v = await at("plus.lexis.com/search");
+  check("the case's own search, in the pane", !!v && /Anderson|628/.test(decodeURIComponent(v.url)), true);
+  v = await until(async () => { const x = await view(); return x.on && x; });
+  check("…shown, and nothing sent to the browser", [!!v, await main()], [true, { opened: [], asked: [] }]);
+  const lay = await win.evaluate(() => {
+    const h = document.querySelector(".lx-hole").getBoundingClientRect(), t = document.getElementById("tab-views").getBoundingClientRect();
+    return { hole: { x: Math.round(h.x), y: Math.round(h.y), width: Math.round(h.width), height: Math.round(h.height) }, docEnds: t.right, share: h.width / innerWidth };
+  });
+  check("…over the place kept for it", v.b, lay.hole);
+  check("…the document narrowed to its left, half and half", [lay.docEnds <= lay.hole.x, Math.abs(lay.share - 0.5) < 0.02], [true, true]);
+  check("the title is on its bar", await until(() => win.evaluate(() => /Lexis\+$/.test(document.querySelector(".lx-title").textContent))), true);
+  await shot("Lexis pane beside a brief");
+
+  console.log("2. The pane is walled off");
+  check("no bridge, no Node, no way to the app's files", await inLexis(`(async () => [typeof pdfplusNative, typeof require, await fetch("pdfplus://app/index.html").then(() => "read", () => "refused")])()`), ["undefined", "undefined", "refused"]);
+  check("the app itself still has no network", await win.evaluate(() => fetch("https://plus.lexis.com/").then(() => "read", () => "refused")), "refused");
+  await inLexis(`document.getElementById("out").click()`);
+  await sleep(400);
+  check("a link off Lexis is asked about, and the page stays", [await main(), (await view()).url.includes("plus.lexis.com/search")], [{ opened: [], asked: ["https://elsewhere.example/x"] }, true]);
+  await inLexis(`location.href = "/go-away"; 1`);
+  await sleep(500);
+  check("…a redirect off it too", (await main()).asked, ["https://elsewhere.example/"]);
+  check("…and neither was ever fetched", await app.evaluate(() => globalThis.__seen.filter((s) => /elsewhere/.test(s))), []);
+
+  console.log("3. Its buttons");
+  await inLexis(`document.getElementById("same").click()`);
+  check("a Lexis link is followed in place", !!(await at("/case/2")), true);
+  await inLexis(`document.getElementById("tab").click()`);
+  check("one for a new tab, too", !!(await at("/case/3")), true);
+  await until(() => win.evaluate(() => !document.querySelector('[data-lexis="back"]').disabled));
+  await press("back");
+  check("Back", !!(await at("/case/2")), true);
+  await until(() => win.evaluate(() => !document.querySelector('[data-lexis="forward"]').disabled));
+  await press("forward");
+  check("Forward", !!(await at("/case/3")), true);
+  await press("browser");
+  await sleep(200);
+  check("Open in Chrome", await main(), { opened: ["https://plus.lexis.com/case/3"], asked: [] });
+  await press("find");
+  await win.fill(".lx-find input", "capital");
+  await win.press(".lx-find input", "Enter");
+  check("Find counts", await until(() => win.evaluate(() => document.querySelector(".lx-find span").textContent)), "1 of 3");
+  await win.press(".lx-find input", "Enter");
+  check("…and steps", await until(() => win.evaluate(() => document.querySelector(".lx-find span").textContent === "2 of 3")), true);
+  await win.press(".lx-find input", "Escape");
+  await inLexis(`location.href = "/file.pdf"; 1`);
+  check("a document Lexis delivers is saved to Downloads", await until(() => fs.existsSync(path.join(downloads, "Anderson.pdf"))), true);
+  await inLexis(`location.href = "/file.exe"; 1`);
+  await sleep(500);
+  check("…a program is not", fs.readdirSync(downloads), ["Anderson.pdf"]);
+  await inLexis(`location.href = "/broken"; 1`);
+  check("a page that fails says so", await until(() => win.evaluate(() => /did not load/.test(document.querySelector(".lx-hole").textContent))), true);
+  check("…in sight", await until(async () => !(await view()).on), true);
+  await press("back");
+  check("…and comes back", await until(async () => (await view()).on), true);
+
+  console.log("4. What the shell opens over it is seen");
+  await win.click("#strip-tools");
+  const under = await win.evaluate(() => { const m = document.getElementById("strip-tools-menu").getBoundingClientRect(), h = document.querySelector(".lx-hole").getBoundingClientRect(); return m.right > h.left && m.bottom > h.top; });
+  if (under) check("the Tools menu puts it out of sight", await until(async () => !(await view()).on), true);
+  await win.keyboard.press("Escape");
+  await win.evaluate(() => { const d = document.createElement("div"); d.id = "x"; d.style.cssText = "position:fixed;inset:20%;background:#456;z-index:99"; document.body.append(d); });
+  check("a card over the middle does", await until(async () => !(await view()).on), true);
+  await win.evaluate(() => document.getElementById("x").remove());
+  check("…and it returns after", await until(async () => (await view()).on), true);
+  await win.click("#home-tab");
+  check("Home puts it away", await until(async () => !(await view()).on), true);
+  await win.click("#tabs .tab");
+  check("…the document brings it back", await until(async () => (await view()).on), true);
+  const bar = await win.locator("#lexis-split").boundingBox();
+  const wide = (await view()).b.width;
+  await win.mouse.move(bar.x + 4, bar.y + 300);
+  await win.mouse.down();
+  await win.mouse.move(bar.x + 154, bar.y + 300, { steps: 4 });
+  await win.mouse.up();
+  check("the divider makes it narrower", await until(async () => { const x = await view(); return x.on && Math.abs(wide - x.b.width - 150) < 6; }), true);
+
+  console.log("5. Several at once, Westlaw, and the setting");
+  const open = (...urls) => f.evaluate((us) => { for (const u of us) window.open(u, "_blank", "noopener"); }, urls);
+  await open("https://plus.lexis.com/a", "https://plus.lexis.com/b");
+  await sleep(500);
+  check("two at once go to the browser", (await main()).opened, ["https://plus.lexis.com/a", "https://plus.lexis.com/b"]);
+  await open("https://1.next.westlaw.com/x");
+  await sleep(400);
+  check("Westlaw still goes to the browser", (await main()).opened, ["https://1.next.westlaw.com/x"]);
+  await open("https://plus.lexis.com.example.org/x");
+  await sleep(400);
+  check("a look-alike host is not Lexis", await main(), { opened: [], asked: ["https://plus.lexis.com.example.org/x"] });
+  await press("close");
+  check("Close takes it away", await until(async () => (await view()) === null && await win.evaluate(() => document.getElementById("tab-views").getBoundingClientRect().right === innerWidth)), true);
+  await win.click("#strip-tools");
+  await shot("Tools menu with the Lexis switch");
+  await win.click("#lexis-links");
+  await win.keyboard.press("Escape");
+  await open("https://plus.lexis.com/off");
+  await sleep(500);
+  check("switched off, a link goes to the browser", [(await main()).opened, await view()], [["https://plus.lexis.com/off"], null]);
+  await win.click("#strip-tools");
+  await win.click("#lexis-links");
+  await win.click("#lexis-open");
+  check("Tools opens it without a link", !!(await at("https://plus.lexis.com/")), true);
+  await sleep(300);
+
+  console.log("6. The sign-in is kept, and the window closes");
+  await app.evaluate(async ({ session }) => {
+    const { cookies } = session.fromPartition("persist:lexis"); // (the stand-in's own Set-Cookie is not kept: it is no real server)
+    await cookies.set({ url: "https://plus.lexis.com/", name: "who", value: "signedin", secure: true, expirationDate: Date.now() / 1000 + 9999 });
+    await cookies.flushStore();
+  });
+  const shut = app.waitForEvent("close");
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].close(); }).catch(() => {});
+  check("closing the window quits PDF+, pane and all", await Promise.race([shut.then(() => true), sleep(8000).then(() => false)]), true);
+  await launch();
+  check("the cookie is there after a restart", await app.evaluate(async ({ session }) => (await session.fromPartition("persist:lexis").cookies.get({ name: "who" })).map((c) => c.value)), ["signedin"]);
+  check("no page errors", errors, []);
+} catch (e) {
+  fails++;
+  console.log("  FAIL  " + (e && e.stack || e));
+}
+try { await app.close(); } catch { /* gone */ }
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log(`\n${passes} passed, ${fails} failed`);
+process.exit(fails ? 1 : 0);

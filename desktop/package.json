@@ -28,6 +28,8 @@
       "main.js",
       "folder-place.js",
       "folder-move.js",
+      "lexis-pane.js",
+      "lexis-shell.js",
       "preload.js",
       "shim.js",
       "package.json",
