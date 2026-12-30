@@ -201,6 +201,10 @@ async function run() {
     await page.click('.pdf-split-tools button[title^="Compare"]');
     await page.waitForFunction(() => /of \d+/.test((document.querySelector(".pdf-split-cmp-count") || {}).textContent || ""), null, { timeout: 20000 });
     check("the button is pressed", await page.evaluate(() => document.querySelector('.pdf-split-tools button[title^="Compare"]').getAttribute("aria-pressed")), "true");
+    check("the bar stands inside one half, clear of its scroll bar", await page.evaluate(() => {
+      const b = document.querySelector(".pdf-split-compare").getBoundingClientRect();
+      return [...document.querySelectorAll("#stage > iframe")].some((f) => { const r = f.getBoundingClientRect(); return b.left >= r.left && b.right <= r.right - 20; });
+    }), true);
     check("removed, marked on the left", await marked(left, "compare-removed"), ["20", "Plaintiff shall give notice."]);
     check("added, marked on the right", await marked(right, "compare-added"), ["in part", "30", "The motion is otherwise DENIED."]);
     check("nothing the other way round", [await marked(left, "compare-added"), await marked(right, "compare-removed")], [[], []]);

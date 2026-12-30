@@ -35,6 +35,7 @@ if (!fs.existsSync(CHROME)) skip("Chromium is not installed at " + CHROME);
 try { execFileSync("python3", ["-I", "-c", "import openpyxl"], { stdio: "ignore" }); } catch { skip("python3 with openpyxl is needed to build the key"); }
 const { chromium } = await import(PW);
 
+const GAP = 30;   // split-view.js: the divider's width
 let fails = 0, passes = 0;
 function check(label, got, want) {
   const ok = JSON.stringify(got) === JSON.stringify(want);
@@ -167,7 +168,7 @@ async function run() {
     await pagesIn(right, 2);
     truthy("Open a PDF… puts it on the right", true);
     check("…the card gone", await pa.evaluate(() => document.querySelector(".pdf-split-pick").hidden), true);
-    const half = (1400 - 6) / 2;
+    const half = (1400 - GAP) / 2;
     near("the left side is half the window", await widthOf(pa, "#stage > iframe:not(.pdf-split-second)"), half, 2);
     near("…and so is the right", await widthOf(pa, "iframe.pdf-split-second"), half, 2);
     check("the right viewer's button switches or closes", await right.evaluate(() => /show another PDF on the right, or close/.test(document.getElementById("split-toggle").title)), true);
@@ -178,9 +179,15 @@ async function run() {
     await pa.mouse.down();
     await pa.mouse.move(420, bar.y, { steps: 6 });
     await pa.mouse.up();
-    near("dragged to 30%, the left side is 30%", await widthOf(pa, "#stage > iframe:not(.pdf-split-second)"), 420 - 3, 3);
-    await pa.mouse.dblclick(417, bar.y);
+    near("dragged to 30%, the left side is 30%", await widthOf(pa, "#stage > iframe:not(.pdf-split-second)"), 420 - GAP / 2, 3);
+    await pa.mouse.dblclick(420, bar.y);
     near("double-click halves it again", await widthOf(pa, "#stage > iframe:not(.pdf-split-second)"), half, 2);
+
+    check("the divider holds its buttons whole: none over a PDF or its scroll bar", await pa.evaluate(() => {
+      const box = (q) => document.querySelector(q).getBoundingClientRect();
+      const l = box("#stage > iframe:not(.pdf-split-second)").right, r = box("iframe.pdf-split-second").left;
+      return [...document.querySelectorAll(".pdf-split-tools, .pdf-split-tools button")].every((b) => { const x = b.getBoundingClientRect(); return x.left >= l && x.right <= r; });
+    }), true);
 
     console.log("   scroll together");
     await left.evaluate(() => window.scrollTo(0, 0));
@@ -216,7 +223,7 @@ async function run() {
     await pa.click('.pdf-split-tools button[aria-label^="Swap sides"]');
     await pa.waitForTimeout(300);
     check("the PDF that was on the right is now on the left", await xOf("iframe.pdf-split-second"), 0);
-    near("…and the one that was on the left is on the right", await xOf("#stage > iframe:not(.pdf-split-second)"), wideR + 6, 2);
+    near("…and the one that was on the left is on the right", await xOf("#stage > iframe:not(.pdf-split-second)"), wideR + GAP, 2);
     near("each keeps its width", await widthOf(pa, "#stage > iframe:not(.pdf-split-second)"), wideL, 2);
     near("…the other too", await widthOf(pa, "iframe.pdf-split-second"), wideR, 2);
     check("neither viewer was reloaded", [await left.evaluate(() => window.__notReloaded), await right.evaluate(() => window.__notReloaded)], [1, 1]);
@@ -226,7 +233,7 @@ async function run() {
     await pa.click('.pdf-split-tools button[aria-label^="Swap sides"]');
     await pa.waitForTimeout(300);
     check("swapped again, back as they were", [await xOf("#stage > iframe:not(.pdf-split-second)"), await widthOf(pa, "#stage > iframe:not(.pdf-split-second)") - wideL], [0, 0]);
-    await pa.mouse.dblclick(wideL + 3, bar.y);
+    await pa.mouse.dblclick(wideL + 5, bar.y);
     await left.evaluate(() => window.scrollTo(0, 0));
 
     console.log("   switched from a viewer's own button, without closing");
@@ -347,7 +354,7 @@ async function run() {
     await rp.waitForTimeout(300);
     const pmX = (q) => rp.evaluate((s) => Math.round(document.querySelector(s).getBoundingClientRect().left - document.getElementById("pdf-mode").getBoundingClientRect().left), q);
     check("swapped in PDF mode: the PDF beside on the left", await pmX("#pdf-mode iframe.pdf-split-second"), 0);
-    near("…the folder's PDF on the right", await pmX('#pdf-mode iframe[title="B Letter.pdf"]'), half + 6, 2);
+    near("…the folder's PDF on the right", await pmX('#pdf-mode iframe[title="B Letter.pdf"]'), half + GAP, 2);
     await rp.click('.pdf-split-tools button[aria-label^="Swap sides"]');
     await rp.waitForTimeout(300);
     check("…and back", await pmX('#pdf-mode iframe[title="B Letter.pdf"]'), 0);

@@ -68,7 +68,10 @@ second frame and the card to its right. They are `!important` because each
 host already places its frames with `inset: 0; width: 100%` (PDF mode's by
 id). A frame is a replaced box and does not stretch between `left` and
 `right`: its width and height are given, or it is 300 by 150. The divider
-(`.pdf-split-bar`, 6px) drags with pointer capture; while it is held,
+(`.pdf-split-bar`, `GAP`, 30px) is as wide as its buttons, which used to
+stand over the left PDF's scroll bar (the owner, 2026-12-29: "the side by side
+pdf tools overlap the scoll bar"). They were not moved right instead: the
+right PDF's line numbers stand 8px from its edge (`INK_PAD`). It drags with pointer capture; while it is held,
 `pdf-split-dragging` takes pointer events off every frame of the stage so the
 pointer is not lost to one. Double-click halves. The fraction is kept in
 `localStorage` (`pdfSplitAt`), between 0.2 and 0.8. Each viewer refits on its
@@ -231,8 +234,9 @@ paper).
   text, recognized ones included, is in.
 - **`split-view.js`** waits for both viewers to be ready, runs the diff in
   the host's realm (the pages are plain objects), hands each viewer its
-  side, and draws the bar (`.pdf-split-compare`, over the foot of the stage;
-  the frames keep their size). `go(i)` shows the change in both viewers and
+  side, and draws the bar (`.pdf-split-compare`, over the foot of the
+  wider half, the right one when they are equal, so it covers neither scroll
+  bar; the frames keep their size). `go(i)` shows the change in both viewers and
   records where it left each in `expect`, so Scroll together does not pass
   the jump on. A comparison is of two particular viewer windows: PDF mode's
   ‹ › putting another PDF on the left ends it at the next step
