@@ -31,6 +31,9 @@ check("a declaration named with no place in it is not linked", read("The Marsh D
 
 console.log("2. Id.");
 check("the record cite before it", read("(Marsh Decl., ¶ 5.) (Id., ¶ 7.) (Id., Ex. C.)"), ["Marsh Decl., ¶ 5 → decl|marsh para 5", "Id., ¶ 7 → decl|marsh para 7", "Id., Ex. C → decl|marsh#C exhibit"]);
+check("an exhibit before it: its paragraphs too", read("(Marsh Decl., Ex. A.) (Id. at pp. 4–6, ¶¶ 1–2.) (Id., ¶ 7.)"), ["Marsh Decl., Ex. A → decl|marsh#A exhibit", "Id. at pp. 4–6 → decl|marsh#A page 4", "¶¶ 1–2 → decl|marsh#A para 1", "Id., ¶ 7 → decl|marsh#A para 7"]);
+check("…with its page, after the declaration's own paragraph as well", read("(Marsh Decl., ¶ 5, Ex. A.) (Id. at pp. 4–6, ¶ 1.)").slice(2), ["Id. at pp. 4–6 → decl|marsh#A page 4", "¶ 1 → decl|marsh#A para 1"]);
+check("…a paragraph alone there goes on with the declaration", read("(Marsh Decl., ¶ 5, Ex. A.) (Id., ¶ 6.)").slice(2), ["Id., ¶ 6 → decl|marsh para 6"]);
 const law = "(Marsh Decl., ¶ 5.) Roe v. Poe (2017) 1 Cal.5th 1. (Id. at p. 5.)";
 check("a case before it: not the record's", read(law, { others: [[20, law.indexOf(" (Id")]] }), ["Marsh Decl., ¶ 5 → decl|marsh para 5"]);
 check("…nor a fact's number", read("(Marsh Decl., ¶ 5.) (UMF 4.) (Id. at 3.)"), ["Marsh Decl., ¶ 5 → decl|marsh para 5"]);
@@ -70,6 +73,30 @@ check("no file named for it: asked, not guessed", go("Okafor Depo. 45:3"), null)
 check("the operator's match", go("Okafor Depo. 45:3", { "depo|okafor": { file: "Transcript Vol 1.pdf", start: 1, numbering: "printed" } }), ["Transcript Vol 1.pdf", 2, true]);
 check("…over what the folder says, and one exhibit's over its source's", [go("Marsh Decl., ¶ 6", { "decl|marsh": { file: "Compendium.pdf", start: 2 } }), go("Ex. 7, p. 2", { "ex#7": { file: "Transcript Vol 1.pdf", numbering: "count", cover: false } })], [["Compendium.pdf", 1, false], ["Transcript Vol 1.pdf", 1, true]]);
 check("a form named by hand", go("Pltf. Compendium at 45", { "text|pltf. compendium": { file: "Transcript Vol 1.pdf", text: "Pltf. Compendium" } }, { phrases }), ["Transcript Vol 1.pdf", 2, true]);
+
+console.log("7. one cite corrected, the others left alone");
+{ const store = { files: { "Marsh Decl.pdf": { pages: 9, printed: [], paragraphs: [[2, 4]], paraLast: [[2, 8]], exhibits: { C: [5] }, outline: [] } } };
+  const own = { "Marsh Decl.pdf": { pages: 9, printed: [], paragraphs: [[0, 1], [1, 3], [2, 4]], paraTops: [[0, 2], [1, 3], [2, 8]], exhibits: {}, outline: [] } };
+  const at = (s, m = {}, o = {}) => { const p = R.place(R.findRecordCites(s)[0], store, m, "Motion.pdf", o); return [p.page, p.exact, !!p.unsure]; };
+  check("¶ 3, on a page starting too few to be listed: asked of PDF+'s own reading", [at("Marsh Decl., ¶ 3"), at("Marsh Decl., ¶ 3", {}, own)], [[0, false, true], [1, true, false]]);
+  check("one the list settles is not asked", at("Marsh Decl., ¶ 5"), [2, true, false]);
+  const c = R.findRecordCites("Marsh Decl., ¶ 3")[0];
+  check("its own key", [R.placeKey(c), R.placeKey(R.findRecordCites("Marsh Decl., Ex. C, p. 4")[0]), R.placeKey(R.findRecordCites("Ex. C")[0])], ["decl|marsh@para 3", "decl|marsh#C@page 4", null]);
+  const one = { [R.placeKey(c)]: { file: "Marsh Decl.pdf", start: 4 } };
+  check("corrected alone", [at("Marsh Decl., ¶ 3", one, own), at("Marsh Decl., ¶ 1", one, own), at("Marsh Decl., ¶ 5", one, own), at("Marsh Decl., Ex. C", one, own)], [[3, true, false], [0, true, false], [2, true, false], [5, true, false]]);
+  const cut = { "decl|marsh": { file: "Marsh Decl.pdf", start: 4 } };
+  check("a source matched from too late a page still finds what stands before it", [at("Marsh Decl., ¶ 1", cut, own), at("Marsh Decl., ¶ 5", cut, own), at("Marsh Decl., Ex. C", cut, own)], [[0, true, false], [2, true, false], [5, true, false]]);
+}
+
+console.log("8. an exhibit's own paragraphs");
+{ const store = { files: { "Marsh Decl.pdf": { pages: 14, printed: [], paragraphs: [[0, 1]], paraLast: [[0, 9]], exhibits: { A: [2], B: [12] }, outline: [] } } };
+  const own = { "Marsh Decl.pdf": { pages: 14, printed: [], paragraphs: [[0, 1], [3, 1], [7, 1], [8, 2]], paraTops: [[0, 9], [3, 3], [7, 1], [8, 4]], exhibits: { A: [2], B: [12] }, outline: [] } };
+  const at = (s, k, o = own) => { const p = R.place(R.findRecordCites(s)[k], store, {}, "Motion.pdf", o); return [p.page, p.exact]; };
+  const s = "(Marsh Decl., Ex. A.) (Id. at pp. 4–6, ¶¶ 1, 2, 9.)";
+  check("in the pages cited with it, though ¶ 1 stands in the declaration and the exhibit before", [at(s, 1), at(s, 2), at(s, 3)], [[6, true], [7, true], [8, true]]);
+  check("not read there: the first page cited", at(s, 4), [6, true]);
+  check("with no page: the exhibit's, or its cover where two pages of it number that, never the declaration's", [at("(Marsh Decl., Ex. A.) (Id., ¶ 4.)", 1), at("(Marsh Decl., Ex. A.) (Id., ¶ 3.)", 1)], [[8, true], [2, false]]);
+}
 
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);
