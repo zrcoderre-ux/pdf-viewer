@@ -210,7 +210,13 @@ function clone(a) {
   if (a.inkList) c.inkList = a.inkList.map((p) => p.slice());
   return c;
 }
-function snapshot() { return [...annots.values()].map(clone); }
+// The bookmarks renamed or deleted and not yet saved (bookmark-edits.js), or
+// null. Kept here so that Undo, Redo, the Save button's dot and every tool that
+// writes the document take them along with the comments. Each step of the
+// history carries the edits as they stood; the object is never changed in place.
+let bookmarkEdits = null;
+function withBookmarks(list) { list.bookmarkEdits = bookmarkEdits; return list; }
+function snapshot() { return withBookmarks([...annots.values()].map(clone)); }
 function pushHistory() {
   history.push(snapshot());
   if (history.length > 150) history.shift();
@@ -219,6 +225,7 @@ function pushHistory() {
 function restore(list) {
   annots.clear();
   for (const a of list) annots.set(a.id, a);
+  bookmarkEdits = list.bookmarkEdits || null;
   if (selectedId && !annots.has(selectedId)) selectedId = null;
   changed({ all: true });
 }
@@ -1291,7 +1298,7 @@ function startTextEditor(a, at) {
   const onInput = () => {
     if (!pushed) {
       // Undo takes a new edit away entirely, and an earlier one back to how it was.
-      history.push(a.fresh ? snapshot().filter((x) => x.id !== id) : [...snapshot().filter((x) => x.id !== id), before]);
+      history.push(withBookmarks(a.fresh ? snapshot().filter((x) => x.id !== id) : [...snapshot().filter((x) => x.id !== id), before]));
       future.length = 0;
       pushed = true;
     }
@@ -1424,7 +1431,7 @@ export function startEditing(id, at = null) {
   sel.addRange(range);
   body.addEventListener("input", () => {
     if (!pushed) {
-      history.push([...snapshot().filter((x) => x.id !== id), before]);
+      history.push(withBookmarks([...snapshot().filter((x) => x.id !== id), before]));
       future.length = 0;
       pushed = true;
     }
@@ -1540,7 +1547,7 @@ function openNotePopup(id, { focus = true } = {}) {
   const before = clone(a);
   let pushed = false;
   ta.addEventListener("input", () => {
-    if (!pushed) { history.push([...snapshot().filter((x) => x.id !== id), before]); future.length = 0; pushed = true; }
+    if (!pushed) { history.push(withBookmarks([...snapshot().filter((x) => x.id !== id), before])); future.length = 0; pushed = true; }
     a.contents = ta.value;
     touch(a);
     editSeq++;
@@ -1903,6 +1910,7 @@ export function load(list = []) {
   selectedId = null;
   editingId = null;
   inkSession = null;
+  bookmarkEdits = null;
   history.length = 0;
   future.length = 0;
   editSeq = savedSeq = 0;
@@ -1917,10 +1925,19 @@ export function saveData() {
   const keep = new Set();
   for (const a of annots.values()) if (a.origRef && !a.dirty) keep.add(a.origRef);
   const removeRefs = new Set([...importedRefs].filter((r) => !keep.has(r)));
-  return { annots: [...annots.values()].map(clone), removeRefs };
+  return { annots: [...annots.values()].map(clone), removeRefs, bookmarkEdits };
 }
-/** True when there is anything to write: an annotation added, changed or removed. */
+/** The bookmark edits not yet saved, and a new set of them as one step of Undo. */
+export function getBookmarkEdits() { return bookmarkEdits; }
+export function setBookmarkEdits(edits) {
+  finishEditing();
+  pushHistory();
+  bookmarkEdits = edits || null;
+  changed();
+}
+/** True when there is anything to write: an annotation added, changed or removed, or a bookmark. */
 export function hasChanges() {
+  if (bookmarkEdits) return true;
   if ([...annots.values()].some((a) => !a.origRef || a.dirty)) return true;
   return saveData().removeRefs.size > 0;
 }
