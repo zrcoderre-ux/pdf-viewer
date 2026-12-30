@@ -70,6 +70,7 @@ import { keyLibrary, storeKey, fillKeySelect, keyIds } from "./key-library.js";
 import * as RD from "./redact.js";
 import { buildRedactedPdf, readBadLayerPages, markBadLayerInBytes, setCitedBranchInBytes, pageCount as pdfPageCount } from "./pdf-edit.js";
 import * as CP from "./cited-pages.js";
+import * as FP from "./form-pages.js";
 import * as CC from "./cite-check.js";
 import * as RC from "./record-cites.js";
 import * as PF from "./pdf-facts.js"; // a PDF the list of cited pages does not name
@@ -3423,6 +3424,7 @@ async function adoptFolderNow(h, { quiet = false, light = false } = {}) {
   // file holding every export, and the one the drafting model was handed.
   folderDocs = light ? [] : (found.combined ? [found.combined].concat(found.docs) : found.docs);
   folderPdfs = light ? [] : found.pdfs;
+  loadFormChoices(light ? null : h); // pages of forms he chose his own text for (form-pages.js)
   loadCited(light ? null : h); // the cites PDF-Linker could not place (CITED PAGES)
   loadObjections(light ? null : h); // the rulings kept on its objections (OBJECTIONS)
   loadNotice(light ? null : h); // …and on its requests for judicial notice (JUDICIAL NOTICE)
@@ -5885,6 +5887,14 @@ function buildPages(into, pages, { from = 0, to = pages.length, spots: theirSpot
         u.addEventListener("click", (e) => { e.preventDefault(); useThePdfsText(Number(sec.dataset.index)); });
         tools.appendChild(u);
         setUnfixButton(u, false);
+        // ▤ Form / my text: a transcribed page PDF-Linker wrote on its form's
+        // own blank, or the way back to it (switchFormPage).
+        const fb = document.createElement("button");
+        fb.className = "unfix-page form-page";
+        fb.type = "button";
+        fb.addEventListener("click", (e) => { e.preventDefault(); switchFormPage(Number(sec.dataset.index)); });
+        tools.appendChild(fb);
+        setFormButton(fb, p, i);
         // # Number lines: pleading paper's margin numbers, where the export
         // has none (numberPage). Only on a page without them.
         const nb = document.createElement("button");
@@ -14268,6 +14278,87 @@ function setUnfixButton(b, asked) {
     ? `Asked: PDF-Linker's next full run drops your transcription of this page and reads it from the PDF again. ${TD.VALUES_FILE} carries the request once it is written — Save writes it. Click to withdraw.`
     : "PDF-Linker writes this page from your transcription on every run. Drop it and read the page from the PDF again?";
 }
+// ── …and a transcribed page that is a court form ──
+//
+// The owner, 2026-12-30, of a UD-100 page he had typed out: the form's blank as
+// the base, filled from his text, with his text kept to switch back to.
+// PDF-Linker does the first; the choice is a file it reads (form-pages.js),
+// written at the click, and the next full run writes the page by it.
+let formChoices = [];
+async function keptPagesDir(h) {
+  for await (const sub of h.values()) {
+    if (sub.kind !== "directory") continue;
+    try { return { dir: sub, kept: await (await (await sub.getFileHandle(FP.EDITED_FILE)).getFile()).text() }; } catch { /* another folder */ }
+  }
+  return null;
+}
+async function readChoices(dir) {
+  try { return FP.parseChoices(await (await (await dir.getFileHandle(FP.CHOICES_FILE)).getFile()).text()); } catch { return []; }
+}
+async function loadFormChoices(h) {
+  formChoices = [];
+  if (!h) return;
+  try {
+    const at = await keptPagesDir(h);
+    if (!at || dirHandle !== h) return;
+    formChoices = (await readChoices(at.dir)).map((r) => ({ ...r, export: FP.keptExport(at.kept, r) }));
+    if (formChoices.length) refreshFormButtons();
+  } catch { /* the buttons say what the header says */ }
+}
+/** What page `p` at `i` is to be written from on the next run. */
+function formChoiceAt(i) {
+  const e = pageEntryAt(i);
+  if (!e) return "form";
+  const doc = String(e.doc).replace(/\.LEAK$/i, "").toLowerCase();
+  return formChoices.some((r) => r.page === e.page && r.show === "mine"
+    && ((e.pdf && r.pdf.toLowerCase() === e.pdf.toLowerCase()) || (r.export && r.export.toLowerCase() === doc))) ? "mine" : "form";
+}
+function setFormButton(b, p, i) {
+  const f = FP.formOfPage(p);
+  b.hidden = !f;
+  if (!f) return;
+  const asked = formChoiceAt(i) !== f.shown;
+  b.classList.toggle("on", asked);
+  b.setAttribute("aria-pressed", asked ? "true" : "false");
+  const to = f.shown === "form" ? "Show my text" : `Show the ${f.form} form`;
+  b.textContent = (asked ? "✓ " : "↺ ") + to;
+  b.title = asked
+    ? "Asked: PDF-Linker's next run writes this page that way. Click to withdraw."
+    : f.shown === "form"
+      ? `This page is written on the blank ${f.form}, filled from the text you typed. Write it as you typed it instead, from PDF-Linker's next run?`
+      : `This page is written as you typed it. Write it on the blank ${f.form}, filled from your text, from PDF-Linker's next run?`;
+}
+function refreshFormButtons() {
+  if (!doc) return;
+  for (const b of labelButtons("form-page")) {
+    const i = Number(b.closest(".tpage").dataset.index);
+    if (doc.pages[i]) setFormButton(b, doc.pages[i], i);
+  }
+}
+async function switchFormPage(i) {
+  const p = doc && doc.pages[i], f = p && FP.formOfPage(p), e = f && pageEntryAt(i);
+  if (!f || !e) return;
+  const h = dirHandle;
+  if (!h) { toast("Open the case folder first: the choice is kept in it for PDF-Linker.", { error: true, ms: 7000 }); return; }
+  const show = formChoiceAt(i) === "form" ? "mine" : "form";
+  try {
+    const at = await keptPagesDir(h);
+    const pdf = at && FP.keptPdf(at.kept, e);
+    if (!pdf) throw new Error("PDF-Linker's list of the pages you typed does not name this page");
+    if (h.requestPermission && (await h.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error("writing to the folder was not allowed");
+    const rows = FP.withChoice(await readChoices(at.dir), pdf, e.page, show);
+    await writeHandleBytes(await at.dir.getFileHandle(FP.CHOICES_FILE, { create: true }), FP.choicesText(rows));
+    if (dirHandle !== h) return;
+    formChoices = rows.map((r) => ({ ...r, export: FP.keptExport(at.kept, r) }));
+  } catch (err) {
+    toast(`Not changed: ${err && err.message ? err.message : err}.`, { error: true, ms: 8000 });
+    return;
+  }
+  refreshFormButtons();
+  toast(show === f.shown
+    ? `${TD.pageLabel(p)}: withdrawn — the page stays as it is.`
+    : `${TD.pageLabel(p)}: Re-run PDF-Linker to write it ${show === "mine" ? "as you typed it" : `on the ${f.form} form, filled from your text`}. Your text is kept either way.`, { ms: 8000 });
+}
 /** Set each page label's ✎ button from its page (`indices`, or every page on screen). */
 function refreshFixButtons(indices) {
   if (!doc) return;
@@ -14282,7 +14373,7 @@ function refreshFixButtons(indices) {
     const e = sources ? pageEntryAt(i, sources) : null;
     const asked = !!e && textFixed.some((x) => TD.sameNoOcr(x, e));
     setFixButton(b, pageReadsDidNotOcr(i), asked, TD.headerSaysTextCorrected(p));
-    const u = b.parentElement && b.parentElement.querySelector(".unfix-page");
+    const u = b.parentElement && b.parentElement.querySelector(".unfix-page:not(.form-page)");
     if (u) {
       u.hidden = !TD.headerSaysTextCorrected(p);
       setUnfixButton(u, !!e && ocrAgain.some((x) => TD.sameNoOcr(x, e)));
@@ -14291,6 +14382,7 @@ function refreshFixButtons(indices) {
   }
   if (freed) afterTextChangeSoon(); // a withdrawn page's own lines laid out again
   refreshCheckboxBtn();
+  if (formChoices.length) refreshFormButtons();
 }
 /**
  * USE MY TEXT LEAVES THE OPERATOR'S SPACING ALONE — AND NOTHING ELSE CHANGES.

@@ -3365,6 +3365,19 @@ text layer the transcription was written into, that layer is the PDF's text
 now, so the page reads as transcribed until it is OCR'd again.
 `test-stale-writes.mjs` case 10 (Chromium), `test-textdoc.mjs`.
 
+**…and, on a court form, the blank or the typing** (`viewer/form-pages.js`,
+`switchFormPage`, `setFormButton`, `loadFormChoices`; the owner, 2026-12-30).
+PDF-Linker writes a kept transcription of a form its library holds on the
+form's own blank, filled from the transcription, and says so in the page's
+header (`_KEPT_FORM_NOTE`). The label's button writes `Form Page Choices.json`
+beside `Edited Pages.json` in the do-not-share subfolder at the click, not at
+the save, since it changes nothing in the export; the next run writes the page
+that way and the header then carries `_KEPT_FORM_OFF_NOTE`. The page's PDF is
+found in `Edited Pages.json`, so an export under a scrubbed name still names
+the right one. The two notes and the file's shape change only together with
+PDF-Linker's `_kept_form_choices`. `test-form-pages.mjs`,
+`test-stale-writes.mjs` case 11 (Chromium).
+
 **…and without the click** (`autoUseMyText`, `noteTyping`, `forgetTyping`,
 `fixDeclined`, `textdoc.wordsChanged`, `TD.AUTO_TEXT_FIXED_WORDS`), at the
 owner's direction. A page's text just before the first keystroke on it is kept
