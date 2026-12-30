@@ -74,7 +74,7 @@ check("every blank in the index has a file and at least one page", files.every((
 {
   const pages = [];
   for (const f of files) pages.push(...FT.prepareFile(await readJson(f), f).pages);
-  check("142 template pages, as PDF-Linker indexes the committed blanks", pages.length, 142);
+  check("148 template pages, as PDF-Linker indexes the committed blanks", pages.length, 148);
   check("every page names its form and has label words to fit on", pages.filter((p) => !p.form || p.words.length < FT.MIN_MATCHED).map((p) => `${p.file}#${p.n}`), []);
   // Each blank, its own items handed in as a page's, is recognised as ITSELF
   // and no other page: what a born-digital copy of the form would read as.
