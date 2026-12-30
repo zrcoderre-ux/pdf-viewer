@@ -98,6 +98,10 @@ In addition to citation linking, the viewer supports:
     right-click menu on a selection and the extension's Options page change it
     too. It holds for every PDF until you change it, and a message at the foot
     of the window says what was copied.
+  - Text copied from an **exhibit** is cited to the exhibit and its page:
+    "(Marsh Decl., Ex. C, at p. 3.)". The page number is the one printed on
+    the exhibit; where none is printed, PDF+ counts from the exhibit's first
+    page and the message at the foot of the window says so.
   - A drag may **start on a citation link** (or a link the PDF carries): once
     the pointer moves, it selects the words under the link, as a drag begun
     anywhere else does. A click that stays put still opens the link.

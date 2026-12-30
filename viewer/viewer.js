@@ -37,6 +37,7 @@ import { documentKey } from "./ocr-store.js";
 import { createFind, barsBottom } from "./find.js";
 import { createCompare } from "./compare-marks.js";
 import { createRecordLinks } from "./record-links.js";
+import { segmentsOf, readPage, exhibitsOf, exhibitAt, pageNumbersOf } from "./exhibit-cites.js";
 import { printDocument } from "./print.js";
 import { createFeatures } from "./features.js";
 import { pickSignature, pickImage } from "./signature.js";
@@ -2069,6 +2070,7 @@ function resetForNewDocument() {
   _footerByPage.clear();
   pageStructures.clear();
   docParagraphs = [];
+  exhibitPlan = null;
   printedPageOffset = null;
   pageOneCaptionTitle = "";
   captionOverrideName = null;
@@ -3917,13 +3919,18 @@ function capturePageReference(pageNumber, textLayerDiv) {
   // its number, band, and x-fraction; finalizeReferenceStructure finds the slot
   // whose numbers increment by 1 per page (the real page number).
   const pageNumCands = [];
+  const pieces = []; // the page's words but its line numbers, for its exhibit label (exhibit-cites.js)
   for (const s of textLayerDiv.querySelectorAll("span")) {
     const t = (s.textContent || "").trim();
     const left = s.offsetLeft;
     const yFrac = s.offsetTop / H;
     if (t && left >= 0 && left < textLeft) textLeft = left;
     // The right end as drawn (PDF.js stretches a span to its glyphs' width).
-    if (t) { const r = left + s.getBoundingClientRect().width; if (r > textRight) textRight = r; }
+    if (t) {
+      const w = s.getBoundingClientRect().width, r = left + w;
+      if (r > textRight) textRight = r;
+      if (left > lineColRight) pieces.push({ t, x: left / H, y: yFrac, w: w / H, h: s.offsetHeight / H });
+    }
 
     const pm = t.match(/^(\d{1,3})[.)](?:\s|$)/);
     if (pm && left > lineColRight + 4 && left <= W * 0.5) {
@@ -3938,7 +3945,12 @@ function capturePageReference(pageNumber, textLayerDiv) {
     }
   }
 
-  pageStructures.set(pageNumber, { lineRows, paraCandidates, pageNumCands });
+  const segs = segmentsOf(pieces);
+  // A page number whose words are spans of their own ("Page" "3").
+  const margins = segs.filter((g) => g.y0 < 0.12 || g.y0 > 0.85)
+    .map((g) => ({ band: g.y0 < 0.5 ? "t" : "b", x: (g.x0 * H) / W, num: pageNumberFromText(g.t) })).filter((c) => c.num != null);
+  pageStructures.set(pageNumber, { lineRows, paraCandidates, pageNumCands, exhibit: readPage(segs, lineRows.length > 0), margins });
+  exhibitPlan = null;
   const right = Number.isFinite(textRight) ? pagePts(textRight) : null;
   noteInkLeft(pageNumber,
     lineSpans.length && right != null ? { left: pagePts(Math.min(...lineSpans.map((c) => c.left))), right } : null,
@@ -3963,13 +3975,18 @@ function finalizeReferenceStructure() {
   // Printed page numbers are independent of paragraph numbering — resolve them
   // first so the early return below (documents with no numbered paragraphs)
   // doesn't skip them.
-  finalizePrintedPageNumbers();
+  printedPageOffset = pageOffset([...pageStructures]);
+  docParagraphs = paragraphRun([...pageStructures]);
+  readOutlineMarks();
+}
 
+/** The longest run of numbered paragraphs over `structures` ([page, structure]), or [] where there is none of three. */
+function paragraphRun(structures) {
   const all = [];
-  for (const [page, st] of pageStructures) {
+  for (const [page, st] of structures) {
     for (const c of st.paraCandidates) all.push({ page, y: c.y, num: c.num, left: c.left });
   }
-  if (all.length < 3) { docParagraphs = []; return; }
+  if (all.length < 3) return [];
 
   // Bucket by left indent (paragraph numbers share a column; a stray "1." in an
   // indented sub-list sits at a different x). Try each bucket; keep the longest
@@ -3995,7 +4012,7 @@ function finalizeReferenceStructure() {
     if (cur.length > best.length) best = cur;
   }
 
-  docParagraphs = best.length >= 3
+  return best.length >= 3
     ? best.map((c) => ({ page: c.page, y: c.y, num: c.num }))
     : [];
 }
@@ -4006,11 +4023,10 @@ function finalizeReferenceStructure() {
 // page, so this rejects case numbers, years, and bottom line numbers (all
 // constant, hence a non-constant offset). The offset extrapolates to pages whose
 // number wasn't detected (e.g. an unnumbered first page).
-function finalizePrintedPageNumbers() {
-  printedPageOffset = null;
+function pageOffset(structures) {
   // slotKey -> Map<offset, Set<pdfPage>>
   const slots = new Map();
-  for (const [page, st] of pageStructures) {
+  for (const [page, st] of structures) {
     for (const c of st.pageNumCands || []) {
       const key = `${c.band}:${Math.round(c.x / 0.08)}`;
       const offset = c.num - page;
@@ -4033,7 +4049,49 @@ function finalizePrintedPageNumbers() {
       }
     }
   }
-  if (bestOffset != null && bestCoverage >= 2) printedPageOffset = bestOffset;
+  return bestOffset != null && bestCoverage >= 2 ? bestOffset : null;
+}
+
+// ── The exhibits attached to the paper being read (exhibit-cites.js) ────────
+//
+// A passage copied from an exhibit is cited to the exhibit and its page; one
+// from the paper's own pages is cited by the paper's own paragraphs and page
+// numbers, whatever numbered list or footer an exhibit carries. Worked out at
+// the first copy and kept until a page's text or the bookmarks change.
+let exhibitPlan = null; // { exhibits, paragraphs, offset, numbers: Map }
+const outlineMarks = new WeakMap(); // pdfDoc -> [{ title, page, level }]
+async function readOutlineMarks() {
+  const doc = pdfDoc;
+  if (!doc || outlineMarks.has(doc)) return;
+  outlineMarks.set(doc, []);
+  const out = [];
+  const walk = async (items, level) => {
+    for (const it of items || []) {
+      // PDF-Linker's branch of cited places: "Ex. C" there is a cited page.
+      if (level === 0 && it.title === "Cited") continue;
+      if (out.length > 3000 || pdfDoc !== doc) return;
+      const page = await destToPageNum(it.dest);
+      if (page) out.push({ title: it.title || "", page, level });
+      await walk(it.items, level + 1);
+    }
+  };
+  try { await walk(await doc.getOutline(), 0); } catch { return; }
+  outlineMarks.set(doc, out);
+  if (pdfDoc === doc) exhibitPlan = null;
+}
+function planExhibits(isDecl) {
+  if (exhibitPlan && exhibitPlan.isDecl === isDecl) return exhibitPlan;
+  const all = [...pageStructures].sort((a, b) => a[0] - b[0]);
+  const exhibits = exhibitsOf(new Map(all.map(([p, st]) => [p, st.exhibit])), pdfDoc ? pdfDoc.numPages : 0, outlineMarks.get(pdfDoc) || [], isDecl);
+  const body = exhibits.length ? all.filter(([p]) => !exhibitAt(exhibits, p)) : null;
+  const offset = body ? pageOffset(body) : printedPageOffset;
+  return (exhibitPlan = {
+    isDecl, exhibits, offset,
+    paragraphs: body ? paragraphRun(body) : docParagraphs,
+    numbers: new Map(exhibits.map((x) => [x, pageNumbersOf(x,
+      (p) => { const st = pageStructures.get(p); return st ? [...st.pageNumCands, ...st.margins] : []; },
+      (p) => { const st = pageStructures.get(p); return st ? st.exhibit.stamps : []; }, offset)])),
+  });
 }
 
 // The page number as printed on the page (falls back to the PDF index).
@@ -4128,6 +4186,7 @@ document.addEventListener("selectionchange", () => {
 // document (short form of the resolved title) and the location:
 //   • pleading paper → page & line numbers   "(Mot. at p. 6:3-6.)"
 //   • numbered ¶s    → paragraph number       "(Doe Decl. ¶ 9.)"
+//   • an exhibit     → exhibit and its page   "(Doe Decl., Ex. C, at p. 3.)"
 // A small button appears next to any text selection inside the pages; clicking
 // it copies "{selected text} {parenthetical}" to the clipboard.
 // =====================================================================
@@ -4271,6 +4330,7 @@ function redactClientRects(pageNumber, rects, text) {
   }
 }
 
+const copiedSays = (ref) => `Copied ${ref.parenthetical}${ref.note ? ` (${ref.note})` : ""}`;
 function citedText(ref) {
   return ref.text ? `${ref.text} ${ref.parenthetical}` : ref.parenthetical;
 }
@@ -4323,7 +4383,7 @@ document.addEventListener("copy", (e) => {
   if (!text) return;
   e.preventDefault();
   e.clipboardData.setData("text/plain", text);
-  flashStatus(ref ? `Copied ${ref.parenthetical}` : ctrlCCites ? "Copied without a citation: the place on the page could not be read" : "Copied");
+  flashStatus(ref ? copiedSays(ref) : ctrlCCites ? "Copied without a citation: the place on the page could not be read" : "Copied");
   hideCitePopover();
 });
 
@@ -4331,7 +4391,7 @@ async function copyWithCitation() {
   const ref = buildCitationReference();
   if (!ref) { flashStatus("Select some text first"); return; }
   const ok = await writeClipboard(citedText(ref));
-  flashStatus(ok ? `Copied ${ref.parenthetical}` : "Copy failed");
+  flashStatus(ok ? copiedSays(ref) : "Copy failed");
   hideCitePopover();
 }
 
@@ -4416,22 +4476,38 @@ function buildCitationReference() {
 
   const shortForm = citationShortForm(filenameEl.textContent || sourceDisplayName || "");
 
-  // Numbered paragraphs take precedence over page:line when the document has
-  // them (declarations, complaints) — that's how those documents are pin-cited.
-  const loc = docParagraphs.length >= 3
-    ? paragraphLocator(bands, pages)
-    : lineLocator(bands, pages);
-
-  const parenthetical = loc.kind === "para"
-    ? `(${shortForm} ${loc.str}.)`
-    : `(${shortForm} at ${loc.str}.)`;
-  return { text, parenthetical };
+  // The passage's pages by exhibit (null: the paper's own pages).
+  const plan = planExhibits(/\bDecl\.$/.test(shortForm));
+  const groups = [];
+  for (const p of pages) {
+    const ex = exhibitAt(plan.exhibits, p), last = groups[groups.length - 1];
+    if (last && last.ex === ex) last.pages.push(p); else groups.push({ ex, pages: [p] });
+  }
+  let source = shortForm, counted = false;
+  const parts = groups.map(({ ex, pages: on }) => {
+    if (!ex) {
+      // Numbered paragraphs take precedence over page:line when the document has
+      // them (declarations, complaints) — that's how those documents are pin-cited.
+      const loc = plan.paragraphs.length >= 3
+        ? paragraphLocator(bands, on, plan.paragraphs)
+        : lineLocator(bands, on, (p) => p + (plan.offset ?? 0));
+      return { sep: " ", str: loc.kind === "para" ? loc.str : `at ${loc.str}` };
+    }
+    // A declaration filed inside a motion's PDF is what attaches its exhibits.
+    if (!plan.isDecl && ex.declarant && groups[0].ex) source = `${ex.declarant} Decl.`;
+    const numberOf = plan.numbers.get(ex), inside = on.filter((p) => numberOf(p).num != null);
+    if (inside.some((p) => numberOf(p).counted)) counted = true;
+    const at = inside.length ? `, at ${lineLocator(bands, inside, (p) => numberOf(p).num).str}` : "";
+    return { sep: ", ", str: `Ex. ${ex.ident}${at}` };
+  });
+  const parenthetical = `(${source}${parts[0].sep}${parts.map((x) => x.str).join("; ")}.)`;
+  return { text, parenthetical, note: counted ? "the exhibit prints no page number here, so its pages were counted" : "" };
 }
 
 // Paragraph locator: the ¶ number(s) the selection spans, from the doc-wide
 // sequential marker list. A selection belongs to the last paragraph whose
 // marker starts at or above its start.
-function paragraphLocator(bands, pages) {
+function paragraphLocator(bands, pages, docParagraphs) {
   const firstPage = pages[0], lastPage = pages[pages.length - 1];
   const start = { page: firstPage, y: bands.get(firstPage).top };
   const end = { page: lastPage, y: bands.get(lastPage).bottom };
@@ -4451,7 +4527,7 @@ function paragraphLocator(bands, pages) {
 
 // Page:line locator. Uses the captured line-number rows; falls back to a
 // page-only cite for pages without pleading line numbers.
-function lineLocator(bands, pages) {
+function lineLocator(bands, pages, printed = printedPage) {
   const tol = 0.004;
   const per = pages.map((p) => {
     const st = pageStructures.get(p);
@@ -4464,8 +4540,8 @@ function lineLocator(bands, pages) {
   });
 
   // Page numbers in the cite are the ones PRINTED on the page.
-  const firstPage = printedPage(pages[0]);
-  const lastPage = printedPage(pages[pages.length - 1]);
+  const firstPage = printed(pages[0]);
+  const lastPage = printed(pages[pages.length - 1]);
   if (!per.some((x) => x.start != null)) {
     // No line numbers anywhere in the selection — cite the page(s) alone.
     const str = firstPage === lastPage ? `p. ${firstPage}` : `pp. ${firstPage}-${lastPage}`;
@@ -4480,8 +4556,8 @@ function lineLocator(bands, pages) {
   }
 
   const first = per[0], last = per[per.length - 1];
-  const startStr = first.start != null ? `${printedPage(first.page)}:${first.start}` : `${printedPage(first.page)}`;
-  const endStr = last.end != null ? `${printedPage(last.page)}:${last.end}` : `${printedPage(last.page)}`;
+  const startStr = first.start != null ? `${printed(first.page)}:${first.start}` : `${printed(first.page)}`;
+  const endStr = last.end != null ? `${printed(last.page)}:${last.end}` : `${printed(last.page)}`;
   return { kind: "line", str: `pp. ${startStr}-${endStr}` };
 }
 
