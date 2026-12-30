@@ -15,6 +15,8 @@
 //      renamed or added since PDF-Linker's run (owner, 2026-12-30);
 //   5. a form the grammar does not read is named by hand;
 //   6. the switch turns one PDF's links off and on, kept over a reload;
+//  7b. one cite corrected by hand moves alone (owner, 2026-12-30: "changing
+//      specific links that are incorrect corrupts the rest");
 //   8. a PDF renamed in the viewer or outside PDF+ keeps its links, now and
 //      on the next opening (owner, 2026-12-30: "links need to update when a
 //      pdf name is changed");
@@ -254,6 +256,19 @@ try {
   await win2.waitForFunction(() => window.__pdfViewerVisiblePage && window.__pdfViewerVisiblePage() === 3, null, { timeout: 20000 }).catch(() => {});
   check("a plain click opens a window now", await pageOf(win2), 3);
   await win2.close();
+
+  console.log("7b. one cite corrected");
+  await click(brief, "Marsh Decl., ¶ 3", { button: "right" });
+  await brief.getByText("Choose another PDF for this cite…").click();
+  check("that cite alone, by default, at the page it opens now", [await page.locator("#record-pop input[name=record-scope]:checked").getAttribute("value"), await page.locator("#record-pop .cp-file").inputValue(), await page.locator("#record-pop .cp-start").inputValue(), await page.locator("#record-pop .cp-how").isVisible()], ["one", DECL, "2", false]);
+  await page.locator("#record-pop .cp-start").fill("4");
+  await shot("one cite");
+  await page.locator("#record-pop button.primary").click();
+  await page.waitForFunction(() => document.getElementById("record-pop").hidden, null, { timeout: 15000 });
+  await page.waitForTimeout(500);
+  const fixed = all.map((l) => (/¶ 3/.test(l) ? l.replace("PDF page 2", "PDF page 4") : l));
+  check("it moves, and no other link does", await links(brief), fixed);
+  all.splice(0, all.length, ...fixed);
 
   console.log("8. a PDF renamed: its links follow");
   await click(brief, "Marsh Decl., ¶ 5", { button: "right" });

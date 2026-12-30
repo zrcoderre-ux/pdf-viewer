@@ -45,7 +45,7 @@ export function rowsOf({ items, width, height }) {
  * `outline`: [[level, title, 0-based page]].
  */
 export function readFacts(pages, outline = []) {
-  const printed = [], paragraphs = [], covers = {};
+  const printed = [], paragraphs = [], paraTops = [], covers = {};
   let last = null;
   pages.forEach((page, p) => {
     const rows = rowsOf(page);
@@ -58,13 +58,14 @@ export function readFacts(pages, outline = []) {
     if (nums.length && nums.every((n, i) => !i || n > nums[i - 1]) && (nums.length >= 3 || nums[0] === (last || 0) + 1)) {
       paragraphs.push([p, nums[0]]);
       last = nums[nums.length - 1];
+      paraTops.push([p, last]);
     }
     const cover = rows.map((r) => EXHIBIT_RE.exec(r.text)).find(Boolean);
     if (cover) (covers[cover[1].toUpperCase()] ||= []).push(p);
   });
   const exhibits = {};
   for (const [k, ps] of Object.entries(covers)) exhibits[k] = ps.filter((p, i) => !i || p !== ps[i - 1] + 1);
-  return { pages: pages.length, printed, paragraphs, exhibits, outline, readHere: true };
+  return { pages: pages.length, printed, paragraphs, paraTops, exhibits, outline, readHere: true };
 }
 
 /**

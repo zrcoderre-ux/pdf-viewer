@@ -22,7 +22,7 @@
 // Pure: no DOM.
 
 import { locate, matchKeys, matchRange, locatorText } from "./cited-pages.js";
-import { autoRange } from "./cite-check.js";
+import { autoRange, titleNames } from "./cite-check.js";
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -385,25 +385,61 @@ export function formOf(selected) {
 
 // ── where a cite goes ───────────────────────────────────────────────────────
 
+/** The key of one cited page or paragraph corrected by hand (a whole exhibit has its own, "decl|marsh#C"): "decl|marsh@para 3", "decl|marsh#C@page 4". Links only: PDF-Linker reads no such key. */
+export const placeKey = (c) => (c.kind === "whole" || c.kind === "exhibit" ? null : `${c.key}${c.exhibit != null ? "#" + c.exhibit : ""}@${c.kind}${c.n == null ? "" : " " + c.n}`);
+/**
+ * The page paragraph `n` starts on in `rng`, by `info` where a page of it
+ * starts paragraphs on both sides of `n`, or at it: { page, sure }. Unsure,
+ * the page is the last one starting a lower number, or null.
+ */
+export function paraPage(info, rng, n) {
+  const tops = new Map(info.paraTops || info.paraLast || []);
+  const lo = rng.start || 0, hi = rng.end == null ? info.pages - 1 : rng.end;
+  const on = (info.paragraphs || []).filter(([p, low]) => p >= lo && p <= hi && low <= n && tops.has(p) && tops.get(p) >= n);
+  return on.length === 1 ? { page: on[0][0], sure: true } : { page: null, sure: false };
+}
 /**
  * Where `cite` (of the PDF `citing`) goes: { file, page (0-based), exact, how
  * ("match", "auto") }, or null where its source is not known. `exact` false:
  * the source is known and the cited page, paragraph or exhibit was not found
- * in it; `page` is where the source starts. The operator's match is asked
+ * in it; `page` is where the source starts. `own`: { file: PDF+'s own reading of
+ * it (pdf-facts.js) }, asked for a paragraph or an exhibit the list does not
+ * settle; `unsure` in the answer says one would help. The operator's match is asked
  * first, as PDF-Linker asks it (`_xr_place`); then the folder.
  */
-export function place(cite, store, matches, citing) {
+export function place(cite, store, matches, citing, own = {}) {
   const files = (store && store.files) || {};
   const land = (file, rng, how) => {
     const info = files[file];
-    const page = cite.kind === "whole" ? Math.min(rng.start || 0, info.pages - 1) : locate(info, rng, cite);
+    let page = cite.kind === "whole" ? Math.min(rng.start || 0, info.pages - 1) : locate(info, rng, cite);
+    // PDF-Linker lists no paragraphs for a page starting fewer than three,
+    // so ¶ 3 of a declaration can be missing, or put on the page before.
+    if (cite.kind === "para" && cite.exhibit == null && !rng.exhibit && !paraPage(info, rng, cite.n).sure) {
+      const got = own[file] && paraPage(own[file], rng, cite.n);
+      if (got && got.sure) page = got.page;
+      else if (!own[file]) return { file, page: page == null ? Math.min(rng.start || 0, info.pages - 1) : page, exact: page != null, how, unsure: true };
+    } else if (page == null && cite.exhibit != null) {
+      if (own[file]) page = locate(own[file], rng, cite);
+      else return { file, page: Math.min(rng.start || 0, info.pages - 1), exact: false, how, unsure: true };
+    }
     return page == null ? { file, page: Math.min(rng.start || 0, info.pages - 1), exact: false, how } : { file, page, exact: true, how };
   };
+  const one = placeKey(cite);
+  if (one && has(matches || {}, one) && files[matches[one].file]) {
+    const m = matches[one];
+    return { file: m.file, page: Math.min(Math.max(1, m.start || 1), files[m.file].pages) - 1, exact: true, how: "place" };
+  }
   const key = matchKeys(cite).find((k) => has(matches || {}, k));
   if (key) {
     const got = matchRange(matches[key], files);
     if (!got) return null;
-    return land(got.file, key.includes("#") ? { ...got.rng, exhibit: true } : got.rng, "match");
+    const at = land(got.file, key.includes("#") ? { ...got.rng, exhibit: true } : got.rng, "match");
+    // The match's pages leave this cite out, and the whole PDF is the source
+    // by its name: a match made to reach one paragraph must not lose the rest
+    // (the owner, 2026-12-30: "it broke the other links").
+    if (at.exact || key.includes("#") || !titleNames(got.file.replace(/\.pdf$/i, ""), cite.key)) return at;
+    const all = land(got.file, { ...got.rng, start: 0, end: files[got.file].pages - 1 }, "match");
+    return all.exact || all.unsure ? all : at;
   }
   const holders = (but) => Object.keys(files).filter((f) => !but.includes(f) && has(files[f].exhibits || {}, String(cite.exhibit)));
   const whole = (file) => ({ start: 0, end: files[file].pages - 1, numbering: "auto" });

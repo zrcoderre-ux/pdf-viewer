@@ -71,5 +71,19 @@ check("the operator's match", go("Okafor Depo. 45:3", { "depo|okafor": { file: "
 check("…over what the folder says, and one exhibit's over its source's", [go("Marsh Decl., ¶ 6", { "decl|marsh": { file: "Compendium.pdf", start: 2 } }), go("Ex. 7, p. 2", { "ex#7": { file: "Transcript Vol 1.pdf", numbering: "count", cover: false } })], [["Compendium.pdf", 1, false], ["Transcript Vol 1.pdf", 1, true]]);
 check("a form named by hand", go("Pltf. Compendium at 45", { "text|pltf. compendium": { file: "Transcript Vol 1.pdf", text: "Pltf. Compendium" } }, { phrases }), ["Transcript Vol 1.pdf", 2, true]);
 
+console.log("7. one cite corrected, the others left alone");
+{ const store = { files: { "Marsh Decl.pdf": { pages: 9, printed: [], paragraphs: [[2, 4]], paraLast: [[2, 8]], exhibits: { C: [5] }, outline: [] } } };
+  const own = { "Marsh Decl.pdf": { pages: 9, printed: [], paragraphs: [[0, 1], [1, 3], [2, 4]], paraTops: [[0, 2], [1, 3], [2, 8]], exhibits: {}, outline: [] } };
+  const at = (s, m = {}, o = {}) => { const p = R.place(R.findRecordCites(s)[0], store, m, "Motion.pdf", o); return [p.page, p.exact, !!p.unsure]; };
+  check("¶ 3, on a page starting too few to be listed: asked of PDF+'s own reading", [at("Marsh Decl., ¶ 3"), at("Marsh Decl., ¶ 3", {}, own)], [[0, false, true], [1, true, false]]);
+  check("one the list settles is not asked", at("Marsh Decl., ¶ 5"), [2, true, false]);
+  const c = R.findRecordCites("Marsh Decl., ¶ 3")[0];
+  check("its own key", [R.placeKey(c), R.placeKey(R.findRecordCites("Marsh Decl., Ex. C, p. 4")[0]), R.placeKey(R.findRecordCites("Ex. C")[0])], ["decl|marsh@para 3", "decl|marsh#C@page 4", null]);
+  const one = { [R.placeKey(c)]: { file: "Marsh Decl.pdf", start: 4 } };
+  check("corrected alone", [at("Marsh Decl., ¶ 3", one, own), at("Marsh Decl., ¶ 1", one, own), at("Marsh Decl., ¶ 5", one, own), at("Marsh Decl., Ex. C", one, own)], [[3, true, false], [0, true, false], [2, true, false], [5, true, false]]);
+  const cut = { "decl|marsh": { file: "Marsh Decl.pdf", start: 4 } };
+  check("a source matched from too late a page still finds what stands before it", [at("Marsh Decl., ¶ 1", cut, own), at("Marsh Decl., ¶ 5", cut, own), at("Marsh Decl., Ex. C", cut, own)], [[0, true, false], [2, true, false], [5, true, false]]);
+}
+
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

@@ -45,6 +45,21 @@ don't want to accidentally link references in exhibits themselves)".
   reader (`__textReaderPdfRenamed`, `pdfRenamedAlone`).
 - **A viewer out of sight measures nothing**: links asked for then are drawn
   when it is shown (`shown`, called by `pmShow`).
+- **One cite is corrected alone** (owner, 2026-12-30: "I had a declaration
+  link that was working fine for exhibits but totally missed paragraph 3 …
+  When I pointed it manually at paragraph 3 it broke the other links … it only
+  broke some of them"). The box took ¶ 3's page as where the whole declaration
+  starts, so what stood before it was lost. It now opens on "Only Marsh Decl.,
+  ¶ 3" wherever the source is already found: one PDF page, kept under
+  `decl|marsh@para 3` (`placeKey`), links only. A source matched from too late
+  a page heals by itself: where its PDF is named for it, a cite outside the
+  match's pages is looked for in the whole PDF.
+- **A paragraph PDF-Linker's list leaves unsettled** is asked of PDF+'s own
+  reading of the PDF (`paraPage`, `readOwn`, `paraTops`). PDF-Linker lists no
+  paragraphs for a page that starts fewer than three unless they carry on from
+  the page before, so a declaration's first page with ¶¶ 1 and 2 was not
+  listed and ¶ 3 could be lost after it. Links only: the `Cited` bookmarks
+  still go by PDF-Linker's reading.
 - **Which PDFs** (`isPartyBrief`): the name leads with a brief's or a separate
   statement's word. "Marsh Decl ISO Motion" and "Reply Declaration of Marsh"
   are evidence. 🔗 Record cites turns one PDF on or off by hand

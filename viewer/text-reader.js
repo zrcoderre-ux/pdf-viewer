@@ -22772,7 +22772,7 @@ async function loadCited(h) {
   if (h) { try { got = await readCitedIn(h); } catch { got = null; } }
   if (mine !== citedLoad) return;
   cited = got;
-  if (cited) cited.listed = cited.store.files;
+  if (cited) Object.assign(cited, { listed: cited.store.files, own: {}, ownAsked: new Set() });
   if (!cited) closeCitedPop();
   refreshCitedBtn();
   closeRecordPop();
@@ -22825,6 +22825,7 @@ async function takeNames(mine, names) {
   const got = PF.withNewNames(mine.store, mine.matches, names);
   mine.store = got.store;
   mine.matches = { ...got.matches, ...pins };
+  for (const [was, now] of Object.entries(names)) { if (mine.own[was]) mine.own[now] = mine.own[was]; delete mine.own[was]; }
   mine.listed = PF.withNewNames({ files: mine.listed, cites: [] }, {}, names).store.files;
   const all = lsGet(RECORD_KEY, {}) || {}, kept = all[stateFolder()];
   if (kept && kept.files) {
@@ -23005,8 +23006,8 @@ function renderCitedPop(note = "", error = false) {
       const n = now.filter((c) => c.to && c.to.how === "match" && CP.matchKeys(c).find((x) => Object.prototype.hasOwnProperty.call(cited.matches, x)) === k).length;
       const sample = cited.store.cites.find((c) => CP.matchKeys(c).includes(k));
       const row = citedEl("div", "cp-match");
-      const name = m.text ? `“${m.text}”` : sample ? (k.includes("#") ? (sample.key === "ex" ? "" : sample.source + ", ") + `Ex. ${sample.exhibit}` : sample.key === "ex" ? "Ex." : sample.source) : k;
-      row.append(citedEl("span", "cp-name", name), citedEl("span", "cp-sub", ` → ${m.file}, PDF p. ${m.start || 1}${m.end ? `–${m.end}` : " on"} (${m.text ? "links only" : `${n} bookmarked`})`));
+      const name = m.name ? m.name : m.text ? `“${m.text}”` : sample ? (k.includes("#") ? (sample.key === "ex" ? "" : sample.source + ", ") + `Ex. ${sample.exhibit}` : sample.key === "ex" ? "Ex." : sample.source) : k;
+      row.append(citedEl("span", "cp-name", name), citedEl("span", "cp-sub", ` → ${m.file}, PDF p. ${m.start || 1}${m.name ? "" : m.end ? `–${m.end}` : " on"} (${m.text || m.name ? "links only" : `${n} bookmarked`})`));
       const undo = citedEl("button", "secondary", "Remove");
       undo.title = "Take this match back: its bookmarks come out of the PDF";
       undo.addEventListener("click", () => setCitedMatch(k, null, name));
@@ -30359,13 +30360,15 @@ function readRecordLinks(name, pages) {
   const has = (k) => Object.prototype.hasOwnProperty.call(cited.matches, k);
   const cites = RC.findRecordCites(text, { phrases: RC.phrasesOf(cited.matches), others, known: (key) => has(key) });
   const links = [];
+  const wanted = new Set(); // PDFs whose paragraphs or covers the list leaves unsettled
   let pi = 0;
   for (const c of cites) {
     if (others.some(([a, b]) => c.start < b && c.end > a)) continue; // a legal citation's own link stands there
     while (pi + 1 < at.length && at[pi + 1] <= c.start) pi++;
     const base = at[pi], len = pages[pi].text.length;
     recordSources.add(c.key);
-    const to = RC.place(c, cited.store, cited.matches, name);
+    const to = RC.place(c, cited.store, cited.matches, name, cited.own);
+    if (to && to.unsure) wanted.add(to.file);
     const state = !to ? "open" : to.exact ? "placed" : "partial";
     const what = RC.citeName(c);
     const title = !to ? `${what}: its PDF is not known. Click to choose it.`
@@ -30376,9 +30379,24 @@ function readRecordLinks(name, pages) {
       state, title, cite: { ...c, citing: name }, dest: to,
     });
   }
+  readOwn(cited, [...wanted]);
   recordCounts.set(name, { links: links.length, open: links.filter((l) => l.state === "open").length });
   if (pmList[pmAt] && pmList[pmAt].name === name) setTimeout(syncRecordBtn, 0);
   return links;
+}
+/** PDFs read here for what the list does not settle (RC.place's `own`), and the links drawn again once they are. */
+async function readOwn(mine, names) {
+  names = names.filter((n) => !mine.ownAsked.has(n));
+  if (!names.length) return;
+  for (const n of names) mine.ownAsked.add(n);
+  for (const n of names) {
+    if (cited !== mine) return;
+    // One that cannot be read says nothing, and is not asked again.
+    let facts = { pages: 0, printed: [], paragraphs: [], paraTops: [], exhibits: {}, outline: [] };
+    try { facts = await factsReadOf(n); } catch { /* encrypted or damaged */ }
+    mine.own = { ...mine.own, [n]: facts };
+  }
+  if (cited === mine) refreshRecordLinks();
 }
 /** Give a viewer's window its host. `nameOf` → the folder's PDF it shows; `second`: it is the Side by side's own. */
 function recordHostOn(w, nameOf, second) {
@@ -30448,7 +30466,7 @@ function renderRecordPop(cite, dest, form = null) {
   const say = (text, error = false) => { const n = recordPop.querySelector(".cp-note"); if (n) { n.textContent = text; n.classList.toggle("error", !!error); } };
   const source = cite.key === "ex" ? "exhibits cited with no declaration" : form ? form.text : cite.source;
   const head = citedEl("div");
-  head.append(citedEl("b", "", form ? "Link these words to a PDF" : `Which PDF is ${cite.exhibit == null && cite.source ? cite.source : RC.citeName(cite)}?`));
+  head.append(citedEl("b", "", form ? "Link these words to a PDF" : dest ? `Where does ${RC.citeName(cite)} go?` : `Which PDF is ${cite.exhibit == null && cite.source ? cite.source : RC.citeName(cite)}?`));
   const body = citedEl("div");
   let bare = null, words = null;
   if (form) {
@@ -30467,9 +30485,17 @@ function renderRecordPop(cite, dest, form = null) {
   // One exhibit of a source, or all the source.
   let scope = "source";
   const exKey = cite.key + "#" + cite.exhibit;
-  if (!form && cite.exhibit != null) {
-    if (cite.key === "ex" || Object.prototype.hasOwnProperty.call(cited.matches, exKey) || (dest && !dest.exact)) scope = "exhibit";
-    for (const [value, text] of [["exhibit", `Only Ex. ${cite.exhibit}${cite.key === "ex" ? "" : ` of ${cite.source}`}`], ["source", `Every cite to ${source}`]]) {
+  const oneKey = form ? null : RC.placeKey(cite);
+  const scopes = [];
+  if (oneKey) scopes.push(["one", `Only ${RC.citeName(cite)}`]);
+  if (!form && cite.exhibit != null) scopes.push(["exhibit", `Only Ex. ${cite.exhibit}${cite.key === "ex" ? "" : ` of ${cite.source}`}${cite.kind === "exhibit" ? "" : ", every page cited"}`]);
+  if (scopes.length) {
+    scopes.push(["source", `Every cite to ${source}`]);
+    // A source already found is right for its other cites: one is corrected
+    // alone unless the reader says otherwise.
+    if (dest && oneKey) scope = "one";
+    else if (cite.exhibit != null && (cite.key === "ex" || Object.prototype.hasOwnProperty.call(cited.matches, exKey) || dest)) scope = "exhibit";
+    for (const [value, text] of scopes) {
       const l = citedEl("label", "rp-pick");
       const r = citedEl("input");
       r.type = "radio";
@@ -30484,11 +30510,11 @@ function renderRecordPop(cite, dest, form = null) {
   const slot = citedEl("div");
   body.append(slot);
   const fill = () => {
-    const exhibit = scope === "exhibit";
-    const key = exhibit ? exKey : cite.key;
+    const exhibit = scope === "exhibit", one = scope === "one";
+    const key = one ? oneKey : exhibit ? exKey : cite.key;
     const kept = cited.matches[key];
-    const row = citedGroupRow({ key, name: exhibit ? RC.citeName({ ...cite, kind: "exhibit" }) : source, exhibit, count: 0, examples: [], labels: [] }, {
-      had: kept || (dest && !exhibit ? { file: dest.file } : null),
+    const row = citedGroupRow({ key, name: one ? RC.citeName(cite) : exhibit ? RC.citeName({ ...cite, kind: "exhibit" }) : source, exhibit, count: 0, examples: [], labels: [] }, {
+      had: kept || (one && dest ? { file: dest.file, start: dest.page + 1 } : dest && !exhibit ? { file: dest.file } : null),
       say,
       onMatch: async (k, m, name) => {
         if (form) {
@@ -30497,7 +30523,8 @@ function renderRecordPop(cite, dest, form = null) {
           k = RC.phraseKey(text);
           m = { ...m, text, bare: bare.checked };
           name = `“${text}”`;
-        } else if (kept && kept.text) m = { ...m, text: kept.text, bare: !!kept.bare };
+        } else if (one) m = { file: m.file, start: m.start, name };
+        else if (kept && kept.text) m = { ...m, text: kept.text, bare: !!kept.bare };
         say("Writing…");
         let error = false;
         const done = await setCitedMatch(k, m, name, (note, bad) => { error = bad; if (bad) say(note, true); else toast(note, { ms: 6000 }); });
@@ -30508,12 +30535,18 @@ function renderRecordPop(cite, dest, form = null) {
       },
     });
     row.querySelector(".cp-name").hidden = true;
+    if (one) { // one page to open at, and nothing to count
+      const [open, to] = row.querySelectorAll(".cp-word");
+      open.textContent = "opens at PDF page";
+      for (const el of [to, row.querySelector(".cp-end"), row.querySelector(".cp-how"), row.querySelector(".cp-cover")]) el.hidden = true;
+      row.querySelector(".cp-start").title = "The PDF page this cite opens at";
+    } else if (!exhibit && !form) row.append(citedEl("div", "cp-sub", `Give all the pages that are ${source} in that PDF (blank for the whole PDF), not the page of one cite.`));
     row.querySelector("button.primary").textContent = "Link";
     row.querySelector("button.primary").title = "Link these cites to that PDF, now and on every later opening";
     slot.replaceChildren(row);
     if (kept) {
       const undo = citedEl("button", "secondary", "Take this match back");
-      undo.addEventListener("click", async () => { await setCitedMatch(key, null, source, (note, bad) => toast(note, { error: bad, ms: 6000 })); closeRecordPop(); });
+      undo.addEventListener("click", async () => { await setCitedMatch(key, null, one ? RC.citeName(cite) : source, (note, bad) => toast(note, { error: bad, ms: 6000 })); closeRecordPop(); });
       slot.append(undo);
     }
   };
@@ -30531,7 +30564,7 @@ function connectRecordText(text, citing) {
   if (!cited) return;
   const phrases = RC.phrasesOf(cited.matches);
   const c = RC.findRecordCites(text, { phrases, known: () => true }).find((x) => !x.key.startsWith("text|"));
-  if (c && c.from <= 3) { renderRecordPop({ ...c, citing }, RC.place(c, cited.store, cited.matches, citing)); return; }
+  if (c && c.from <= 3) { renderRecordPop({ ...c, citing }, RC.place(c, cited.store, cited.matches, citing, cited.own)); return; }
   const form = RC.formOf(text);
   if (form.text.length > 120) { toast("Select the cite alone, as “Pltf. Compendium at 45”.", { error: true }); return; }
   renderRecordPop({ key: RC.phraseKey(form.text), source: form.text, exhibit: null, kind: "whole", raw: RC.squash(text), citing }, null, form);
