@@ -29,6 +29,7 @@ import {
 import { buildEditedPdf, applyPagePlan, stampBates, stampHeaderFooter, stampWatermark, splitPdf, appendImagesAsPages, fillForm, inspectDocument, buildRedactedPdf } from "./pdf-edit.js";
 import * as Annots from "./annotations.js";
 import { hasComment, saysOf, saysMore, restOf, passageOf, joinPieces, commentsText } from "./comment-copy.js";
+import { renamed, deleted, shownOutline, countUnder } from "./bookmark-edits.js";
 import { quadBox } from "./annot-pdf.js";
 import { findTextBlocks, fontStyleFromName } from "./pdf-text-edit.js";
 import { hydrateIcons, setIcon, icon } from "./icons.js";
@@ -1597,6 +1598,7 @@ setEditingEnabled(isLocalDocument);
 
 /** Everything on screen that belongs in the file: the annotation set. */
 function annotationSaveData() {
+  if (finishBookmarkRename) finishBookmarkRename();
   Annots.finishEditing();
   return Annots.saveData();
 }
@@ -1816,6 +1818,9 @@ async function saveEditedPdf({ badLayer = null, said = "Saved" } = {}) {
     });
     if (report.covered) {
       toast(`${report.covered} edited paragraph${report.covered === 1 ? "'s" : "s'"} old text could not be found in the file's text (it may be drawn as shapes) and was painted over instead.`, { timeout: 8000 });
+    }
+    if (report.bookmarksMissed) {
+      toast(`${report.bookmarksMissed} bookmark change${report.bookmarksMissed === 1 ? "" : "s"} could not be written: the PDF's own list of bookmarks reads differently.`, { kind: "error", timeout: 8000 });
     }
     // Rotation the user applied on screen is part of "my edits" too, so Save
     // writes it into the file rather than leaving the page sideways on disk.
@@ -2058,7 +2063,7 @@ function resetForNewDocument() {
   pageRotation.resetDocument();
   exitFormMode();
   thumbDataUrlCache.clear();
-  if (panelBookmarksEl) { panelBookmarksEl.innerHTML = ""; delete panelBookmarksEl.dataset.loaded; bookmarksFit = null; }
+  if (panelBookmarksEl) { finishBookmarkRename = null; bookmarkOutline = null; panelBookmarksEl.innerHTML = ""; delete panelBookmarksEl.dataset.loaded; bookmarksFit = null; }
   if (tabBookmarksEl)   tabBookmarksEl.hidden = true;
   switchTab("pages");
   // Drop any cached footer result from a previously-loaded PDF in this
@@ -6111,25 +6116,94 @@ async function destToPageNum(dest) {
   }
 }
 
-function buildBookmarkTree(items, container) {
-  for (const item of items) {
+function buildBookmarkTree(rows, container) {
+  for (const row of rows) {
+    const { item } = row;
     const btn = document.createElement("button");
     btn.className = "bookmark-item";
-    btn.textContent = item.title || "(untitled)";
-    btn.title = item.title || "";
+    btn.dataset.place = row.place;
+    btn.textContent = row.title || "(untitled)";
+    btn.title = row.title;
     btn.addEventListener("click", async () => {
       const pn = await destToPageNum(item.dest);
       if (pn) scrollToPage(pn);
       else if (item.url) window.open(item.url, "_blank", "noopener");
     });
+    btn.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      const n = countUnder(row);
+      contextMenu(e.clientX, e.clientY, [
+        { label: "Rename", icon: "pencil", action: () => renameBookmark(row, btn) },
+        "-",
+        { label: n ? `Delete, with the ${n} under it` : "Delete", icon: "trash", danger: true, action: () => deleteBookmark(row, n) },
+      ]);
+    });
     container.appendChild(btn);
-    if (item.items && item.items.length) {
+    if (row.items.length) {
       const children = document.createElement("div");
       children.className = "bookmark-children";
-      buildBookmarkTree(item.items, children);
+      buildBookmarkTree(row.items, children);
       container.appendChild(children);
     }
   }
+}
+
+// Renaming and deleting bookmarks (bookmark-edits.js): on screen at once, in
+// the file at the next save, undone with Ctrl+Z as a comment is.
+let bookmarkOutline = null;      // pdf.js's outline of the document, as in the file
+let bookmarkEditsShown = null;   // the edits the list was last drawn with
+let finishBookmarkRename = null; // ends the rename being typed, keeping it
+function renameBookmark(row, btn) {
+  if (!Features.guard("modify")) return;
+  if (finishBookmarkRename) finishBookmarkRename();
+  if (!btn.isConnected) btn = panelBookmarksEl.querySelector(`.bookmark-item[data-place="${row.place}"]`);
+  if (!btn) return;
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "bookmark-rename";
+  input.value = row.title;
+  input.setAttribute("aria-label", "Bookmark name");
+  let over = false;
+  const end = (keep) => {
+    if (over) return;
+    over = true;
+    finishBookmarkRename = null;
+    const title = input.value.trim();
+    input.replaceWith(btn);
+    // An emptied name is no name: the bookmark keeps the one it had.
+    if (keep && title && title !== row.title) Annots.setBookmarkEdits(renamed(Annots.getBookmarkEdits(), row.place, row.was, title));
+  };
+  finishBookmarkRename = () => end(true);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); end(true); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); end(false); }
+  });
+  input.addEventListener("blur", () => end(true));
+  btn.replaceWith(input);
+  input.focus();
+  input.select();
+}
+function deleteBookmark(row, under) {
+  if (!Features.guard("modify")) return;
+  if (finishBookmarkRename) finishBookmarkRename();
+  const before = Annots.getBookmarkEdits();
+  const edits = deleted(before, row.place, row.was);
+  Annots.setBookmarkEdits(edits);
+  toast(under ? `Deleted “${row.title || "(untitled)"}” and the ${under} under it` : `Deleted “${row.title || "(untitled)"}”`, {
+    timeout: 6000,
+    // The bookmarks as they stood, whatever was marked on the pages since; not
+    // once they were edited again or saved, where Ctrl+Z is the way back.
+    action: { label: "Undo", run: () => { if (Annots.getBookmarkEdits() === edits) Annots.setBookmarkEdits(before); } },
+  });
+}
+function drawBookmarks() {
+  const top = panelBookmarksEl.scrollTop;
+  bookmarkEditsShown = Annots.getBookmarkEdits();
+  const rows = shownOutline(bookmarkOutline, bookmarkEditsShown);
+  panelBookmarksEl.innerHTML = "";
+  if (!rows.length) { panelEmpty(panelBookmarksEl, "bookmark", "This document has no bookmarks."); return; }
+  buildBookmarkTree(rows, panelBookmarksEl);
+  panelBookmarksEl.scrollTop = top;
 }
 
 function panelEmpty(el, ic, text) {
@@ -6140,10 +6214,13 @@ function panelEmpty(el, ic, text) {
 async function loadBookmarks() {
   if (!pdfDoc || panelBookmarksEl.dataset.loaded) return;
   panelBookmarksEl.dataset.loaded = "1";
-  const outline = await pdfDoc.getOutline();
-  panelBookmarksEl.innerHTML = "";
-  if (!outline || !outline.length) { panelEmpty(panelBookmarksEl, "bookmark", "This document has no bookmarks."); return; }
-  buildBookmarkTree(outline, panelBookmarksEl);
+  const doc = pdfDoc;
+  const outline = await doc.getOutline();
+  if (doc !== pdfDoc) return; // another document was opened meanwhile
+  finishBookmarkRename = null;
+  bookmarkOutline = outline || [];
+  drawBookmarks();
+  if (!bookmarkOutline.length) return;
   bookmarksFit = null;
   if (activePanel === "bookmarks") applyPanelWidth();
 }
@@ -6303,6 +6380,7 @@ Annots.onChange((what = {}) => {
   syncCommentsBadge();
   syncUndoButtons();
   syncSaveButton();
+  if (bookmarkOutline && Annots.getBookmarkEdits() !== bookmarkEditsShown) drawBookmarks();
   if (what.text) return; // typing in a note: the list catches up on the next change
   if (activePanel !== "comments" || !thumbnailPanelEl.classList.contains("open")) return;
   clearTimeout(_commentsTimer);
@@ -6556,6 +6634,10 @@ async function reloadEditedBytes(out, plan = null, { keepPlace = false } = {}) {
   // working on the plain bytes, so the security survives the reload.
   const security = docSecurity;
   const src = sourceBytes;
+  // The bookmarks are read again from the new bytes (refreshOpenPanel, below);
+  // the list on screen stands until then.
+  bookmarkOutline = null;
+  delete panelBookmarksEl.dataset.loaded;
   restoreScroll = place;
   await renderBytes(out.slice(0));
   if (security && !docSecurity) docSecurity = security;

@@ -119,8 +119,19 @@ that reaches only into the margin gets no sideways scroll. With it:
   thumbnail wide (`PAGES_PANEL_WIDTH`, 168px), and a thumbnail is `THUMB_WIDTH`
   (120px) whatever the panel's width: a wider panel stands more to a row
   (owner, 2026-12-29: "Page thumbnails are enormous", each having filled a
-  panel dragged wide for something else). A double-click on the edge gives the open panel its own
-  width back. Switching panels refits a fit mode when the width changes
+  panel dragged wide for something else).
+  A double-click on the edge gives the open panel its own
+  width back. A bookmark's right-click menu renames or deletes it (owner,
+  2026-12-29): `bookmark-edits.js` holds the edits by a bookmark's place in the
+  FILE's outline, `annotations.js` keeps them in its undo history and
+  `saveData()`, so Ctrl+Z, the Save dot and every tool that bakes the comments
+  in carry them, and `applyBookmarkEdits` (`pdf-edit.js`) writes them, walking
+  the outline in pdf.js's order and changing a bookmark only where its title is
+  the one shown. `reloadEditedBytes` has the panel read the outline again;
+  before, it kept the old list after any save. PDF-Linker keeps a linked PDF's
+  outline, so an edit stays through its runs, except that `--relink` rebuilds
+  its own tree and every full run rewrites the `Cited` branch. Test:
+  `test-bookmark-edits.mjs`. Switching panels refits a fit mode when the width changes
   (`applyPanelWidth`). Test: `test-panel-widths.mjs`. The password-locked message and a presentation have no box.
 - ← and → ask whether the pages' own right edge is past the window
   (`sidewaysColumn()`), not the window's `scrollWidth`, which counts the box.

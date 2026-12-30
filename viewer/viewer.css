@@ -773,6 +773,18 @@ body.thumbs-open #thumb-resize { display: block; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.bookmark-rename {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--c-text);
+  background: var(--c-app);
+  border: 1px solid var(--c-accent);
+  border-radius: 6px;
+  padding: 5px 7px;
+  line-height: 1.35;
+}
 .bookmark-item:hover { background: var(--c-hover); }
 /* measureBookmarksFit: each title at its natural width for a moment. */
 #panel-bookmarks.measuring .bookmark-item { width: max-content; max-width: none; }
