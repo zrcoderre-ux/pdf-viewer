@@ -566,6 +566,8 @@ const lexisPane = createLexisPane({
   freeName: (dir, name) => freeName(dir, name),
   setting: {
     get: () => settings.lexisPane !== false,
+    zoom: () => settings.lexisZoom,
+    setZoom: (z) => { settings.lexisZoom = z; try { saveSettings(); } catch { /* kept for this run */ } },
     set: (on) => { settings.lexisPane = on; try { saveSettings(); } catch { /* kept for this run */ } },
   },
 });

@@ -196,6 +196,45 @@ try {
   await win.mouse.up();
   check("the divider makes it narrower", await until(async () => { const x = await view(); return x.on && Math.abs(wide - x.b.width - 150) < 6; }), true);
 
+  console.log("4b. Zoom, and scrolling");
+  const mouse = (type, x, y, o = {}) => app.evaluate(({ webContents, session }, e) => {
+    const c = webContents.getAllWebContents().find((w) => w.session === session.fromPartition("persist:lexis"));
+    c.focus(); c.sendInputEvent(e);
+  }, { type, x: Math.round(x), y: Math.round(y), button: "left", clickCount: 1, ...o });
+  const pct = () => win.evaluate(() => document.querySelector(".lx-zoom").textContent);
+  const wide0 = await inLexis("innerWidth");
+  await press("smaller"); await press("smaller");
+  check("− twice", await until(async () => (await pct()) === "80%" && (await inLexis("innerWidth")) > wide0 * 1.2), true);
+  await inLexis(`location.href = "https://signin.lexisnexis.com/case/9"; 1`);
+  await at("/case/9");
+  check("…kept on Lexis's other host", await until(async () => (await inLexis("innerWidth")) > wide0 * 1.2), true);
+  await app.evaluate(({ webContents, session }) => { webContents.getAllWebContents().find((w) => w.session === session.fromPartition("persist:lexis")).emit("zoom-changed", {}, "in"); });
+  check("Ctrl and the wheel", await until(async () => (await pct()) === "90%"), true);
+  await mouse("keyDown", 0, 0, { keyCode: "=", modifiers: ["control"] });
+  check("Ctrl +", await until(async () => (await pct()) === "100%"), true);
+  // A page's own bars, dragged; then one that hides what does not fit.
+  const drag = async (x0, y0, x1, y1) => {
+    await mouse("mouseDown", x0, y0);
+    for (let i = 1; i <= 5; i++) { await mouse("mouseMove", x0 + (x1 - x0) * i / 5, y0 + (y1 - y0) * i / 5, { modifiers: ["leftButtonDown"] }); await sleep(20); }
+    await mouse("mouseUp", x1, y1);
+  };
+  const [iw, ih] = await inLexis(`document.body.insertAdjacentHTML("beforeend", '<div id=big style="width:2000px;height:4000px;background:linear-gradient(90deg,#fff,#89a)"></div>'); [innerWidth, innerHeight]`);
+  await sleep(200);
+  await drag(iw - 6, 50, iw - 6, 250);
+  await drag(60, ih - 6, 200, ih - 6);
+  check("both scroll bars drag", await until(async () => { const [x, y] = await inLexis("[scrollX, scrollY]"); return x > 100 && y > 100; }), true);
+  await inLexis(`scrollTo(0, 0); document.documentElement.style.overflowX = document.body.style.overflowX = "hidden"; 1`);
+  check("a page that hides its overflow is given a bar", await until(() => inLexis(`document.documentElement.hasAttribute("data-pdfplus-scroll") || document.body.hasAttribute("data-pdfplus-scroll")`)), true);
+  await sleep(200);
+  await drag(60, ih - 6, 200, ih - 6);
+  check("…that drags", await until(async () => (await inLexis("Math.max(scrollX, document.body.scrollLeft)")) > 100), true);
+  await shot("Lexis pane with zoom");
+  await inLexis(`document.documentElement.removeAttribute("style"); document.body.removeAttribute("style"); for (const e of [document.documentElement, document.body]) e.removeAttribute("data-pdfplus-scroll"); 1`);
+  await inLexis(`document.body.innerHTML = '<div id=app style="height:100vh;width:100%;overflow:hidden"><div style="width:1400px;height:100%">wide</div></div>'; 1`);
+  check("so is a box that is the whole page", await until(() => inLexis(`document.getElementById("app").hasAttribute("data-pdfplus-scroll")`)), true);
+  await inLexis(`document.querySelector("#app div").style.width = "50%"; 1`);
+  check("…and not once it fits", await until(() => inLexis(`!document.getElementById("app").hasAttribute("data-pdfplus-scroll")`)), true);
+
   console.log("5. Several at once, Westlaw, and the setting");
   const open = (...urls) => f.evaluate((us) => { for (const u of us) window.open(u, "_blank", "noopener"); }, urls);
   await open("https://plus.lexis.com/a", "https://plus.lexis.com/b");
@@ -226,6 +265,7 @@ try {
   await app.evaluate(async ({ session }) => {
     const { cookies } = session.fromPartition("persist:lexis"); // (the stand-in's own Set-Cookie is not kept: it is no real server)
     await cookies.set({ url: "https://plus.lexis.com/", name: "who", value: "signedin", secure: true, expirationDate: Date.now() / 1000 + 9999 });
+    await cookies.set({ url: "https://plus.lexis.com/", name: "brief", value: "1", secure: true }); // no end given: for this run alone
     await cookies.flushStore();
   });
   const shut = app.waitForEvent("close");
@@ -233,6 +273,7 @@ try {
   check("closing the window quits PDF+, pane and all", await Promise.race([shut.then(() => true), sleep(8000).then(() => false)]), true);
   await launch();
   check("the cookie is there after a restart", await app.evaluate(async ({ session }) => (await session.fromPartition("persist:lexis").cookies.get({ name: "who" })).map((c) => c.value)), ["signedin"]);
+  check("…one Lexis sets for the session alone is not", await app.evaluate(async ({ session }) => (await session.fromPartition("persist:lexis").cookies.get({ name: "brief" })).length), 0);
   check("no page errors", errors, []);
 } catch (e) {
   fails++;
