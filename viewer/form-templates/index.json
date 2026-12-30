@@ -52,7 +52,9 @@
   "POS-040(P) Attachment to Proof of Service - Civil (Persons Served).pdf": "0a087d753f7e584b",
   "SUM-100 Summons.pdf": "aa5b1a4933e81c40",
   "SUM-110 Summons (Cross-Complaint).pdf": "d7d2f4740a4911d9",
+  "UD-100 Complaint - Unlawful Detainer (Rev. January 1, 2024).pdf": "054bc39ce338d36e",
   "UD-100 Complaint - Unlawful Detainer.pdf": "1dbc18fb4639fb29",
+  "UD-101 Plaintiff's Mandatory Cover Sheet and Supplemental Allegations - Unlawful Detainer.pdf": "1ee7160dd5c551c3",
   "UD-105 Answer - Unlawful Detainer.pdf": "d12b2af6b5f1de53",
   "UD-106 Form Interrogatories - Unlawful Detainer (DISC-003).pdf": "8b6d6d8b6a74ef5a",
   "UD-110 Judgment - Unlawful Detainer.pdf": "d8645aa8907bacf9",
@@ -226,7 +228,11 @@
    "SUM-110 Summons (Cross-Complaint).json"
   ],
   "ud100": [
+   "UD-100 Complaint - Unlawful Detainer (Rev. January 1, 2024).json",
    "UD-100 Complaint - Unlawful Detainer.json"
+  ],
+  "ud101": [
+   "UD-101 Plaintiff's Mandatory Cover Sheet and Supplemental Allegations - Unlawful Detainer.json"
   ],
   "ud105": [
    "UD-105 Answer - Unlawful Detainer.json"
