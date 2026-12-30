@@ -78,6 +78,9 @@ contextBridge.exposeInMainWorld("pdfplusNative", {
   chooseSourceFolder: () => ipcRenderer.invoke("pdfplus:source-choose"),
   useBuiltInSource: () => ipcRenderer.invoke("pdfplus:source-builtin"),
   restart: () => ipcRenderer.invoke("pdfplus:restart"),
+  // What the window holds unsaved as it is asked to close, for the box
+  // main.js then shows. Sent and waited on: the box comes straight after.
+  closingWith: (list) => { ipcRenderer.sendSync("pdfplus:closing-with", (Array.isArray(list) ? list : []).slice(0, 50).map((x) => String(x).slice(0, 200))); },
   // Workup Search (main.js, "Workup Search"): how many workups name a case
   // number, and Workup Search opened in the browser searched for it.
   workupCount: (caseNumber) => ipcRenderer.invoke("pdfplus:workup-count", String(caseNumber || "")),

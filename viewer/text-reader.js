@@ -5289,7 +5289,6 @@ async function saveAllForRun() {
       if (!ok) { toast(`${pmLabel(beside.name)} was not saved side by side, so PDF-Linker was not run.`, { error: true, ms: 8000 }); return false; }
     }
   }
-  if (!hasUnsaved()) return true;
   const owed = unsavedNames().map((n) => TD.docLabel(n)).concat(pendingWrites());
   if (dirty && fileName && !owed.includes(TD.docLabel(fileName))) owed.unshift(TD.docLabel(fileName));
   // NAMES SAID TO BE FAKED THAT NO SAVE CAN WRITE are not a reason to hold
@@ -6524,6 +6523,61 @@ function decidedOwed() {
   for (const x of settledElsewhere()) for (const v of x.names) add(v, x.d.name);
   const list = [...by.values()].map((x) => ({ name: x.name, docs: [...x.docs] }));
   return { names: list.length, docs: new Set(list.flatMap((x) => x.docs)).size, list };
+}
+// NAMES A SAVE CANNOT WRITE ARE NOT UNSAVED WORK. The owner (2026-12-30): the
+// closing warning came "every time I close pdf+, even when I have just saved".
+// "Fake it" is kept for the case, so a name no save can write (its Replacement
+// cell holds an instruction to PDF-Linker, or the save's pass made no change
+// for it) was owed again after every Save and in every session, until a run.
+// The status bar and the save go on saying so (decidedOwed); the closing box
+// asks only about what a save would write. What a save tried and left is
+// remembered by name, document and the text it was tried on, for the case:
+// a document that reads differently since, or a key that binds the name
+// differently, is asked about again.
+const UNWRITTEN_PREFIX = "textReader.unwritten.";
+function unwrittenKey() { return UNWRITTEN_PREFIX + listStateKey(); }
+/** What an attempt to write `name` rested on: the document's text (its sum) and the key's fake for the name. */
+function unwrittenSig(name, sum) {
+  const w = reals ? reals.map.get(PK.fold(name)) : null;
+  return sum + "|" + ((w && w.fake) || "");
+}
+const baseSums = new WeakMap(); // a member's base → [its text, the sum of it]
+function baseSum(m) {
+  if (!m || !m.base || typeof m.base.text !== "string") return "";
+  const had = baseSums.get(m.base);
+  if (had && had[0] === m.base.text) return had[1];
+  const sum = TD.textSum(m.base.text);
+  baseSums.set(m.base, [m.base.text, sum]);
+  return sum;
+}
+/** The names a save tried and could not write: [{ name, doc, sum }] added to the case's. */
+function noteUnwritten(list) {
+  const had = lsGet(unwrittenKey(), {});
+  const next = had && typeof had === "object" && !Array.isArray(had) ? { ...had } : {};
+  for (const x of list) if (x.sum) next[settledKey(x.name) + "\n" + x.doc] = unwrittenSig(x.name, x.sum);
+  // Two hundred at most, the newest: a record pushed out is only asked about again.
+  lsSet(unwrittenKey(), Object.fromEntries(Object.entries(next).slice(-200)));
+}
+/** decidedOwed's names, less those no save can write: [{ name, docs }]. */
+function savableNames() {
+  const list = decidedOwed().list.filter((x) => !keyInstruction(x.name));
+  if (!list.length) return list;
+  const tried = lsGet(unwrittenKey(), {}) || {};
+  const sumOf = (name) => {
+    const m = reel.find((y) => y.name === name);
+    if (m) return m.dirty ? "" : baseSum(m);
+    const r = sweep.rows.find((y) => y.doc && y.doc.name === name);
+    return (r && r.sum) || "";
+  };
+  const out = [];
+  for (const x of list) {
+    const docs = x.docs.filter((n) => {
+      const was = tried[settledKey(x.name) + "\n" + n];
+      return !was || was !== unwrittenSig(x.name, sumOf(n));
+    });
+    if (docs.length) out.push({ name: x.name, docs });
+  }
+  return out;
 }
 /**
  * The folder's documents off the screen where a name said to be faked still
@@ -9569,7 +9623,26 @@ window.addEventListener("beforeunload", (e) => {
 });
 /** Whether anything is owed to the files: a document unsaved anywhere in the folder, a decision not yet written. */
 function hasUnsaved() {
-  return dirty || anyUnsavedDocs() || valuesDirty() || leaksDirty() || masterPending.length > 0 || decidedOwed().names > 0;
+  return dirty || anyUnsavedDocs() || valuesDirty() || leaksDirty() || masterPending.length > 0 || savableNames().length > 0;
+}
+/**
+ * What hasUnsaved, and the PDFs beside it, found, a line each: PDF+'s closing
+ * box lists them (the shell's __textReaderUnsavedList), so a question about
+ * something not on screen can be answered.
+ */
+function unsavedList() {
+  const out = unsavedNames().map((n) => TD.docLabel(n));
+  if (dirty && !out.length && fileName) out.push(TD.docLabel(fileName));
+  for (const n of new Set([...pdfModeUnsaved(), ...pmSplitUnsaved()])) out.push(n);
+  if (valuesDirty()) out.push("The flagged and kept values (" + TD.VALUES_FILE + ")");
+  if (leaksDirty()) out.push("Your answers in " + (leaks.name || "LEAKS.xlsx"));
+  if (masterPending.length) out.push("A Master Keep removal");
+  const names = savableNames();
+  if (names.length) {
+    const docs = [...new Set(names.flatMap((x) => x.docs))];
+    out.push(`${names.length} name${names.length === 1 ? "" : "s"} you said to fake, not yet written in ${nameList(docs.map((n) => TD.docLabel(n)), 3)}`);
+  }
+  return out;
 }
 
 /**
@@ -10187,6 +10260,7 @@ async function saveNow({ inFolder, offscreen, grant, seqAt }) {
   // reach used to stay orange, out of the walk, save after save, with nothing
   // said. Now it is named.
   const stuck = [];
+  const stuckAt = []; // …and in which document of the reel
   // Names said to be faked that stand in a document off the screen the save
   // could not write a pseudonym for (no swap made there): said, not passed
   // over as "Nothing to save." (saveAllForRun lets the run go past them).
@@ -10223,7 +10297,7 @@ async function saveNow({ inFolder, offscreen, grant, seqAt }) {
         if (m) m.spotsUnstored = true;
       }, { typedIn: edited(i), unsure });
       if (r.swaps) { forwarded += r.swaps; touched.add(m); }
-      for (const v of r.stuck) stuck.push(v);
+      for (const v of r.stuck) { stuck.push(v); stuckAt.push({ name: v, m }); }
       if (r.left.length) {
         waitingIn.add(m);
         for (const h of r.left) waiting.push(h.real);
@@ -10244,6 +10318,9 @@ async function saveNow({ inFolder, offscreen, grant, seqAt }) {
       });
     }
   }
+  // …and the ones on screen the pass could not write, in a document it leaves
+  // as its file reads: no save will, so the closing box does not ask (savableNames).
+  if (stuckAt.length) noteUnwritten(stuckAt.filter((x) => x.m && !x.m.dirty && !touched.has(x.m)).map((x) => ({ name: x.name, doc: x.m.name, sum: baseSum(x.m) })));
   let write = doc ? reel.filter((m) => m.dirty || touched.has(m)) : [];
   // OFF THE SCREEN: every document in the store, and every document where a
   // name said to be faked still stands — the folder read fresh for those first.
@@ -10312,7 +10389,11 @@ async function saveNow({ inFolder, offscreen, grant, seqAt }) {
       // A document only the names said to be faked brought in is written only
       // where the pass changed something in it — and where it changed nothing,
       // its names are still owed, which the save says.
-      if (!r.entry && !r.swaps) { for (const v of t.names) leftOff.push({ v, doc: r.d.name }); continue; }
+      if (!r.entry && !r.swaps) {
+        for (const v of t.names) leftOff.push({ v, doc: r.d.name });
+        noteUnwritten(t.names.map((v) => ({ name: v, doc: r.d.name, sum: TD.textSum(r.base.text) })));
+        continue;
+      }
       ready2.push(r);
       forwarded += r.swaps;
       for (const v of r.stuck) stuck.push(v);
@@ -15396,7 +15477,7 @@ async function sweepFolderNow() {
             if (sweep.stamp !== mine) return; // the key moved under it: this answer is stale
           }
         }
-        if (values.length || flags) sweep.rows.push({ doc: d, values, flags });
+        if (values.length || flags) sweep.rows.push({ doc: d, values, flags, sum: TD.textSum(text) });
         // …and, from the same reading, which PSEUDONYMS stand here. That is
         // the other half of the folder's answer: a name in the clear is a leak,
         // and a name the run faked is work only a run can undo. Over the raw
@@ -29804,6 +29885,7 @@ const pmSplit = createSplit({
   choicesLabel: "This case folder's PDFs",
   wire: (w) => {
     w.addEventListener("keydown", (e) => { if (pmKey(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
+    w.addEventListener("pdfviewer:saved", pmSavedPdf);
     // A brief shown on this side has its record cites linked too, where it is
     // the folder's own file (RECORD LINKS).
     recordHostOn(w, () => pmSplitFolderPdf, true);
@@ -29816,6 +29898,25 @@ const pmSplit = createSplit({
     refreshRecordLinks();
   },
 });
+/**
+ * A PDF saved in PDF mode: the flagged values and the LEAKS answers are
+ * written with it, as Save writes them with the text. The Save on screen
+ * there is the PDF's alone, and the reader's own list, out of sight behind
+ * it, was still unsaved after it — so closing PDF+ asked, straight after a
+ * save. The exports' own edits are left to the reader's Save, which can have
+ * questions to ask; the closing box names them.
+ */
+async function pmSavedPdf() {
+  if (!folderOpen() || saving || rerunning || adopting || !(valuesDirty() || leaksDirty())) return;
+  try {
+    if (valuesDirty()) {
+      await saveValuesFile({ quiet: true, folderOnly: true });
+      if (valuesSpentNote) toast(valuesSpentNote, { error: true, ms: 12000 });
+    }
+    if (leaksDirty()) await saveLeaks({ quiet: true, folderOnly: true });
+  } catch (e) { console.warn("[Text Reader] the decisions were not written with the PDF:", e); }
+  updateDirty();
+}
 /** The PDF beside, by name, where it holds unsaved changes. */
 function pmSplitUnsaved() { return pmSplit.hasUnsaved() ? [pmSplit.shown().name] : []; }
 
@@ -30013,6 +30114,7 @@ function pmMakeFrame(src) {
     if (!file) throw new Error(`could not read ${src.name}`);
     f.stamp = `${file.size}:${file.lastModified}`;
     pmWire(w);
+    w.addEventListener("pdfviewer:saved", pmSavedPdf);
     // By the frame, not the name it opened under: a PDF can be renamed.
     recordHostOn(w, () => frame.title, false);
     pmSplit.attach(w);
@@ -32196,6 +32298,17 @@ window.__textReaderRememberDir = (h) => rememberDir(h);
 // a LEAKS answer, a name said to be faked, a Master Keep removal). Removing
 // the shell's iframe fires no unload, so this is the only question it gets.
 window.__textReaderHasUnsaved = () => hasUnsaved();
+// …the PDFs open in PDF mode or side by side with changes (the shell asks
+// before it closes the tab, as this page does before it is closed), and all of
+// it named, for PDF+'s closing box.
+window.__textReaderPdfUnsaved = () => [...new Set([...pdfModeUnsaved(), ...pmSplitUnsaved()])];
+window.__textReaderUnsavedList = () => unsavedList();
+// For the tests: a name off the screen marked as a save that could not write it marks it.
+window.__textReaderTriedUnwritten = (name, doc) => {
+  const r = sweep.rows.find((x) => x.doc && x.doc.name === doc);
+  if (r) noteUnwritten([{ name, doc, sum: r.sum }]);
+  return !!r;
+};
 // The documents with unsaved edits, and where each is: on the reel, or in the store.
 window.__textReaderUnsaved = () => [
   ...reel.filter((m) => m.dirty).map((m) => ({ name: m.name, where: "reel", conflict: !!m.conflict })),

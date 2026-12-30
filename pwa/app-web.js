@@ -233,8 +233,21 @@ function tabHasUnsaved(tab) {
   if (tab.split && tab.split.hasUnsaved()) return true;
   try {
     const w = tab.iframe.contentWindow;
-    return !!(tab.text ? w?.__textReaderHasUnsaved?.() : w?.__pdfViewerHasUnsaved?.());
+    // (A PDF edited in the reader's PDF mode is the tab's too.)
+    return !!(tab.text ? w?.__textReaderHasUnsaved?.() || w?.__textReaderPdfUnsaved?.().length : w?.__pdfViewerHasUnsaved?.());
   } catch { return false; }
+}
+/** What a tab holds unsaved, a line each, for PDF+'s closing box (desktop/main.js, "will-prevent-unload"). */
+function tabUnsavedList(tab) {
+  const out = [];
+  const label = tab.labelEl.textContent;
+  try {
+    const w = tab.iframe.contentWindow;
+    if (tab.text) out.push(...(w?.__textReaderUnsavedList?.() || []));
+    else if (w?.__pdfViewerHasUnsaved?.()) out.push(label);
+  } catch { /* gone */ }
+  if (tab.split && tab.split.hasUnsaved()) out.push(((tab.split.shown() || {}).name || "The PDF beside") + ` (beside ${label})`);
+  return out.length ? out : [label];
 }
 
 // ⫴ Side by side (the viewer's button, viewer/split-view.js): a second PDF
@@ -6854,7 +6867,12 @@ setInterval(() => {
 }, 1500);
 window.addEventListener("beforeunload", (e) => {
   if (openingAppLink) return; // a pdf-linker: link, which leaves Home where it is (takeOverRun)
-  if (tabs.some(tabHasUnsaved)) { e.preventDefault(); e.returnValue = ""; }
+  const open = tabs.filter(tabHasUnsaved);
+  if (!open.length) return;
+  // PDF+'s own box says which documents (Chrome's says only its own words).
+  try { window.pdfplusNative?.closingWith?.(open.flatMap(tabUnsavedList)); } catch { /* the box asks without them */ }
+  e.preventDefault();
+  e.returnValue = "";
 });
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "o" || e.key === "O")) { e.preventDefault(); pickFiles(); }

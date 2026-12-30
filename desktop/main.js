@@ -727,6 +727,12 @@ function guardContents(contents) {
   contents.on("will-prevent-unload", (e) => {
     if (installingUpdate) { e.preventDefault(); return; }
     const win = BrowserWindow.fromWebContents(contents);
+    // What is unsaved, by name, where the page said (pdfplus:closing-with):
+    // it may be nowhere on screen.
+    const list = closingWith.get(contents) || [];
+    closingWith.delete(contents);
+    const lines = list.slice(0, 8).map((x) => "•  " + x);
+    if (list.length > 8) lines.push(`•  …and ${list.length - 8} more`);
     const choice = dialog.showMessageBoxSync(win, {
       type: "warning",
       buttons: ["Close without saving", "Cancel"],
@@ -734,8 +740,8 @@ function guardContents(contents) {
       cancelId: 1,
       noLink: true,
       title: APP_NAME,
-      message: "Some documents in this window have changes that are not saved.",
-      detail: "Close the window anyway? The changes will be lost.",
+      message: list.length ? "These have changes that are not saved:" : "Some documents in this window have changes that are not saved.",
+      detail: (lines.length ? lines.join("\n") + "\n\n" : "") + "Close the window anyway? The changes will be lost.",
     });
     if (choice === 0) e.preventDefault();
   });
@@ -748,6 +754,9 @@ function guardContents(contents) {
     }
   });
 }
+
+/** A window's contents → what it said it holds unsaved, as it was asked to close. */
+const closingWith = new WeakMap();
 
 // ---- The bridge (preload.js) ------------------------------------------------
 
@@ -914,6 +923,11 @@ function registerIpc() {
   ipcMain.handle("pdfplus:open-external", (event, url) => {
     if (!fromApp(event)) return false;
     return openExternal(url, BrowserWindow.fromWebContents(event.sender));
+  });
+
+  ipcMain.on("pdfplus:closing-with", (event, list) => {
+    if (fromApp(event)) closingWith.set(event.sender, (Array.isArray(list) ? list : []).map(String));
+    event.returnValue = true;
   });
 
   // A window's shell is ready for files: hand it any that came before it was.
