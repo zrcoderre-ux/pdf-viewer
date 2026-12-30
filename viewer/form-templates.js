@@ -49,11 +49,12 @@
 export const LOOSE_ID_RE = new RegExp(
   String.raw`(?<![\w-])(?:[A-Z0-9]{2,4}(?:-[A-Z0-9]{1,3})?-[0-9OIlS]{3}(?:EX)?` +
   String.raw`(?:\([A-Z0-9]{1,2}\))?(?:-INFO)?` +
+  String.raw`|UD-[1Il]{2}[0O][HP]` +
   String.raw`|(?:[S5]C[L1I|]AC[ \t]+|[L1I|]A[S5]C[ \t]+|[L1I|]A[ \t]?)C[I1l|]V` +
   String.raw`[ \t]*[0-9OIlS]{3})(?![\w-])`,
   "gi");
 // The strict shape a born-digital blank prints (pdf_linker.py, `_JC_FORM_NO_RE`).
-export const FORM_ID_RE = /(?<![\w-])([A-Z]{2,4}(?:-[A-Z]{1,3})?-\d{3}(?:EX)?(?:\([A-Z0-9]{1,2}\))?(?:-INFO)?|(?:(?:SCLAC|LASC)[ \t]+CIV|LACIV)[ \t]*\d{3})(?![\w-])/gi;
+export const FORM_ID_RE = /(?<![\w-])([A-Z]{2,4}(?:-[A-Z]{1,3})?-\d{3}(?:EX)?(?:\([A-Z0-9]{1,2}\))?(?:-INFO)?|UD-110[HP]|(?:(?:SCLAC|LASC)[ \t]+CIV|LACIV)[ \t]*\d{3})(?![\w-])/gi;
 // An AGENCY's form number (the IRS's W-9, SS-4 and 1099-G, the DMV's REG 343
 // and SR-1A, the Board of Equalization's BOE-502-A), which is no court form id
 // and keys a page only where the page states it as its own: in the footer as
@@ -84,7 +85,8 @@ const LASC_PREFIX_RE = /^(?:sciacciv|iascciv|iaciv)(?=\d)/;
 /**
  * The form id folded for comparison: case-insensitive, the confusable pairs
  * folded by POSITION — in a run mostly letters a digit is read as its letter, in
- * a run mostly digits a letter as its digit — the EX suffix a run of its own,
+ * a run mostly digits a letter as its digit — the EX suffix (and the H or P of
+ * the UD-110 attachments) a run of its own,
  * and every spelling of a Los Angeles local prefix one. "P0S-O40(P)" and
  * "POS-040(P)" are both "pos040p". pdf_linker.py, `_template_form_key`.
  */
@@ -92,7 +94,7 @@ export function formKey(id) {
   const s = String(id || "").toLowerCase();
   const runs = [];
   for (const run of s.match(/[a-z0-9]+/g) || []) {
-    const m = /^(.+)(ex)$/.exec(run);
+    const m = /^(.+)(ex)$/.exec(run) || /^([0-9oils]{3})([hp])$/.exec(run);
     if (m) runs.push(m[1], m[2]); else runs.push(run);
   }
   const out = runs.map((run) => {
@@ -104,11 +106,23 @@ export function formKey(id) {
   return out.join("").replace(LASC_PREFIX_RE, "iascciv");
 }
 
+const PAIR_RE = new RegExp(`^(${LOOSE_ID_RE.source})/(${LOOSE_ID_RE.source})$`, "i");
+/**
+ * The two ids of a `token` that is one form's double id ("DISC-003/UD-106",
+ * two different series), or []. pdf_linker.py, `_form_id_pair`.
+ */
+export function formIdPair(token) {
+  const m = PAIR_RE.exec(String(token || "").replace(/^[.,;:'"[\]]+|[.,;:'"[\]]+$/g, ""));
+  const series = (id) => id.split("-")[0].toLowerCase();
+  return m && series(m[1]) !== series(m[2]) ? [m[1], m[2]] : [];
+}
+
 /** True where the id at [a, b) of `text` stands inside a URL or a path. */
 function inUrl(text, a, b) {
   while (a > 0 && !/\s/.test(text[a - 1])) a--;
   while (b < text.length && !/\s/.test(text[b])) b++;
-  return text.slice(a, b).includes("/");
+  const token = text.slice(a, b);
+  return token.includes("/") && !formIdPair(token).length;
 }
 
 /**
@@ -130,11 +144,13 @@ export function footerFormId(text) {
 /**
  * Every form key a page states, most trusted first: the footer's own id, the
  * header's (alone on its line in the top right), then the loose shapes of both,
- * then an agency's form number (`agencyFormId`). `footer` is the footer band's
+ * then both ids of a form carrying two (`formIdPair`), then an agency's number (`agencyFormId`). `footer` is the footer band's
  * text, `header` the header band's right-half lines, `left` its left-half
  * lines. pdf_linker.py, `_form_page_ids`.
  */
 export function pageFormKeys(footer, header = [], left = []) {
+  const pairs = [...String(footer || "").split(/\s+/), ...header].flatMap(formIdPair);
+  header = header.map((line) => formIdPair(line)[0] || line);
   const keys = [];
   const add = (id) => { const k = id ? formKey(id) : ""; if (k && !keys.includes(k)) keys.push(k); };
   add(footerFormId(footer));
@@ -154,6 +170,7 @@ export function pageFormKeys(footer, header = [], left = []) {
     const m = new RegExp(LOOSE_ID_RE.source, "i").exec(line);
     if (m && m.index === 0 && m[0].length === line.length) { add(m[0]); break; }
   }
+  pairs.forEach(add);
   add(agencyFormId(footer, left));
   return keys;
 }

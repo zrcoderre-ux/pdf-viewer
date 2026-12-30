@@ -48,6 +48,12 @@ check("a revision folded", FT.revisionOf("CIV-110 [Rev. January 1, 2025]"), "jan
 check("…a local form's, as pdf.js spaces it", FT.revisionOf("SCLAC CIV 109 Rev. 0 4 /2 6 CIVIL CASE COVER SHEET"), "0426");
 check("the footer read bottom up: instructions naming forms above it do not win", FT.pageFormKeys("PLD-050 [Rev. January 1, 2024]\n(such as form POS-020, POS-030, or POS-040)")[0], "pid050");
 
+console.log("the unlawful detainer forms' ids (pdf_linker.py, _PN_UD_ATTACH_FORM_ID, _form_id_pair)");
+check("an attachment's letter is part of its id, misread or not", ["UD-110H", "UD-1l0H", "UD-11OH", "UD-110P"].map(FT.formKey), ["ud110h", "ud110h", "ud110h", "ud110p"]);
+check("the header's id names it where the footer names another form", FT.pageFormKeys("a declaration (see form MC-030), with proof\nUD-110H, Page 1 of 2", ["UD-110H"])[0], "ud110h");
+check("a double id keys the page under both", FT.pageFormKeys("DISC-003/UD-106 [Rev. January 1, 2014]", ["DISC-003/UD-106"]), ["disc003", "ud106"]);
+check("two stamps of one series, and a path, are no double id", [FT.formIdPair("ABC-101/ABC-102"), FT.formIdPair("forms/113324/ERR-354.pdf")], [[], []]);
+
 console.log("an agency's form number (pdf_linker.py, _AGENCY_OWN_FORM_NO_RE, _AGENCY_HEADER_FORM_NO_RE)");
 check("the footer's own, behind Form and before its revision", FT.agencyFormId("Cat. No. 10231X Form W-9 (Rev. 10-2018)"), "W-9");
 check("prose naming the form is not its id", [FT.agencyFormId("Use Form W-9 only if you are a U.S. person"), FT.agencyFormId("(Form W-9 requester) who is required")], ["", ""]);
@@ -68,7 +74,7 @@ check("every blank in the index has a file and at least one page", files.every((
 {
   const pages = [];
   for (const f of files) pages.push(...FT.prepareFile(await readJson(f), f).pages);
-  check("107 template pages, as PDF-Linker indexes the committed blanks", pages.length, 107);
+  check("142 template pages, as PDF-Linker indexes the committed blanks", pages.length, 142);
   check("every page names its form and has label words to fit on", pages.filter((p) => !p.form || p.words.length < FT.MIN_MATCHED).map((p) => `${p.file}#${p.n}`), []);
   // Each blank, its own items handed in as a page's, is recognised as ITSELF
   // and no other page: what a born-digital copy of the form would read as.
