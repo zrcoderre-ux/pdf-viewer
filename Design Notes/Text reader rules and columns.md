@@ -1390,7 +1390,7 @@ The data is `viewer/form-templates/`: one JSON per blank (its faces, and per
 page that names its form: the form, every key it states, its revision, its
 items `[str, x, top, w, h, face, inField]`, its text fields with their /DA
 size and face, its checkboxes) and `index.json` (form key → files, and each
-blank's checksum), 1 MB for PDF-Linker's 65 blanks, 148 template pages —
+blank's checksum), 1 MB for PDF-Linker's 68 blanks, 156 template pages —
 the same pages, ids, keys and revisions PDF-Linker's `_template_library`
 indexes, checked page by page when this was built. One blank is an
 agency's, the IRS's W-9, whose number is no court form id: a page keys on an
