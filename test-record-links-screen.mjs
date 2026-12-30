@@ -11,8 +11,13 @@
 //   2. a click opens the cited page side by side, a second one turns it;
 //   3. Ctrl+click opens a window, used again for the next cite to that PDF;
 //   4. a cite with no PDF asks for one, and links every cite to it;
+//      the box offers every PDF of the folder, the declarations too, one
+//      renamed or added since PDF-Linker's run (owner, 2026-12-30);
 //   5. a form the grammar does not read is named by hand;
 //   6. the switch turns one PDF's links off and on, kept over a reload;
+//   8. a PDF renamed in the viewer or outside PDF+ keeps its links, now and
+//      on the next opening (owner, 2026-12-30: "links need to update when a
+//      pdf name is changed");
 //   7. a zoom draws them again over their words; the menu changes the click.
 //
 // Run: node test-record-links-screen.mjs   (from the repo root). Needs
@@ -54,23 +59,26 @@ for (let k = 0; k < 80; k++) {
 }
 
 const SUB = "Original Text (real names - do not share)";
-const MOTION = "A Motion for Summary Judgment.pdf", DECL = "B Marsh Decl ISO Motion.pdf", DEPO = "C Lodged Transcript.pdf";
+const MOTION = "A Motion for Summary Judgment.pdf", DECL = "B Marsh Decl ISO Motion.pdf", DEPO = "C Lodged Transcript.pdf", LATE = "D Wexley Decl.pdf";
+// The declaration as the run knew it, renamed since; LATE was added since.
+const OLD = "Doc 17.pdf";
 const STORE = {
   format: 1, branch: "Cited", cites: [],
   files: {
     [MOTION]: { pages: 4, printed: [], paragraphs: [], exhibits: {}, outline: [] },
-    [DECL]: { pages: 5, printed: [], paragraphs: [[0, 1], [0, 2], [1, 3], [2, 5], [2, 6]], exhibits: { C: [3] }, outline: [] },
+    [OLD]: { pages: 5, printed: [], paragraphs: [[0, 1], [0, 2], [1, 3], [2, 5], [2, 6]], exhibits: { C: [3] }, outline: [] },
     [DEPO]: { pages: 4, printed: [[1], [44], [45], [46]], paragraphs: [], exhibits: {}, outline: [] },
   },
 };
 const PAGES = {
   [MOTION]: [
     ["MEMORANDUM OF POINTS AND AUTHORITIES", "The notice was sent in March. (Marsh Decl., ¶ 5.) It was", "received the same week. (Id., Ex. C, p. 1; Okafor Depo.", "45:3-10.) See Aguilar v. Atlantic Richfield Co. (2001)", "25 Cal.4th 826, 850. (Pltf. Lodging at 46.) The roof was", "never finished. (Marsh Decl.,", "¶ 3; Ex. Z.)", "", "", ""],
-    ["Again, the notice is not disputed. (Pltf. Lodging at 44.)", "Okafor agrees. (Okafor Depo. 46:1-9.)", "", "", "", "", "", "", "", ""],
+    ["Again, the notice is not disputed. (Pltf. Lodging at 44.)", "Okafor agrees. (Okafor Depo. 46:1-9.)", "So does Wexley. (Wexley Decl., ¶ 2.)", "", "", "", "", "", "", ""],
     ["DECLARATION OF LEE QUISTRELL", "I, Lee Quistrell, declare:", "1. I have read the Marsh Decl., ¶ 5.", "", "", "", "", "", "", ""],
     ["EXHIBIT 1", "Marsh Decl., ¶ 6"],
   ],
   [DECL]: [["DECLARATION OF DANA MARSH", "1. As I say in the Marsh Decl., ¶ 5."], ["3. Third"], ["5. Fifth"], ["EXHIBIT C"], ["Exhibit C page two"]],
+  [LATE]: [["DECLARATION OF LEE WEXLEY", "1. I am a roofer."], ["2. It leaked."]],
   [DEPO]: [["1"], ["44"], ["45"], ["46"]],
 };
 
@@ -85,7 +93,7 @@ try {
   const start = async (make) => {
     await page.goto(url);
     await page.waitForFunction(() => !!window.__textReaderAdoptFolder && !!window.__textReaderOpenDoc);
-    await page.evaluate(async ({ STORE, SUB, PAGES, make }) => {
+    await page.evaluate(async ({ STORE, SUB, PAGES, make, OLD, DECL }) => {
       const top = await navigator.storage.getDirectory();
       if (make) {
         const { PDFDocument, StandardFonts } = await import("/viewer/vendor/pdf-lib/pdf-lib.esm.min.js");
@@ -103,15 +111,19 @@ try {
               if (l) p.drawText(l, { x: 108, y: 700 - i * 24, size: 13, font });
             });
           }
-          await put(dir, name, await pdf.save());
-          await put(text, name.replace(/\.pdf$/, ".txt"), pages.map((l, i) => `====== Page ${i + 1} ======\n${l.map((t, k) => `${String(k + 1).padStart(2)}  ${t}`).join("\n")}`).join("\n") + "\n");
+          const bytes = await pdf.save();
+          await put(dir, name, bytes);
+          if (name === DECL) STORE.files[OLD].stat = [bytes.length, 1];
+          else if (STORE.files[name]) STORE.files[name].stat = [bytes.length, 1];
+          // Paired with an export only for the motion: the rest are renamed alone.
+          if (name === Object.keys(PAGES)[0]) await put(text, name.replace(/\.pdf$/, ".txt"), pages.map((l, i) => `====== Page ${i + 1} ======\n${l.map((t, k) => `${String(k + 1).padStart(2)}  ${t}`).join("\n")}`).join("\n") + "\n");
         }
         await put(await dir.getDirectoryHandle(SUB, { create: true }), "Cited Pages.json", JSON.stringify(STORE));
       }
       window.__case = await top.getDirectoryHandle("Case Record Links");
       await window.__textReaderAdoptFolder(window.__case);
       await window.__textReaderOpenDoc(Object.keys(PAGES)[0].replace(/\.pdf$/, ".txt"));
-    }, { STORE, SUB, PAGES, make });
+    }, { STORE, SUB, PAGES, make, OLD, DECL });
     await page.waitForFunction(() => !document.getElementById("pdf-mode-btn").disabled, null, { timeout: 20000 });
     await page.click("#pdf-mode-btn");
   };
@@ -147,7 +159,7 @@ try {
   let brief = await frameOf(`#pdf-mode iframe[title="${MOTION}"]`);
 
   console.log("1. the brief's record cites, and nothing else's");
-  await brief.waitForSelector("a.record-link", { state: "attached", timeout: 10000 });
+  await brief.waitForSelector('a.record-link[title^="Wexley Decl., ¶ 2: "]', { state: "attached", timeout: 10000 }).catch(() => {});
   check("each cite, where it goes", await links(brief), [
     `1 placed Marsh Decl., ¶ 5: ${DECL}, PDF page 3`,
     `1 placed Marsh Decl., Ex. C, p. 1: ${DECL}, PDF page 5`,
@@ -155,6 +167,7 @@ try {
     `1 placed Marsh Decl., ¶ 3: ${DECL}, PDF page 2`,
     `1 partial Marsh Decl., Ex. Z: not found in ${DECL}, which opens at PDF page 1`,
     "2 open Okafor Depo., p. 46: its PDF is not known",
+    `2 placed Wexley Decl., ¶ 2: ${LATE}, PDF page 2`,
   ]);
   check("a wrapped cite: a box a line, none on the line number", (await under(brief, "Marsh Decl., ¶ 3")).map(([a, b]) => [a.slice(0, 5), b.slice(0, 5)]), [["never", "never"], ["¶ 3; ", "¶ 3; "]]);
   check("the case cited keeps its own link", await brief.locator('a.citation-link[data-kind="case"]').count() > 0, true);
@@ -184,6 +197,7 @@ try {
   console.log("4. a cite with no PDF");
   await click(brief, "Okafor Depo., p. 45");
   check("asks which", await page.locator("#record-pop b").first().textContent(), "Which PDF is Okafor Depo.?");
+  check("every PDF of the folder is offered", await page.locator("#record-pop .cp-file option").allTextContents(), ["Choose its PDF…", MOTION, DECL, DEPO, LATE]);
   await shot("choose");
   await page.locator("#record-pop .cp-file").selectOption(DEPO);
   await page.locator("#record-pop button.primary").click();
@@ -239,6 +253,31 @@ try {
   const [win2] = await Promise.all([ctx.waitForEvent("page"), click(brief, "Marsh Decl., ¶ 5")]);
   await win2.waitForFunction(() => window.__pdfViewerVisiblePage && window.__pdfViewerVisiblePage() === 3, null, { timeout: 20000 }).catch(() => {});
   check("a plain click opens a window now", await pageOf(win2), 3);
+  await win2.close();
+
+  console.log("8. a PDF renamed: its links follow");
+  await click(brief, "Marsh Decl., ¶ 5", { button: "right" });
+  await brief.getByText("Make a click open side by side").click();
+  const pmTo = async (name) => { await page.evaluate((n) => { document.getElementById("pm-pick").click(); [...document.querySelectorAll("#pm-order-panel li")].find((o) => o.dataset.name === n).click(); }, name); return frameOf(`#pdf-mode iframe[title="${name}"]`); };
+  const renameIn = async (fr, to) => { await fr.click("#filename"); await page.keyboard.press("Control+A"); await page.keyboard.type(to); await page.keyboard.press("Enter"); await page.waitForTimeout(1200); };
+  const NEW = "Tab 3.pdf";
+  await renameIn(await pmTo(DECL), "Tab 3");
+  brief = await pmTo(MOTION);
+  check("every link to it goes to the new name", (await links(brief)).filter((l) => /Marsh/.test(l)), all.filter((l) => /Marsh/.test(l)).map((l) => l.replace(DECL, NEW)));
+  await click(brief, "Marsh Decl., ¶ 5");
+  await page.waitForTimeout(1500);
+  check("…and opens it", await pageOf(await second()), 3);
+  await renameIn(await pmTo(DEPO), "Volume One");
+  await start(false);
+  brief = await frameOf(`#pdf-mode iframe[title="${MOTION}"]`);
+  await brief.waitForSelector('a.record-link[title^="Wexley Decl., ¶ 2: "]', { state: "attached", timeout: 10000 }).catch(() => {});
+  check("all still there on the next opening, the matches made by hand too", await links(brief), all.map((l) => l.replace(DECL, NEW).replace(DEPO, "Volume One.pdf")));
+  // Renamed outside PDF+.
+  await page.evaluate(async () => { const h = await window.__case.getFileHandle("Volume One.pdf"); await h.move("Volume 1 of 2.pdf"); });
+  await start(false);
+  brief = await frameOf(`#pdf-mode iframe[title="${MOTION}"]`);
+  await brief.waitForSelector('a.record-link[title*="Volume 1 of 2"]', { state: "attached", timeout: 10000 }).catch(() => {});
+  check("…and after a rename outside PDF+", (await links(brief)).filter((l) => /Okafor/.test(l)), all.filter((l) => /Okafor/.test(l)).map((l) => l.replace(DEPO, "Volume 1 of 2.pdf")));
   check("no page errors", errors, []);
 } finally {
   await browser.close();

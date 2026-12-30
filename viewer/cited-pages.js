@@ -44,8 +44,18 @@ export function parseMatches(text) {
     return data && data.matches && typeof data.matches === "object" ? data.matches : {};
   } catch { return {}; }
 }
-export function matchesText(matches) {
-  return JSON.stringify({ format: FORMAT, matches }, null, 1) + "\n";
+/**
+ * What PDFs of the list have been renamed since it was written, kept beside
+ * the matches ({ listed name: name now }; PDF-Linker reads `matches` alone).
+ */
+export function parseRenamed(text) {
+  try {
+    const data = JSON.parse(text);
+    return data && data.renamed && typeof data.renamed === "object" ? data.renamed : {};
+  } catch { return {}; }
+}
+export function matchesText(matches, renamed = {}) {
+  return JSON.stringify({ format: FORMAT, matches, ...(Object.keys(renamed).length ? { renamed } : {}) }, null, 1) + "\n";
 }
 
 function exhibitRange(info, ident, lo, hi) {
