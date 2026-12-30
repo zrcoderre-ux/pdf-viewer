@@ -5,7 +5,8 @@ In addition to citation linking, the viewer supports:
 - **Two PDFs side by side** — the **Side by side** button in the top bar
   (two columns, beside Find) opens a second PDF to the right of the one on
   screen, each with the whole viewer: its own toolbar, tools, zoom, Find and
-  Save. A card on the right asks which PDF: **Open a PDF…** for any file, or,
+  Save. A card on the right asks which PDF: **This PDF again**, to read two
+  parts of the same PDF at once (below); **Open a PDF…** for any file, or,
   in the app, a PDF open in another tab, and in the text reader's PDF mode,
   another of the case folder's PDFs. The bar between them drags to make one
   side wider (double-click it for half and half; the width is remembered).
@@ -34,6 +35,11 @@ In addition to citation linking, the viewer supports:
   own, the button reopens the PDF at the same address in a page made for the
   two (a PDF dropped on the viewer is carried over too); unsaved changes are
   asked about first, as when leaving any page.
+- **One PDF, two parts of it** — **Side by side**, then **This PDF again**,
+  opens a second copy at the page you are on. Each side has its own page,
+  zoom and Find. The two are one document: a comment, highlight or edit made
+  on either shows on both, Undo works from either, and one Save saves both.
+  Closing the copy loses nothing; what is unsaved stays in the other.
 - **Compare two PDFs** — with two PDFs side by side, the **Compare** button
   on the bar between them (under the link) reads the text of both and marks
   what differs: in red on the left, what the PDF on the right no longer has;

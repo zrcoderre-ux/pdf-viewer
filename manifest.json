@@ -62,6 +62,7 @@
         "viewer/split.html",
         "viewer/split.js",
         "viewer/split-view.js",
+        "viewer/twin-view.js",
         "viewer/citation-linker.js",
         "viewer/citation-memory.js",
         "viewer/toa.js",

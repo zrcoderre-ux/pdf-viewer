@@ -2595,8 +2595,8 @@ app, which routes it to the reader tab.
     the last time it was opened. A search open in the reader's own Find is
     carried in.
   - **Two side by side.** The viewer's **Side by side** button (the two
-    columns beside Find) puts a second PDF to the right: another of the
-    folder's PDFs, picked from the card, or any file. It stays while ‹ ›
+    columns beside Find) puts a second PDF to the right: the same PDF again,
+    to read two parts of it at once, another of the folder's PDFs, picked from the card, or any file. It stays while ‹ ›
     change the PDF on the left and while the text is back, until it is
     closed (× on the bar between them, or the button again); Scroll together
     on that bar moves both. See *Two PDFs side by side* under Viewer

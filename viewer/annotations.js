@@ -1927,6 +1927,36 @@ export function saveData() {
   const removeRefs = new Set([...importedRefs].filter((r) => !keep.has(r)));
   return { annots: [...annots.values()].map(clone), removeRefs, bookmarkEdits };
 }
+/**
+ * The set, its undo history and whether it is unsaved, for the other viewer of
+ * a PDF open twice side by side (twin-view.js), and the same taken from it.
+ * Both hold the same file, so an `origRef` is the same annotation in each.
+ */
+export function share() {
+  return { list: snapshot(), history: history.slice(), future: future.slice(), unsaved: hasUnsaved() };
+}
+export function takeShared({ list, history: h, future: f, unsaved }) {
+  editingId = null;
+  inkSession = null;
+  history.length = 0;
+  history.push(...h);
+  future.length = 0;
+  future.push(...f);
+  // restore() counts one edit more: saved is that count, or never.
+  savedSeq = unsaved ? -1 : editSeq + 1;
+  restore(withListBookmarks(list));
+}
+// A list cloned for this viewer, the bookmark edits it carries kept.
+function withListBookmarks(list) {
+  const out = list.map(clone);
+  out.bookmarkEdits = list.bookmarkEdits || null;
+  return out;
+}
+/** Whatever is being typed on the page is finished: a text box, an edited paragraph, a note's popup. */
+export function settle() {
+  finishEditing();
+  for (const pop of document.querySelectorAll(".note-popup")) if (pop.__close) pop.__close();
+}
 /** The bookmark edits not yet saved, and a new set of them as one step of Undo. */
 export function getBookmarkEdits() { return bookmarkEdits; }
 export function setBookmarkEdits(edits) {

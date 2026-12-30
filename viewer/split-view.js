@@ -44,8 +44,13 @@
 // a signature or formatting that changed is not seen, and a scan is compared
 // as it was recognized.
 //
-// CHOOSING. The button opens the side at once with a card in it: the host's
-// `choices` (PDF mode: the folder's PDFs; the app: its other tabs) and Open a
+// THE SAME PDF TWICE. The card's first choice is the PDF on screen again, to
+// read two parts of it at once. Whenever the two sides show one file, however
+// that came about, they are linked (twin-view.js): one set of comments and
+// edits, one Undo, one Save.
+//
+// CHOOSING. The button opens the side at once with a card in it: this PDF
+// again, the host's `choices` (PDF mode: the folder's PDFs; the app: its other tabs) and Open a
 // PDF…, which asks for a file. The card comes back from the divider's folder
 // button to put another PDF there.
 
@@ -93,11 +98,12 @@ const CSS = `
 .pdf-split-card p { margin: 0 0 14px; color: #a7adb6; }
 .pdf-split-card h3 { margin: 12px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #a7adb6; }
 .pdf-split-list { display: flex; flex-direction: column; gap: 2px; max-height: 46vh; overflow: auto; margin-bottom: 14px; }
-.pdf-split-list button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 7px 9px; border: 0; border-radius: 7px;
+.pdf-split-list button, .pdf-split-again { display: flex; align-items: center; gap: 8px; text-align: left; padding: 7px 9px; border: 0; border-radius: 7px;
   background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.pdf-split-list button:hover, .pdf-split-list button:focus-visible { background: rgba(255,255,255,.08); outline: none; }
-.pdf-split-list button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pdf-split-list button small { margin-left: auto; color: #a7adb6; flex: none; }
+.pdf-split-again { width: 100%; box-shadow: inset 0 0 0 1px #3a414b; margin-bottom: 14px; }
+.pdf-split-list button:hover, .pdf-split-list button:focus-visible, .pdf-split-again:hover, .pdf-split-again:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+.pdf-split-list button span, .pdf-split-again span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-split-list button small, .pdf-split-again small { margin-left: auto; color: #a7adb6; flex: none; }
 .pdf-split-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .pdf-split-actions .pdf-split-end { margin-right: auto; }
 .pdf-split-actions button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px;
@@ -146,8 +152,10 @@ const CSS = `
 :root[data-theme="light"] .pdf-split-pick { background: #eef0f3; color: #1b1f24; }
 :root[data-theme="light"] .pdf-split-card { background: #fff; border-color: #d5d9e0; box-shadow: 0 10px 30px rgba(16,24,40,.14); }
 :root[data-theme="light"] .pdf-split-card p, :root[data-theme="light"] .pdf-split-card h3,
-:root[data-theme="light"] .pdf-split-list button small { color: #5b6470; }
-:root[data-theme="light"] .pdf-split-list button:hover, :root[data-theme="light"] .pdf-split-list button:focus-visible { background: rgba(16,24,40,.06); }
+:root[data-theme="light"] .pdf-split-list button small, :root[data-theme="light"] .pdf-split-again small { color: #5b6470; }
+:root[data-theme="light"] .pdf-split-again { box-shadow: inset 0 0 0 1px #d5d9e0; }
+:root[data-theme="light"] .pdf-split-list button:hover, :root[data-theme="light"] .pdf-split-list button:focus-visible,
+:root[data-theme="light"] .pdf-split-again:hover, :root[data-theme="light"] .pdf-split-again:focus-visible { background: rgba(16,24,40,.06); }
 :root[data-theme="light"] .pdf-split-actions button { border-color: #d5d9e0; }
 :root[data-theme="light"] .pdf-split-actions button.primary { border-color: #2563eb; }
 :root[data-theme="light"] .pdf-split-bar { background: #d5d9e0; }
@@ -334,6 +342,18 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     p.textContent = leftName && leftName !== "PDF Viewer" ? `Choose the PDF to show beside “${leftName}”.` : "Choose the PDF to show on this side.";
     if (frame && shown) p.textContent += ` It takes the place of “${label(shown.name)}”.`;
     card.append(h, p);
+    // The PDF on the host's side again, for two parts of it at once.
+    let again = null;
+    if (copyable()) {
+      again = doc.createElement("button");
+      again.type = "button";
+      again.className = "pdf-split-again";
+      again.innerHTML = `${icon("copy", { size: 15 })}<span>This PDF again</span><small></small>`;
+      again.querySelector("small").textContent = twinned() ? `on the ${secondSide()} now` : "two parts of it at once";
+      again.title = "Open a second copy of this PDF beside it. Comments and edits made on either side show on both, and one Save saves them.";
+      again.addEventListener("click", () => loadCopy());
+      card.append(again);
+    }
     let list = [];
     try { list = choices() || []; } catch { list = []; }
     if (list.length) {
@@ -386,7 +406,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     pick.hidden = false;
     applyAt();
     applyShown();
-    const first = card.querySelector(".pdf-split-list button") || other;
+    const first = card.querySelector(".pdf-split-list button") || again || other;
     try { first.focus(); } catch { /* ok */ }
   }
   function hideCard() { if (pick) pick.hidden = true; }
@@ -440,6 +460,45 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     applyShown();
   }
 
+  // ── the same PDF on both sides ──
+  let copying = false;   // loadCopy links the two itself
+  const left = () => { try { return primary() || null; } catch { return null; } };
+  function copyable() {
+    try { const w = left(); return !!(w && w.__pdfViewerCopy && w.__pdfViewerPageCount()); } catch { return false; }
+  }
+  /** The second viewer is a copy of another one still open, which has everything it has. */
+  function twinned() {
+    try { const w = secondWin(); return !!(w && w.__pdfTwin && w.__pdfTwin.on()); } catch { return false; }
+  }
+  /** The host's PDF opened again on this side, at the page it is on. */
+  async function loadCopy() {
+    const w = left();
+    let src = null;
+    try { src = w.__pdfViewerCopy(); } catch { src = null; }
+    if (!src) return false;
+    if (twinned() && secondWin().__pdfTwin.window() === w) { cancelCard(); return true; }
+    copying = true;
+    try { if (!(await load(src))) return false; } finally { copying = false; }
+    // The two may not be known for one file by their handles (a PDF opened
+    // from a link has none), so they are linked here.
+    try {
+      const r = secondWin();
+      await w.__pdfTwin.link(r);
+      r.__pdfViewerGoToPage(src.page || 1);
+    } catch (e) { console.warn("[pdf-viewer] side by side:", e); }
+    return true;
+  }
+  /** Both sides showing one file are one document, whichever was opened how (`w` opened it last). */
+  async function relink(w) {
+    const l = left(), r = secondWin();
+    if (copying || !open || !shown || !l || !r || (w !== l && w !== r)) return;
+    try {
+      const a = l.__pdfViewerSource().handle, b = r.__pdfViewerSource().handle;
+      if (!a || !b || a.name !== b.name || !(await a.isSameEntry(b))) return;
+      if (left() === l && secondWin() === r) await l.__pdfTwin.link(r, { newest: w });
+    } catch { /* gone, or not a file on disk */ }
+  }
+
   async function load(src) {
     if (frame && hasUnsaved() && !win.confirm(`“${label(shown && shown.name)}” has changes that are not saved. Show another PDF in its place anyway?`)) return false;
     if (!frame) makeFrame();
@@ -455,7 +514,9 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
       try { w.__pdfViewerUnregister && w.__pdfViewerUnregister(); } catch { /* ok */ }
       shown = { name: src.name || file.name, file: src.handle ? null : file, handle: src.handle || null };
       await w.__pdfViewerLoadLocal(file, src.handle || null);
-      if (onLoad) { try { onLoad(shown, file); } catch { /* the host's */ } }
+      // (A copy's file is the other viewer's bytes: the host is told of the one on disk.)
+      const disk = src.file && src.handle ? await src.handle.getFile().catch(() => file) : file;
+      if (onLoad) { try { onLoad(shown, disk); } catch { /* the host's */ } }
     } catch (e) {
       win.alert(`Could not open ${src.name || "the PDF"} side by side: ${e.message || e}`);
       if (!shown) close({ force: true });
@@ -741,6 +802,13 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     attached.add(w);
     w.__pdfSplitHost = { toggle: () => pressed(), isOpen: () => open };
     try { w.addEventListener("scroll", () => onScroll(w), { passive: true }); } catch { /* gone */ }
+    try {
+      w.addEventListener("pdfviewer:loaded", () => {
+        // The card came up before the PDF did (split.html): now it can offer it again.
+        if (w === left() && pick && !pick.hidden && !pick.querySelector(".pdf-split-again")) showCard();
+        relink(w);
+      });
+    } catch { /* gone */ }
     try { w.__pdfViewerSplitShown && w.__pdfViewerSplitShown(open, w === secondWin(), secondSide()); } catch { /* not started */ }
   }
   function openSide() {
@@ -773,6 +841,8 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
   }
   function hasUnsaved() {
     const w = secondWin();
+    // One PDF open twice: the other viewer has the changes, and answers for them.
+    if (twinned()) return false;
     try { return !!(w && w.__pdfViewerHasUnsaved && w.__pdfViewerHasUnsaved()); } catch { return false; }
   }
   /** Close the side; asks first if its PDF has unsaved changes (unless `force`). False where the answer was no. */
@@ -780,7 +850,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     if (!open) return true;
     if (!force && hasUnsaved() && !win.confirm(`“${label(shown && shown.name)}” has changes that are not saved. Close it anyway?`)) return false;
     const w = secondWin();
-    if (w) { attached.delete(w); try { w.__pdfViewerUnregister && w.__pdfViewerUnregister(); } catch { /* gone */ } }
+    if (w) { attached.delete(w); try { w.__pdfTwin && w.__pdfTwin.unlink(); } catch { /* gone */ } try { w.__pdfViewerUnregister && w.__pdfViewerUnregister(); } catch { /* gone */ } }
     endCompare();
     for (const el of [frame, bar, pick]) if (el) el.remove();
     frame = bar = pick = linkBtn = cmpBtn = folderBtn = null;
@@ -813,6 +883,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     begin,
     close,
     load,
+    loadCopy,
     show,
     swap,
     /** Swapped: the host's PDF on the right. */
