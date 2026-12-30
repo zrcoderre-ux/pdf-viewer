@@ -95,12 +95,14 @@ async function launch() {
 /** The Lexis view of the first window: its bounds, whether it shows, its page. */
 const view = () => app.evaluate(({ BrowserWindow, session }) => {
   const ses = session.fromPartition("persist:lexis");
-  const v = BrowserWindow.getAllWindows()[0].contentView.children.find((c) => c.webContents && c.webContents.session === ses);
+  const all = BrowserWindow.getAllWindows()[0].contentView.children.filter((c) => c.webContents && c.webContents.session === ses);
+  const v = all.find((c) => c.getVisible()) || all[0];
   return v ? { b: v.getBounds(), on: v.getVisible(), url: v.webContents.getURL(), title: v.webContents.getTitle(), loading: v.webContents.isLoading() } : null;
 });
 const inLexis = (code) => app.evaluate(({ webContents, session }, code) => {
   const ses = session.fromPartition("persist:lexis");
-  return webContents.getAllWebContents().find((c) => c.session === ses).executeJavaScript(code, true);
+  const all = webContents.getAllWebContents().filter((c) => c.session === ses);
+  return (globalThis.__front && all.find((c) => c.id === globalThis.__front) || all[0]).executeJavaScript(code, true);
 }, code);
 const main = () => app.evaluate(() => ({ opened: globalThis.__opened.splice(0), asked: globalThis.__asked.splice(0) }));
 const frame = async () => (await win.waitForSelector("iframe.tab-view.active", { state: "attached" })).contentFrame();
@@ -146,8 +148,8 @@ try {
   console.log("3. Its buttons");
   await inLexis(`document.getElementById("same").click()`);
   check("a Lexis link is followed in place", !!(await at("/case/2")), true);
-  await inLexis(`document.getElementById("tab").click()`);
-  check("one for a new tab, too", !!(await at("/case/3")), true);
+  await inLexis(`location.href = "/case/3"; 1`);
+  await at("/case/3");
   await until(() => win.evaluate(() => !document.querySelector('[data-lexis="back"]').disabled));
   await press("back");
   check("Back", !!(await at("/case/2")), true);
@@ -235,11 +237,37 @@ try {
   await inLexis(`document.querySelector("#app div").style.width = "50%"; 1`);
   check("…and not once it fits", await until(() => inLexis(`!document.getElementById("app").hasAttribute("data-pdfplus-scroll")`)), true);
 
-  console.log("5. Several at once, Westlaw, and the setting");
+  console.log("5. Tabs, Westlaw, and the setting");
   const open = (...urls) => f.evaluate((us) => { for (const u of us) window.open(u, "_blank", "noopener"); }, urls);
+  const tabs = () => win.evaluate(() => [...document.querySelectorAll(".lx-tab")].map((t) => (t.classList.contains("front") ? "*" : "") + t.querySelector(".lx-pick").textContent));
+  const tabsAre = (want) => until(async () => JSON.stringify(await tabs()) === JSON.stringify(want)).then(async (ok) => (ok ? want : tabs()));
+  const shown = () => app.evaluate(({ BrowserWindow, session }) => BrowserWindow.getAllWindows()[0].contentView.children.filter((c) => c.webContents && c.webContents.session === session.fromPartition("persist:lexis") && c.getVisible()).map((c) => new URL(c.webContents.getURL()).pathname));
+  const first = await tabs();
+  check("one tab so far, in front", [first.length, first[0][0]], [1, "*"]);
+  const one = first[0].slice(1);
   await open("https://plus.lexis.com/a", "https://plus.lexis.com/b");
+  check("two links at once take a tab each, the first in front", await tabsAre([one, "*/a", "/b"]), [one, "*/a", "/b"]);
+  check("…one page showing, and none in the browser", [await until(async () => (await shown()).join() === "/a"), (await main()).opened], [true, []]);
+  await shot("Lexis pane with tabs");
+  await win.click('.lx-tab:nth-child(3) .lx-pick');
+  check("a tab clicked comes to the front", [await tabsAre([one, "/a", "*/b"]), await until(async () => (await shown()).join() === "/b")], [[one, "/a", "*/b"], true]);
+  await open("https://plus.lexis.com/a");
+  check("a link already open goes to its tab", await tabsAre([one, "*/a", "/b"]), [one, "*/a", "/b"]);
+  await app.evaluate(({ webContents }) => { globalThis.__front = webContents.getAllWebContents().find((c) => c.getURL() === "https://plus.lexis.com/a").id; });
+  await inLexis(`document.getElementById("tab").click()`);
+  check("a link Lexis opens in a new tab gets one", await tabsAre([one, "/a", "/b", "*/case/3"]), [one, "/a", "/b", "*/case/3"]);
+  await win.click(".lx-tab:nth-child(4) .lx-shut");
+  check("a tab closed, its neighbour takes the front", await tabsAre([one, "/a", "*/b"]), [one, "/a", "*/b"]);
+  await app.evaluate(({ webContents }) => { const c = webContents.getAllWebContents().find((c) => c.getURL() === "https://plus.lexis.com/b"); c.focus(); for (const type of ["keyDown", "keyUp"]) c.sendInputEvent({ type, keyCode: "Tab", modifiers: ["control"] }); });
+  check("Ctrl+Tab goes round", await tabsAre(["*" + one, "/a", "/b"]), ["*" + one, "/a", "/b"]);
+  await win.click(".lx-tab:nth-child(2) .lx-shut");
+  check("one behind is closed where it is", await tabsAre(["*" + one, "/b"]), ["*" + one, "/b"]);
+  await press("new-tab");
+  check("+ opens Lexis's first page", await until(async () => (await tabs()).length === 3 && (await shown()).join() === "/"), true);
+  const many = Array.from({ length: 9 }, (_, i) => "https://plus.lexis.com/m" + i);
+  await open(...many);
   await sleep(500);
-  check("two at once go to the browser", (await main()).opened, ["https://plus.lexis.com/a", "https://plus.lexis.com/b"]);
+  check("nine at once go to the browser", [(await main()).opened.length, (await tabs()).length], [9, 3]);
   await open("https://1.next.westlaw.com/x");
   await sleep(400);
   check("Westlaw still goes to the browser", (await main()).opened, ["https://1.next.westlaw.com/x"]);

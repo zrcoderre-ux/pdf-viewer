@@ -41,6 +41,18 @@
     .lx-bar button { flex: none; height: 28px; min-width: 28px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
     .lx-bar button:hover:not(:disabled), .lx-bar button:focus-visible { background: color-mix(in srgb, var(--c-text) 12%, transparent); outline: none; }
     .lx-bar button:disabled { opacity: .35; cursor: default; }
+    .lx-tabs { flex: none; display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 6px; background: var(--c-app); border-bottom: 1px solid var(--c-border); }
+    .lx-list { display: flex; gap: 2px; min-width: 0; }
+    .lx-tab { flex: 0 1 auto; width: 170px; min-width: 46px; height: 26px; display: flex; align-items: center; border-radius: 7px; color: var(--c-text-2); font-size: 12px; }
+    .lx-tab:hover { background: color-mix(in srgb, var(--c-text) 8%, transparent); }
+    .lx-tab.front { background: color-mix(in srgb, var(--c-text) 15%, transparent); color: var(--c-text); }
+    .lx-tabs button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; border-radius: 6px; height: 26px; }
+    .lx-tab .lx-pick { flex: 1; min-width: 0; padding: 0 2px 0 9px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lx-tab.loading .lx-pick { font-style: italic; }
+    .lx-tab .lx-shut, .lx-tabs .lx-new { flex: none; width: 24px; padding: 0; display: grid; place-items: center; }
+    .lx-tab .lx-shut { height: 20px; width: 20px; margin-right: 3px; }
+    .lx-tab .lx-shut svg { width: 12px; height: 12px; }
+    .lx-tabs .lx-shut:hover, .lx-tabs .lx-new:hover, .lx-tabs button:focus-visible { background: color-mix(in srgb, var(--c-text) 18%, transparent); outline: none; }
     .lx-title { flex: 1; min-width: 0; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text-2); }
     .lx-bar .lx-zoom { min-width: 44px; font-variant-numeric: tabular-nums; }
     .lx-find { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
@@ -99,16 +111,62 @@
       btn("smaller", "Smaller (Ctrl and −, or Ctrl and the mouse wheel)"), actual, btn("larger", "Larger (Ctrl and +, or Ctrl and the mouse wheel)"),
       btn("find", "Find on this page (Ctrl+F)"),
       btn("browser", "Open this page in Chrome", "Open in Chrome"),
-      btn("close", "Close Lexis"));
+      btn("close", "Close Lexis, every tab"));
     const hole = el("div", "lx-hole");
-    pane.append(bar, hole);
+    // The tabs over the bar: one in front, the rest behind it with their pages.
+    const strip = el("div", "lx-tabs"), list = el("div", "lx-list");
+    list.setAttribute("role", "tablist");
+    const plus = el("button", "lx-new");
+    plus.type = "button";
+    plus.dataset.lexis = "new-tab";
+    plus.innerHTML = ICONS.larger;
+    plus.title = "New Lexis tab (Ctrl+T)";
+    plus.setAttribute("aria-label", plus.title);
+    plus.addEventListener("click", () => L.do({ what: "new-tab" }));
+    strip.append(list, plus);
+    const cells = new Map();   // tab id → its cell, kept so a click is never lost to a redraw
+    function drawTabs(tabs) {
+      for (const [id, c] of cells) if (!tabs.some((t) => t.id === id)) { c.remove(); cells.delete(id); }
+      for (const t of tabs) {
+        let c = cells.get(t.id);
+        if (!c) {
+          c = el("div", "lx-tab");
+          const pick = el("button", "lx-pick"), shut = el("button", "lx-shut");
+          pick.type = shut.type = "button";
+          pick.setAttribute("role", "tab");
+          shut.innerHTML = ICONS.close;
+          shut.title = "Close this tab (Ctrl+W)";
+          shut.setAttribute("aria-label", shut.title);
+          pick.addEventListener("click", () => L.do({ what: "tab", tab: t.id }));
+          shut.addEventListener("click", () => L.do({ what: "close-tab", tab: t.id }));
+          c.addEventListener("auxclick", (e) => { if (e.button === 1) L.do({ what: "close-tab", tab: t.id }); });
+          c.append(pick, shut);
+          cells.set(t.id, c);
+          list.append(c);
+        }
+        const name = tabName(t.title);
+        c.firstChild.textContent = name;
+        c.firstChild.title = name;
+        c.firstChild.setAttribute("aria-selected", String(t.front));
+        c.classList.toggle("front", t.front);
+        c.classList.toggle("loading", t.loading);
+      }
+    }
+    /** A page's title without Lexis's own name; before it has one, what was
+     *  searched for (its address, main.js). */
+    function tabName(t) {
+      t = String(t || "");
+      if (/^https:/.test(t)) { try { t = new URL(t).searchParams.get("pdsearchterms") || ""; } catch { t = ""; } }
+      return t.replace(/\s*[-–|]\s*Lexis(\+|Nexis|\b).*$/i, "").trim() || "Lexis";
+    }
+    pane.append(strip, bar, hole);
     const split = el("div");
     split.id = "lexis-split";
     split.hidden = true;
     split.title = "Drag to make one side wider; double-click to halve";
     document.body.append(split, pane);
 
-    let open = false, state = {}, dragging = false, sent = "";
+    let open = false, front = 0, state = {}, dragging = false, sent = "";
 
     // ── the setting, and the pane without a link, in the strip's Tools menu ──
     const menu = document.getElementById("strip-tools-menu");
@@ -212,6 +270,12 @@
     L.onState((s) => {
       if (!s.open) { open = false; state = {}; if (!find.hidden) shutFind(); place(); return; }
       open = true;
+      if (s.tabs) {
+        const at = (s.tabs.find((t) => t.front) || {}).id;
+        if (front !== at && !find.hidden) shutFind();   // what is looked for is one page's
+        front = at;
+        drawTabs(s.tabs);
+      }
       state = s;
       back.disabled = !s.back;
       forward.disabled = !s.forward;

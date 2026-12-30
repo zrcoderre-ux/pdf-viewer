@@ -25,9 +25,9 @@ const HOME = "https://plus.lexis.com/";
 const LEXIS_HOST = /(^|\.)(lexis|lexisnexis)\.com$/i;
 /** What Lexis may save to Downloads: documents, never a program. */
 const SAVEABLE = /\.(pdf|docx?|rtf|txt|xlsx?|csv|zip)$/i;
-/** Links opened together (Open all, Shift+Space over several) go to the
- *  browser, a tab each: the pane shows one page. */
-const TOGETHER_MS = 200;
+/** Links opened together (Open all, Shift+Space over several) each take a tab
+ *  of the pane, up to this many; more go to the browser. */
+const TOGETHER_MS = 200, TOGETHER_MOST = 8;
 
 /** The steps Ctrl +, Ctrl −, Ctrl and the wheel, and the bar's buttons take. */
 const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
@@ -89,7 +89,7 @@ function isLexisUrl(raw) {
  */
 function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, freeName, setting }) {
   const { app, BrowserWindow, Menu, WebContentsView, clipboard, ipcMain, session } = electron;
-  const panes = new Map();   // window id → { win, view, error, note, popups }
+  const panes = new Map();   // window id → { win, tabs, at, view (the front tab's), note, popups, bounds, visible }
   const ready = new Map();   // window id → whether its shell can show the pane now
   let ses = null;
 
@@ -126,19 +126,22 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
   function owns(contents) { return !!ses && contents.session === ses; }
 
   function paneOf(contents) {
-    for (const p of panes.values()) if (contents && (p.view.webContents === contents || p.popups.has(contents))) return p;
+    for (const p of panes.values()) if (contents && (tabOf(p, contents) || p.popups.has(contents))) return p;
     return [...panes.values()][0] || null;
   }
+  function tabOf(pane, contents) { return pane.tabs.find((t) => t.view.webContents === contents) || null; }
   function say(pane, note) { if (pane) { pane.note = note; tell(pane); } }
 
   /** The shell told how the pane stands. */
   function tell(pane, more = {}) {
-    if (pane.win.isDestroyed() || pane.view.webContents.isDestroyed()) return;
+    if (pane.win.isDestroyed() || !pane.at || pane.view.webContents.isDestroyed()) return;
     const wc = pane.view.webContents;
     pane.win.webContents.send("pdfplus:lexis-state", {
       open: true, title: wc.getTitle(), url: wc.getURL(), loading: wc.isLoadingMainFrame(),
       back: wc.navigationHistory.canGoBack(), forward: wc.navigationHistory.canGoForward(),
-      error: pane.error, note: pane.note, zoom: Math.round(zoomNow() * 100), ...more,
+      error: pane.at.error, note: pane.note, zoom: Math.round(zoomNow() * 100),
+      tabs: pane.tabs.map((t) => ({ id: t.id, front: t === pane.at, title: t.view.webContents.getTitle() || t.asked, loading: t.view.webContents.isLoadingMainFrame() })),
+      ...more,
     });
   }
 
@@ -153,8 +156,8 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
     contents.on("will-navigate", (e) => leave(e, e.url));
     contents.on("will-redirect", (e) => { if (e.isMainFrame) leave(e, e.url); });
     contents.setWindowOpenHandler((d) => {
-      // A link Lexis opens in a tab of its own is shown in the pane, Back
-      // returning. A window it fills itself (its print and delivery windows:
+      // A link Lexis opens in a tab of its own takes a tab of the pane, behind
+      // the one in front where it was middle-clicked or Ctrl+clicked. A window it fills itself (its print and delivery windows:
       // a blank one, or one a form is posted to) is let open, in the same
       // session, under the same rules.
       if (d.postBody ? isLexisUrl(d.url) : !d.url || d.url === "about:blank") {
@@ -163,7 +166,7 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
           webPreferences: { session: lexisSession(), sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false },
         } };
       }
-      if (isLexisUrl(d.url)) pane.view.webContents.loadURL(d.url).catch(() => {});
+      if (isLexisUrl(d.url)) addTab(pane, d.url, d.disposition !== "background-tab");
       else if (/^https?:/i.test(d.url)) openElsewhere(d.url, pane.win);
       return { action: "deny" };
     });
@@ -180,6 +183,7 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
       if (p.isEditable) items.push({ role: "paste", enabled: p.editFlags.canPaste });
       if (/^https?:/i.test(p.linkURL)) {
         if (items.length) items.push({ type: "separator" });
+        if (isLexisUrl(p.linkURL)) items.push({ label: "Open link in new tab", click: () => addTab(pane, p.linkURL, false) });
         items.push({ label: "Open link in browser", click: () => (isLexisUrl(p.linkURL) ? openInBrowser(p.linkURL) : openElsewhere(p.linkURL, pane.win)) });
         items.push({ label: "Copy link", click: () => { clipboard.writeText(p.linkURL); } });
       }
@@ -194,6 +198,9 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
       let did = true;
       if (key === "F12") contents.toggleDevTools();
       else if (contents !== pane.view.webContents) did = false;
+      else if (ctrl && key === "Tab") step(pane, input.shift ? -1 : 1);
+      else if (ctrl && /^w$/i.test(key)) closeTab(pane, pane.at);
+      else if (ctrl && /^t$/i.test(key)) addTab(pane, HOME, true);
       else if (ctrl && /^f$/i.test(key)) { pane.win.webContents.focus(); tell(pane, { find: true }); }
       else if (ctrl && (key === "=" || key === "+")) zoom(pane, 1);
       else if (ctrl && (key === "-" || key === "_")) zoom(pane, -1);
@@ -215,12 +222,12 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
     const now = zoomNow();
     const next = by > 0 ? ZOOMS.find((z) => z > now + 0.001) : by < 0 ? [...ZOOMS].reverse().find((z) => z < now - 0.001) : 1;
     if (next) setting.setZoom(next);
-    for (const p of panes.values()) fit(p);
+    for (const p of panes.values()) for (const t of p.tabs) fit(p, t);
   }
   // Chromium keeps a zoom for each host, and Lexis signs in on one and shows
   // cases on another: the pane's is put back on every page.
-  function fit(pane) {
-    const wc = pane.view.webContents;
+  function fit(pane, tab) {
+    const wc = tab.view.webContents;
     if (wc.isDestroyed()) return;
     wc.setZoomFactor(zoomNow());
     tell(pane);
@@ -229,42 +236,95 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
   function letScroll(pane) {
     clearTimeout(pane.looking);
     pane.looking = setTimeout(() => {
-      const wc = pane.view.webContents;
-      if (!wc.isDestroyed() && isLexisUrl(wc.getURL())) wc.executeJavaScript(LET_SCROLL).catch(() => {});
+      const wc = pane.view && pane.view.webContents;
+      if (wc && !wc.isDestroyed() && isLexisUrl(wc.getURL())) wc.executeJavaScript(LET_SCROLL).catch(() => {});
     }, 250);
   }
 
   // ---- the pane ----------------------------------------------------------------
 
-  function show(win, url) {
+  /** The pane of a window, made where there is none; no tab in it yet. */
+  function paneFor(win) {
     let pane = panes.get(win.id);
-    if (!pane) {
-      const view = new WebContentsView({ webPreferences: {
-        session: lexisSession(), sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: false,
-      } });
-      pane = { win, view, error: "", note: "", popups: new Set() };
-      panes.set(win.id, pane);
-      const wc = view.webContents;
-      guard(wc, pane);
-      view.setVisible(false);              // until the shell says where it goes
-      win.contentView.addChildView(view);
-      for (const ev of ["did-start-loading", "did-stop-loading", "did-navigate", "did-navigate-in-page", "page-title-updated"]) wc.on(ev, () => tell(pane));
-      wc.on("did-navigate", () => fit(pane));
-      for (const ev of ["dom-ready", "did-stop-loading", "did-navigate-in-page"]) wc.on(ev, () => letScroll(pane));
-      // Lexis fills a page in after it has loaded, with no event for it.
-      pane.watch = setInterval(() => { if (view.getVisible()) letScroll(pane); }, 2000);
-      wc.on("zoom-changed", (_e, way) => zoom(pane, way === "in" ? 1 : -1)); // Ctrl and the wheel
-      wc.on("did-start-navigation", (d) => { if (d.isMainFrame && !d.isSameDocument) { pane.error = ""; pane.note = ""; } });
-      wc.on("did-fail-load", (_e, code, why, _url, top) => {
-        if (!top || code === -3) return;   // -3: stopped, or another page asked for
-        pane.error = `Lexis did not load (${why || code}).`;
-        tell(pane);
-      });
-      wc.on("render-process-gone", () => { pane.error = "The Lexis page stopped working. Reload it."; tell(pane); });
-      wc.on("found-in-page", (_e, r) => { if (r.finalUpdate) tell(pane, { found: { at: r.activeMatchOrdinal, of: r.matches } }); });
+    if (pane) return pane;
+    pane = { win, tabs: [], at: null, note: "", popups: new Set(), bounds: null, visible: false, next: 1, get view() { return this.at && this.at.view; } };
+    panes.set(win.id, pane);
+    // Lexis fills a page in after it has loaded, with no event for it.
+    pane.watch = setInterval(() => { if (pane.visible) letScroll(pane); }, 2000);
+    return pane;
+  }
+
+  /** A Lexis page in a tab of its own; `front`: shown now, else behind. */
+  function addTab(pane, url, front) {
+    const view = new WebContentsView({ webPreferences: {
+      session: lexisSession(), sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: false,
+    } });
+    const tab = { id: pane.next++, view, asked: url, error: "" };
+    const wc = view.webContents;
+    guard(wc, pane);
+    view.setVisible(false);              // until the shell says where it goes
+    if (pane.bounds) view.setBounds(pane.bounds);
+    pane.win.contentView.addChildView(view);
+    pane.tabs.push(tab);
+    for (const ev of ["did-start-loading", "did-stop-loading", "did-navigate", "did-navigate-in-page", "page-title-updated"]) wc.on(ev, () => tell(pane));
+    wc.on("did-navigate", () => fit(pane, tab));
+    for (const ev of ["dom-ready", "did-stop-loading", "did-navigate-in-page"]) wc.on(ev, () => letScroll(pane));
+    wc.on("zoom-changed", (_e, way) => zoom(pane, way === "in" ? 1 : -1)); // Ctrl and the wheel
+    wc.on("did-start-navigation", (d) => { if (d.isMainFrame && !d.isSameDocument) { tab.error = ""; if (tab === pane.at) pane.note = ""; } });
+    wc.on("did-fail-load", (_e, code, why, _url, top) => {
+      if (!top || code === -3) return;   // -3: stopped, or another page asked for
+      tab.error = `Lexis did not load (${why || code}).`;
+      tell(pane);
+    });
+    wc.on("render-process-gone", () => { tab.error = "The Lexis page stopped working. Reload it."; tell(pane); });
+    wc.on("found-in-page", (_e, r) => { if (r.finalUpdate && tab === pane.at) tell(pane, { found: { at: r.activeMatchOrdinal, of: r.matches } }); });
+    wc.loadURL(url).catch(() => {});     // did-fail-load says why
+    if (front || !pane.at) toFront(pane, tab); else tell(pane);
+    return tab;
+  }
+
+  /** One tab at a time takes the pane; the others keep their page and place. */
+  function toFront(pane, tab) {
+    if (!tab) return;
+    if (tab !== pane.at) {
+      const had = pane.view && !pane.view.webContents.isDestroyed() && pane.view.webContents.isFocused();
+      pane.at = tab;
+      pane.note = "";
+      for (const t of pane.tabs) t.view.setVisible(t === tab && pane.visible);
+      if (had) tab.view.webContents.focus();
+      letScroll(pane);
     }
-    if (url) pane.view.webContents.loadURL(url).catch(() => {}); // did-fail-load says why
     tell(pane);
+  }
+  function step(pane, by) {
+    const n = pane.tabs.length;
+    toFront(pane, pane.tabs[(pane.tabs.indexOf(pane.at) + by + n) % n]);
+  }
+  function drop(pane, tab) {
+    if (!pane.win.isDestroyed()) pane.win.contentView.removeChildView(tab.view);
+    if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
+  }
+  /** The last one closed closes the pane. */
+  function closeTab(pane, tab) {
+    const i = pane.tabs.indexOf(tab);
+    if (i < 0) return;
+    if (pane.tabs.length === 1) { close(pane.win); return; }
+    if (tab === pane.at) toFront(pane, pane.tabs[i + 1] || pane.tabs[i - 1]);
+    pane.tabs.splice(i, 1);
+    drop(pane, tab);
+    tell(pane);
+  }
+
+  /** The links opened, a tab each, the first in front; one already open in a
+   *  tab is brought forward rather than opened again. */
+  function show(win, urls) {
+    const pane = paneFor(win);
+    let first = null;
+    for (const url of urls) {
+      const tab = pane.tabs.find((t) => t.asked === url) || addTab(pane, url, false);
+      first = first || tab;
+    }
+    toFront(pane, first || pane.at);
   }
 
   function close(win) {
@@ -274,19 +334,18 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
     clearInterval(pane.watch);
     clearTimeout(pane.looking);
     for (const c of pane.popups) if (!c.isDestroyed()) { const w = BrowserWindow.fromWebContents(c); if (w) w.destroy(); }
+    for (const t of pane.tabs) drop(pane, t);
     if (!win.isDestroyed()) {
-      win.contentView.removeChildView(pane.view);
       win.webContents.send("pdfplus:lexis-state", { open: false });
       win.webContents.focus();
     }
-    if (!pane.view.webContents.isDestroyed()) pane.view.webContents.close();
   }
 
   // ---- a Lexis link --------------------------------------------------------------
 
   let together = null; // { win, urls } gathered over TOGETHER_MS
-  /** A Lexis link from `win`: true where the pane (or, for several at once,
-   *  the browser) has it; false where it is the browser's as before. */
+  /** A Lexis link from `win`: true where the pane (or, for very many at
+   *  once, the browser) has it; false where it is the browser's as before. */
   function take(url, win) {
     if (!isLexisUrl(url) || !setting.get() || !win || win.isDestroyed() || !ready.get(win.id)) return false;
     if (together && together.win === win) { together.urls.add(url); return true; }
@@ -294,7 +353,7 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
     setTimeout(() => {
       if (together === mine) together = null;
       const urls = [...mine.urls];
-      if (urls.length === 1 && !win.isDestroyed() && ready.get(win.id)) show(win, urls[0]);
+      if (urls.length <= TOGETHER_MOST && !win.isDestroyed() && ready.get(win.id)) show(win, urls);
       else for (const u of urls) openInBrowser(u);
     }, TOGETHER_MS);
     return true;
@@ -320,15 +379,20 @@ function createLexisPane({ electron, fromTop, openInBrowser, openElsewhere, free
       const z = win.webContents.getZoomFactor() || 1;
       const n = (v) => Math.max(0, Math.round((Number(v) || 0) * z));
       const b = { x: n(p.x), y: n(p.y), width: n(p.width), height: n(p.height) };
-      const was = pane.view.getBounds().width;
-      pane.view.setBounds(b);
-      if (was !== b.width) letScroll(pane);
-      pane.view.setVisible(p.visible === true && b.width > 0 && b.height > 0);
+      const wider = !pane.bounds || pane.bounds.width !== b.width;
+      pane.bounds = b;
+      pane.visible = p.visible === true && b.width > 0 && b.height > 0;
+      for (const t of pane.tabs) { t.view.setBounds(b); t.view.setVisible(t === pane.at && pane.visible); }
+      if (wider) letScroll(pane);
     });
     on("pdfplus:lexis-do", (win, a, pane) => {
       const what = a && String(a.what || "");
-      if (what === "open") { show(win, pane ? "" : HOME); return; }
+      if (what === "open") { show(win, pane ? [] : [HOME]); return; }
       if (!pane) return;
+      const tab = pane.tabs.find((t) => t.id === a.tab);
+      if (what === "new-tab") { addTab(pane, HOME, true); return; }
+      if (what === "tab") { toFront(pane, tab); return; }
+      if (what === "close-tab") { closeTab(pane, tab); return; }
       const wc = pane.view.webContents;
       if (what === "back") { if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack(); }
       else if (what === "forward") { if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward(); }

@@ -130,7 +130,7 @@ contextBridge.exposeInMainWorld("pdfplusNative", {
   lexis: {
     ready: (yes) => ipcRenderer.send("pdfplus:lexis-ready", yes === true),
     place: (p) => ipcRenderer.send("pdfplus:lexis-place", { x: Number(p.x), y: Number(p.y), width: Number(p.width), height: Number(p.height), visible: p.visible === true }),
-    do: (a) => ipcRenderer.send("pdfplus:lexis-do", { what: String(a.what || ""), text: String(a.text || ""), back: a.back === true, fresh: a.fresh === true }),
+    do: (a) => ipcRenderer.send("pdfplus:lexis-do", { what: String(a.what || ""), text: String(a.text || ""), tab: Number(a.tab) || 0, back: a.back === true, fresh: a.fresh === true }),
     setting: (on) => ipcRenderer.invoke("pdfplus:lexis-setting", typeof on === "boolean" ? on : null),
     onState: (cb) => { ipcRenderer.on("pdfplus:lexis-state", (_e, s) => cb(s)); },
   },

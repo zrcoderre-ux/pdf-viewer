@@ -32,7 +32,12 @@ signed in is up to Lexis. Drag the divider to make one side wider
 (Ctrl+F), **Open in Chrome** and Close; − and + (or Ctrl and the mouse wheel, Ctrl +, Ctrl −)
 change its zoom, which is kept. A Lexis page wider than the pane scrolls
 sideways.
-Several citations opened at once (Open all) still go to Chrome, a tab each.
+
+Each citation you click takes a tab of its own over the pane, and one tab
+shows at a time; the others keep their page and place. Clicking a citation
+that is already open goes to its tab. **+** (Ctrl+T) opens a new one, Ctrl+Tab
+goes round them, and × or a middle click (Ctrl+W) closes one. Up to eight
+citations opened at once (Open all) take a tab each; more go to Chrome.
 
 **Tools → Open Lexis links beside the page** turns this off, and links open in
 Chrome again. **Tools → Lexis beside the page** opens the pane without a link.
