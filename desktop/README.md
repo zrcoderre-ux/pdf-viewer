@@ -10,8 +10,9 @@ reach:
   installed program. A new version arrives only when you install one.
 - **No network, but for updates you ask for.** PDF+ refuses every request a
   page makes that is not for its own files. Citation links open in your
-  normal browser: Westlaw and Lexis+ straight away, any other link only
-  after PDF+ asks. The one thing PDF+ itself fetches is a newer release,
+  normal browser: Westlaw straight away, any other link only
+  after PDF+ asks. **One exception, Lexis+:** a Lexis link opens in a pane
+  beside the document (below). The one thing PDF+ itself fetches is a newer release,
   and only when you click **Check for updates**.
 - **File dialogs start where you left off.** Open, Save As and Open a case
   folder start in the folder the last dialog finished in, across restarts.
@@ -20,6 +21,22 @@ reach:
 - **No permission prompts.** Files and folders you open can be saved without
   the browser asking again, and the text reader's 📷 Screenshot takes the
   PDF+ window without a screen-share prompt. A screenshot goes to Downloads.
+
+## Lexis beside the page
+
+Click a Lexis+ citation in a document and the case opens in a pane on the
+right, the document staying on the left. The first time, sign in to Lexis
+there: the pane does not share Chrome's sign-in, and how long Lexis keeps you
+signed in is up to Lexis. Drag the divider to make one side wider
+(double-click: halves). The pane's bar has Back, Forward, Reload, Find
+(Ctrl+F), **Open in Chrome** and Close; Ctrl + and Ctrl − change the text size.
+Several citations opened at once (Open all) still go to Chrome, a tab each.
+
+**Tools → Open Lexis links beside the page** turns this off, and links open in
+Chrome again. **Tools → Lexis beside the page** opens the pane without a link.
+
+The pane shows Lexis and nothing else, and has no access to your documents.
+Your Chrome extensions do not run in it.
 
 PDF+ and the web app can be installed side by side. They are separate
 programs, with separate settings, saved signatures and Recent lists.
@@ -125,6 +142,7 @@ hand. Builds on working branches are kept as their Actions run's artifact,
 | `main.js` | Electron's main process: serves the app from inside itself or from your checkout (`pdfplus://app/`), shuts off the network, locks the pages down (sandboxed, no Node, a Content-Security-Policy), sends links to the browser, reads and writes the files Windows hands over, keeps one instance running, gives the reader's screenshot its own window, checks for and installs updates when asked (electron-updater). |
 | `preload.js` | The pages' only bridge to the main process. |
 | `shim.js` | Put first into every page by `main.js`: files Windows opens become handles the shell and viewer already know how to use, links leave for the browser, and Home gets the version, the update button and the App files row. Shared files are not changed. |
+| `lexis-pane.js`, `lexis-shell.js` | The Lexis pane: the page and its rules, in the main process; its toolbar, divider and place, in the window. |
 | `assemble.mjs` | Copies the PWA's shell, `viewer/` and `pdfjs/` into `app/` (not kept in git), as `pwa/build-site.sh` does for GitHub Pages. |
 | `package.json` | Electron and electron-builder versions, pinned, and the installer's settings. |
 | `gen-icon.py`, `build/icon.png` | The icon: the web app's page with a red plus. |

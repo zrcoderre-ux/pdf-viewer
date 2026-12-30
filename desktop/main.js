@@ -14,7 +14,9 @@
 //   - NO NETWORK. Every request that is not to pdfplus://app/ (or a data: or
 //     blob: URL the page made itself) is cancelled. Links leave the app for
 //     the default browser, never load in it: Westlaw and Lexis+ straight away
-//     (citation links, Shift+Space), anything else after asking.
+//     (citation links, Shift+Space), anything else after asking. ONE
+//     EXCEPTION: a Lexis+ link opens in a pane beside the document, in a
+//     session of its own that can show nothing but Lexis (lexis-pane.js).
 //   - The pages get no Node: sandboxed, context-isolated, and the only bridge
 //     (preload.js) can read and write just the files Windows handed the app
 //     (Open with, a double-click once PDF+ is the default) — never a path the
@@ -34,7 +36,8 @@
 
 "use strict";
 
-const { app, BrowserWindow, ClipboardItem, Menu, clipboard, dialog, globalShortcut, ipcMain, powerMonitor, protocol, screen, session, shell } = require("electron");
+const electron = require("electron");
+const { app, BrowserWindow, ClipboardItem, Menu, clipboard, dialog, globalShortcut, ipcMain, powerMonitor, protocol, screen, session, shell } = electron;
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
@@ -42,12 +45,14 @@ const crypto = require("node:crypto");
 // Where a case folder is (Home's Claude button, a moved folder's launcher).
 const { placeFolder } = require("./folder-place.js");
 const { moveFolderOnDisk } = require("./folder-move.js");
+const { createLexisPane } = require("./lexis-pane.js");
 
 const SCHEME = "pdfplus";
 const HOST = "app";
 const ORIGIN = `${SCHEME}://${HOST}`;
 const APP_DIR = path.join(__dirname, "app"); // assembled by assemble.mjs
 const SHIM_PATH = "/__pdfplus/shim.js";
+const LEXIS_SHELL_PATH = "/__pdfplus/lexis-shell.js";
 const ICON = path.join(__dirname, "build", "icon.png");
 const APP_NAME = "PDF+";
 
@@ -432,6 +437,7 @@ function under(base, rel) {
 /** The file on disk for a path under pdfplus://app/, or null. */
 function fileFor(rel) {
   if (rel === SHIM_PATH) return path.join(__dirname, "shim.js");
+  if (rel === LEXIS_SHELL_PATH) return path.join(__dirname, "lexis-shell.js");
   const root = source.folder;
   if (!root) return under(APP_DIR, rel);
   if (SHELL_FILES.has(rel)) return path.join(root, "pwa", rel.slice(1));
@@ -503,7 +509,7 @@ async function serve(request) {
   };
   if (ext === ".html") {
     // shim.js goes in ahead of every script on the page.
-    const html = body.toString("utf8").replace(/<head(\s[^>]*)?>/i, (m) => `${m}\n<script src="${SHIM_PATH}"></script>`);
+    const html = body.toString("utf8").replace(/<head(\s[^>]*)?>/i, (m) => `${m}\n<script src="${SHIM_PATH}"></script>${rel === "/index.html" ? `\n<script src="${LEXIS_SHELL_PATH}"></script>` : ""}`);
     return new Response(html, { headers });
   }
   return new Response(body, { headers });
@@ -549,6 +555,29 @@ function toolWindowTitle(win) {
   });
 }
 
+// ---- The Lexis pane (lexis-pane.js) ------------------------------------------
+
+const lexisPane = createLexisPane({
+  electron,
+  // The shell's own frame alone: no tab's page has any call to move the pane.
+  fromTop: (event) => fromApp(event) && event.senderFrame === event.sender.mainFrame,
+  openInBrowser: (url) => { shell.openExternal(url).catch(() => {}); },
+  openElsewhere: (url, win) => { openExternal(url, win).catch(() => {}); },
+  freeName: (dir, name) => freeName(dir, name),
+  setting: {
+    get: () => settings.lexisPane !== false,
+    set: (on) => { settings.lexisPane = on; try { saveSettings(); } catch { /* kept for this run */ } },
+  },
+});
+/** The document window a link's pane belongs in, or null: the pickers that
+ *  stand over other programs (Text blocks, Motion guide, Leftover check) have
+ *  none, and their links go to the browser as before. */
+function lexisWindow(win) {
+  if (!win || win.isDestroyed() || win === blocksWin || win === guideWin || win === checkWin) return null;
+  if (!isToolWindowUrl(win.webContents.getURL())) return win;
+  return lastWindow && !lastWindow.isDestroyed() ? lastWindow : null;
+}
+
 /** A link the page wants opened: in the default browser, if it is a web or
  *  mail link at all, and after asking unless it goes to Westlaw or Lexis+;
  *  a pdf-linker: link to PDF-Linker. */
@@ -558,6 +587,9 @@ async function openExternal(raw, win) {
   if (!["https:", "http:", "mailto:", ...APP_SCHEMES].includes(u.protocol)) return false;
   const trusted = APP_SCHEMES.includes(u.protocol)
     || (u.protocol === "https:" && TRUSTED_LINK_HOSTS.some((re) => re.test(u.hostname)));
+  // A Lexis link from a document opens beside it (lexis-pane.js); from a case
+  // tool's own window, beside the document that window belongs to.
+  if (trusted && lexisPane.take(u.href, lexisWindow(win))) return true;
   if (!trusted) {
     const opts = {
       type: "question",
@@ -1191,7 +1223,7 @@ let blocksKeyWorks = false;
 
 /** Every window but the picker: the ones a document can be opened in. */
 function documentWindows() {
-  return BrowserWindow.getAllWindows().filter((w) => w !== blocksWin && w !== checkWin && w !== guideWin && !w.isDestroyed());
+  return BrowserWindow.getAllWindows().filter((w) => w !== blocksWin && w !== checkWin && w !== guideWin && !w.isDestroyed() && !lexisPane.owns(w.webContents));
 }
 
 function openBlocks(skeletons = false, find = "") {
@@ -1590,7 +1622,8 @@ function start() {
     }
   });
 
-  app.on("web-contents-created", (_e, contents) => guardContents(contents));
+  // The Lexis pane's page keeps rules of its own (lexis-pane.js, guard).
+  app.on("web-contents-created", (_e, contents) => { if (!lexisPane.owns(contents)) guardContents(contents); });
   app.on("window-all-closed", () => app.quit());
   // The Leftover check and Motion guide windows go with the last document window.
   app.on("browser-window-created", (_e, w) => w.on("closed", () => {
@@ -1613,6 +1646,7 @@ function start() {
     registerCheckIpc();
     applyCheckKey();
     registerGuideIpc();
+    lexisPane.registerIpc();
     applyGuideKey();
     const first = filesFromArgv(process.argv, process.cwd());
     for (const p of first) grant(p);

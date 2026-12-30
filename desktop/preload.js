@@ -121,6 +121,16 @@ contextBridge.exposeInMainWorld("pdfplusNative", {
   checkCopy: (t) => ipcRenderer.invoke("pdfplus:check-copy", String(t || "")),
   checkSettings: () => ipcRenderer.invoke("pdfplus:check-settings"),
   checkSet: (p) => ipcRenderer.invoke("pdfplus:check-set", p && typeof p.keyOn === "boolean" ? { keyOn: p.keyOn } : {}),
+  // The Lexis pane (lexis-pane.js), for the shell's half of it
+  // (lexis-shell.js): where the page goes, its toolbar's buttons, and whether
+  // Lexis links open in it. No address is ever passed from here.
+  lexis: {
+    ready: (yes) => ipcRenderer.send("pdfplus:lexis-ready", yes === true),
+    place: (p) => ipcRenderer.send("pdfplus:lexis-place", { x: Number(p.x), y: Number(p.y), width: Number(p.width), height: Number(p.height), visible: p.visible === true }),
+    do: (a) => ipcRenderer.send("pdfplus:lexis-do", { what: String(a.what || ""), text: String(a.text || ""), back: a.back === true, fresh: a.fresh === true }),
+    setting: (on) => ipcRenderer.invoke("pdfplus:lexis-setting", typeof on === "boolean" ? on : null),
+    onState: (cb) => { ipcRenderer.on("pdfplus:lexis-state", (_e, s) => cb(s)); },
+  },
   onOpenFiles: (cb) => {
     ipcRenderer.on("pdfplus:open-files", (_e, files) => cb(files));
     ipcRenderer.send("pdfplus:open-files-ready");

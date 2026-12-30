@@ -19,6 +19,7 @@ on:
       - "pdfjs/**"
       - "citation-site-rules.js"
       - "test-desktop.mjs"
+      - "test-lexis-pane.mjs"
       - ".github/workflows/build-desktop.yml"
   workflow_dispatch:
   workflow_call:
@@ -79,6 +80,7 @@ jobs:
         run: |
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/pw/node_modules/playwright/index.mjs"
           node test-desktop.mjs
+          node test-lexis-pane.mjs
 
   build-windows:
     needs: test

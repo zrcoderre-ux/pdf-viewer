@@ -73,7 +73,8 @@ with no dialog, as Chrome does.
 
 ## Links
 
-A link never loads inside the app. Three paths lead to `openExternal`, which
+A link never loads inside the app, but for a Lexis+ link, which opens in a
+pane of its own beside the document (`Design Notes/Lexis pane.md`). Three paths lead to `openExternal`, which
 opens `http`, `https` and `mailto` links in the default browser, at once for
 `TRUSTED_LINK_HOSTS` (Westlaw, Lexis) and after a question for anything else,
 and hands PDF-Linker's `pdf-linker:` link (the text reader's Re-run

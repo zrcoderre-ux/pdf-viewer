@@ -1,0 +1,219 @@
+// PDF+ — the Lexis pane's half in the window: its toolbar, its divider, and
+// the place the Lexis page is laid over (lexis-pane.js, in the main process,
+// holds the page). main.js puts this script into the shell alone (index.html).
+//
+// THE PAGE LIES OVER THIS ONE. A WebContentsView is drawn above everything
+// here, whatever its z-index, so whatever the shell shows in that place (the
+// Tools menu, the update card, a question) would stand behind it unseen.
+// `place` looks several times a second at what is on top there and, where
+// something of the shell's is, puts the Lexis page out of sight until it goes.
+(() => {
+  "use strict";
+  const n = window.pdfplusNative;
+  if (!n || !n.lexis) return;
+  const L = n.lexis;
+  const AT_KEY = "pdfplusLexisAt";           // the pane's share of the window
+  const LEAST = 0.2, MOST = 0.75;
+  const LOOK_MS = 120;
+  const clamp = (v) => Math.min(MOST, Math.max(LEAST, Number.isFinite(v) ? v : 0.5));
+  let at = 0.5;
+  try { at = clamp(parseFloat(localStorage.getItem(AT_KEY))); } catch { /* halves */ }
+
+  const SVG = (d) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICONS = {
+    back: SVG('<path d="m15 18-6-6 6-6"/>'),
+    forward: SVG('<path d="m9 18 6-6-6-6"/>'),
+    reload: SVG('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'),
+    find: SVG('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
+    browser: SVG('<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'),
+    close: SVG('<path d="M18 6 6 18M6 6l12 12"/>'),
+  };
+  const CSS = `
+    body.lexis-on #tab-views { right: calc(var(--lexis-w, 50vw) + 8px); }
+    #lexis-pane { position: absolute; top: var(--tabstrip-h); right: 0; bottom: 0; width: var(--lexis-w, 50vw); display: flex; flex-direction: column; background: var(--c-page); border-left: 1px solid var(--c-border); }
+    #lexis-pane[hidden], #lexis-split[hidden] { display: none; }
+    #lexis-split { position: absolute; top: var(--tabstrip-h); bottom: 0; right: var(--lexis-w, 50vw); width: 8px; cursor: col-resize; touch-action: none; background: var(--c-app); }
+    #lexis-split:hover, .lexis-dragging #lexis-split { background: var(--c-accent); }
+    .lexis-dragging iframe { pointer-events: none !important; }
+    .lx-bar { flex: none; display: flex; align-items: center; gap: 2px; height: 38px; padding: 0 6px; background: var(--c-app); border-bottom: 1px solid var(--c-border); color: var(--c-text); font-size: 12.5px; }
+    .lx-bar button { flex: none; height: 28px; min-width: 28px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+    .lx-bar button:hover:not(:disabled), .lx-bar button:focus-visible { background: color-mix(in srgb, var(--c-text) 12%, transparent); outline: none; }
+    .lx-bar button:disabled { opacity: .35; cursor: default; }
+    .lx-title { flex: 1; min-width: 0; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text-2); }
+    .lx-find { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
+    .lx-find[hidden] { display: none; }
+    .lx-find input { flex: 1; min-width: 40px; height: 26px; padding: 0 8px; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-page); color: inherit; font: inherit; }
+    .lx-find span { flex: none; color: var(--c-text-2); font-variant-numeric: tabular-nums; }
+    .lx-hole { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; color: var(--c-text-2); font-size: 13px; }
+    @media (max-width: 1100px) { .lx-bar .lx-word { display: none; } }
+  `;
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    return e;
+  }
+
+  function start() {
+    const style = el("style");
+    style.textContent = CSS;
+    document.head.appendChild(style);
+
+    const pane = el("section");
+    pane.id = "lexis-pane";
+    pane.hidden = true;
+    pane.setAttribute("aria-label", "Lexis");
+    const bar = el("div", "lx-bar");
+    const btn = (what, title, word) => {
+      const b = el("button");
+      b.type = "button";
+      b.title = title;
+      b.setAttribute("aria-label", title);
+      b.dataset.lexis = what;
+      b.innerHTML = ICONS[what];
+      if (word) b.appendChild(el("span", "lx-word", word));
+      b.addEventListener("click", () => (what === "find" ? openFind() : L.do({ what })));
+      return b;
+    };
+    const back = btn("back", "Back (Alt+Left)"), forward = btn("forward", "Forward (Alt+Right)");
+    const title = el("span", "lx-title");
+    title.setAttribute("role", "status");
+    const find = el("form", "lx-find");
+    find.hidden = true;
+    const findBox = el("input");
+    findBox.type = "text";
+    findBox.placeholder = "Find on this Lexis page";
+    findBox.setAttribute("aria-label", findBox.placeholder);
+    const findCount = el("span");
+    find.append(findBox, findCount);
+    bar.append(back, forward, btn("reload", "Reload (F5)"), title, find,
+      btn("find", "Find on this page (Ctrl+F)"),
+      btn("browser", "Open this page in Chrome", "Open in Chrome"),
+      btn("close", "Close Lexis"));
+    const hole = el("div", "lx-hole");
+    pane.append(bar, hole);
+    const split = el("div");
+    split.id = "lexis-split";
+    split.hidden = true;
+    split.title = "Drag to make one side wider; double-click to halve";
+    document.body.append(split, pane);
+
+    let open = false, state = {}, dragging = false, sent = "";
+
+    // ── the setting, and the pane without a link, in the strip's Tools menu ──
+    const menu = document.getElementById("strip-tools-menu");
+    if (menu) {
+      const item = el("button", "link-btn");
+      item.innerHTML = SVG('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M15 9h3M15 13h3"/>');
+      item.appendChild(el("span", "", "Lexis beside the page"));
+      item.id = "lexis-open";
+      item.setAttribute("role", "menuitem");
+      item.title = "Open Lexis+ in a pane beside the document";
+      item.addEventListener("click", () => L.do({ what: "open" }));
+      const row = el("label", "stm-check");
+      row.title = "On: a Lexis link in a document opens beside it, in PDF+. Off: it opens in Chrome";
+      const box = el("input");
+      box.type = "checkbox";
+      box.id = "lexis-links";
+      row.append(box, " Open Lexis links beside the page");
+      row.addEventListener("click", (e) => e.stopPropagation()); // ticking leaves the menu open
+      box.addEventListener("change", async () => { box.checked = (await L.setting(box.checked)) !== false; });
+      L.setting().then((on) => { box.checked = on !== false; }).catch(() => {});
+      menu.append(item, row);
+    }
+
+    // ── where the page goes ──
+    const shownHere = () => open && !document.body.classList.contains("home-open");
+    function covered(r) {
+      for (const fx of [0.02, 0.25, 0.5, 0.75, 0.98]) for (const fy of [0.01, 0.1, 0.3, 0.5, 0.75, 0.99]) {
+        const t = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+        if (t && !pane.contains(t)) return true;
+      }
+      return false;
+    }
+    function place() {
+      const on = shownHere();
+      if (pane.hidden === on) {
+        pane.hidden = split.hidden = !on;
+        document.body.classList.toggle("lexis-on", on);
+      }
+      const r = hole.getBoundingClientRect();
+      const visible = on && !dragging && !state.error && !covered(r);
+      const p = { x: r.left, y: r.top, width: r.width, height: r.height, visible };
+      const key = JSON.stringify(p);
+      if (key === sent) return;
+      sent = key;
+      L.place(p);
+    }
+    const layOut = () => { document.documentElement.style.setProperty("--lexis-w", `${(at * 100).toFixed(2)}vw`); place(); };
+    layOut();
+    setInterval(() => { if (open) place(); }, LOOK_MS);
+    window.addEventListener("resize", place);
+
+    // The pane belongs to the documents: on Home it is put away, and a Lexis
+    // link then goes to the browser rather than to a pane nobody sees.
+    const tellReady = () => {
+      const home = document.body.classList.contains("home-open");
+      L.ready(!home);
+      const item = document.getElementById("lexis-open");
+      if (item) item.hidden = home;
+      place();
+    };
+    new MutationObserver(tellReady).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    tellReady();
+
+    split.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      split.setPointerCapture(e.pointerId);
+      dragging = true;
+      document.body.classList.add("lexis-dragging");
+      const move = (ev) => { at = clamp((innerWidth - ev.clientX) / (innerWidth || 1)); layOut(); };
+      const done = () => {
+        dragging = false;
+        document.body.classList.remove("lexis-dragging");
+        for (const [k, f] of [["pointermove", move], ["pointerup", done], ["pointercancel", done]]) split.removeEventListener(k, f);
+        try { localStorage.setItem(AT_KEY, String(at)); } catch { /* not kept */ }
+        place();
+      };
+      split.addEventListener("pointermove", move);
+      split.addEventListener("pointerup", done);
+      split.addEventListener("pointercancel", done);
+    });
+    split.addEventListener("dblclick", () => { at = 0.5; try { localStorage.setItem(AT_KEY, "0.5"); } catch { /* not kept */ } layOut(); });
+
+    // ── find ──
+    let asked = "";
+    function openFind() { find.hidden = false; title.hidden = true; findBox.focus(); findBox.select(); }
+    function shutFind() { find.hidden = true; title.hidden = false; findCount.textContent = ""; asked = ""; L.do({ what: "find", text: "" }); }
+    function doFind(backward) {
+      const text = findBox.value.trim();
+      if (!text) { findCount.textContent = ""; L.do({ what: "find", text: "" }); return; }
+      L.do({ what: "find", text, back: backward, fresh: text !== asked });
+      asked = text;
+    }
+    find.addEventListener("submit", (e) => e.preventDefault());
+    findBox.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") { e.preventDefault(); doFind(e.shiftKey); }
+      else if (e.key === "Escape") { e.preventDefault(); shutFind(); }
+    });
+
+    L.onState((s) => {
+      if (!s.open) { open = false; state = {}; if (!find.hidden) shutFind(); place(); return; }
+      open = true;
+      state = s;
+      back.disabled = !s.back;
+      forward.disabled = !s.forward;
+      title.textContent = s.note || (s.loading ? "Loading Lexis…" : s.title || "Lexis");
+      title.title = s.note || s.title || "";
+      hole.textContent = s.error || "Lexis is behind what is open here. It comes back when that closes.";
+      if (s.find) openFind();
+      if (s.found) findCount.textContent = s.found.of ? `${s.found.at} of ${s.found.of}` : "None";
+      place();
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
+  else start();
+})();
