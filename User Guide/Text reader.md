@@ -2333,6 +2333,13 @@ app, which routes it to the reader tab.
   taken out, a line moved — is kept exactly as you typed it, and the layout
   never touches it again. A line already where the PDF has it is left alone,
   so a page that matches its PDF looks the same when you press the button.
+  **A page you typed out that is a court form comes out on the form.** Where
+  PDF-Linker's library has the form's blank, its next run writes the page on
+  that blank, with its boxes and lines, filled from your text; anything you
+  typed that has no place on the form is listed under it. Your text is kept
+  as you typed it. **↺ Show my text**, in the page's label, has the next run
+  write your text instead, and **↺ Show the UD-100 form** goes back. A second
+  click before the run withdraws it.
   Only the start of a line (its indent) and a column the PDF sets well apart
   are moved; the spaces between words are left as you have them.
   **⊞ Column box** (in the tools rail) keeps two columns apart on a ✓ Use my

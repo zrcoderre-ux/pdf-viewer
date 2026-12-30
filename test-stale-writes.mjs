@@ -578,6 +578,36 @@ async function run() {
       check("no page errors", r.log.errors, []);
       await r.close();
     }
+
+    // ── 11. a transcribed court form: on its blank, or as typed ──────────────
+    console.log("11. ↺ Show my text on a transcribed page PDF-Linker wrote on its form's blank");
+    {
+      const r = await newReader();
+      const p = r.page;
+      const DIR = "Original Text (real names - do not share)";
+      const said = (note) => `====== Page 1 — NOTE: TEXT CORRECTED by hand in the text reader; this page's text is the operator's transcription, kept by PDF-Linker and used on every run; ${note} ======\n` + A.split("\n").slice(1).join("\n");
+      const btn = () => p.evaluate(() => { const b = document.querySelector('.tpage[data-index="0"] > .page-label .form-page'); return { hidden: b.hidden, on: b.classList.contains("on"), text: b.textContent }; });
+      const press = async () => { await p.evaluate(() => document.querySelector('.tpage[data-index="0"] > .page-label .form-page').click()); await p.waitForTimeout(500); };
+      const choices = async () => JSON.parse((await readFile(p, `${DIR}/Form Page Choices.json`)) || '{"pages":null}').pages;
+      const reopen = async () => { await p.evaluate(async () => { await window.__textReaderAdoptFolder(window.__case); await window.__textReaderOpenDoc("A Complaint.txt"); }); await p.waitForTimeout(1200); };
+      truthy("a page that is no transcribed form: no button", (await btn()).hidden);
+      await p.evaluate((d) => window.__case.getDirectoryHandle(d, { create: true }), DIR);
+      await writeFile(p, `${DIR}/Edited Pages.json`, JSON.stringify({ pages: [{ pdf: "Real Complaint.pdf", page: 1, export: "A Complaint.txt", lines: ["x"] }] }));
+      await writeFile(p, "Text Files/A Complaint.txt", said("LAID ON ITS FORM'S BLANK (UD-100): the printed words are the blank form's and what was filled in is from that transcription"));
+      await reopen();
+      check("on its blank: the button", await btn(), { hidden: false, on: false, text: "↺ Show my text" });
+      await press();
+      check("pressed: the choice is on file, by the PDF", [(await btn()).on, await choices()], [true, [{ pdf: "Real Complaint.pdf", page: 1, show: "mine" }]]);
+      await reopen();
+      check("the folder read again, the run not yet: it stands", (await btn()).on, true);
+      await writeFile(p, "Text Files/A Complaint.txt", said("NOT LAID ON ITS FORM'S BLANK, by your choice (UD-100)"));
+      await reopen();
+      check("after the run: the way back", await btn(), { hidden: false, on: false, text: "↺ Show the UD-100 form" });
+      await press();
+      check("pressed: the choice taken out", [(await btn()).on, await choices()], [true, []]);
+      check("no page errors", r.log.errors, []);
+      await r.close();
+    }
   } finally {
     await browser.close();
     srv.stop();
