@@ -98,5 +98,25 @@ console.log("8. an exhibit's own paragraphs");
   check("with no page: the exhibit's, or its cover where two pages of it number that, never the declaration's", [at("(Marsh Decl., Ex. A.) (Id., ¶ 4.)", 1), at("(Marsh Decl., Ex. A.) (Id., ¶ 3.)", 1)], [[8, true], [2, false]]);
 }
 
+console.log("9. an exhibit with no cover sheet read, by the PDF's bookmarks");
+{ const T = ["Exhibit A", "EXHIBIT 12", "Ex. 3 - Lease Agreement", "Exh. B: What the roof is", "Exhibit “C” Lease", "Exhibit A (Lease)", "Plaintiff's Exhibit 4"];
+  check("titles that name one", T.map(R.markedExhibit), ["A", "12", "3", "B", "C", "A", "4"]);
+  check("titles that do not", ["Exhibit A Is Inadmissible Hearsay", "Exhibits A-C", "Exhibit A - C", "Exhibit to the Declaration", "Ex Parte Application", "Example", "Declaration", "Exhibit A and B"].map(R.markedExhibit), Array(8).fill(null));
+  const outline = [[1, "Declaration", 0], [1, "Exhibit A - Lease", 2], [2, "Exhibit A, p. 2", 3], [2, "Rent", 4], [1, "Exhibit B", 6], [1, "Proof of Service", 9]];
+  const files = { "Marsh Decl.pdf": { pages: 10, printed: [], paragraphs: [], exhibits: {}, outline }, "Motion.pdf": { pages: 5, exhibits: {}, outline: [[1, "Exhibit B Is Hearsay", 2]] } };
+  const own = { "Marsh Decl.pdf": { ...files["Marsh Decl.pdf"], sparse: [2] } };
+  const at = (s, f = files, o = own) => { const p = R.place(R.findRecordCites(s)[0], { files: f }, {}, "Motion.pdf", o); return p && [p.file, p.page, p.exact, !!p.unsure]; };
+  check("a declaration's exhibit, and its pages with and without a cover sheet", [at("Marsh Decl., Ex. A"), at("Marsh Decl., Ex. A, p. 2"), at("Marsh Decl., Ex. B, p. 2")], [["Marsh Decl.pdf", 2, true, false], ["Marsh Decl.pdf", 4, true, false], ["Marsh Decl.pdf", 7, true, false]]);
+  check("a page past its end is not guessed", at("Marsh Decl., Ex. B, p. 4"), ["Marsh Decl.pdf", 6, false, false]);
+  check("a bare exhibit", at("Ex. B"), ["Marsh Decl.pdf", 6, true, false]);
+  check("PDF+'s reading is asked before a page is settled", at("Marsh Decl., Ex. B, p. 2", files, {})[3], true);
+  const listed = { ...files, "Marsh Decl.pdf": { ...files["Marsh Decl.pdf"], exhibits: { A: [1] } } };
+  check("a cover sheet read comes first", at("Marsh Decl., Ex. A", listed), ["Marsh Decl.pdf", 1, true, false]);
+  const twice = { ...files, "Marsh Decl.pdf": { ...files["Marsh Decl.pdf"], outline: [[1, "Exhibit A", 2], [1, "Exhibit A", 5]] } };
+  check("two bookmarks of one name: neither", at("Ex. A", twice, {}), null);
+  const later = { ...files, "Marsh Decl.pdf": { ...files["Marsh Decl.pdf"], outline: [] } };
+  check("a bookmark added since the list was written", at("Marsh Decl., Ex. A", later), ["Marsh Decl.pdf", 2, true, false]);
+}
+
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

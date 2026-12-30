@@ -413,6 +413,39 @@ export function paraPage(info, rng, n, exhibit = null) {
   const on = (info.paragraphs || []).filter(([p, low]) => p >= lo && p <= hi && low <= n && tops.has(p) && tops.get(p) >= n);
   return on.length === 1 ? { page: on[0][0], sure: true } : { page: null, sure: false };
 }
+const MARK_RE = /^\W*(?:(?:plaintiff|defendant|petitioner|respondent)\S{0,3}\s+)?(?:exhibit|exh?\b\.?)\s*(?:no\.?\s*)?["“”'‘’(]*(\d{1,3}|[A-Za-z]{1,2})(?![A-Za-z0-9'’])["“”'‘’)]*\s*(.*)$/i;
+/** The exhibit a bookmark's title says starts at its page ("Exhibit A", "Ex. 3 - Lease"), or null. A heading about one ("Exhibit A Is Hearsay") says none. */
+export function markedExhibit(title) {
+  const m = MARK_RE.exec(squash(title));
+  if (!m) return null;
+  const [, ident, rest] = m;
+  if (/^[a-z]/.test(ident)) return null; // "Exhibit to the …"
+  // "Exhibit A: …" is a label; run on without a mark it may be a sentence, and
+  // a list or a range names no one page.
+  if (rest && !/^[-–—:.|]\s/.test(rest) && (SENTENCE_RE.test(rest) || (ident.length === 2 && !/\d/.test(ident)))) return null;
+  if (/^(?:[-–—,&]|and|to|through)\s*(?:\d{1,3}|[A-Z]{1,2})(?![A-Za-z0-9])/.test(rest)) return null;
+  return ident.toUpperCase();
+}
+/**
+ * The pages of `exhibit` by the PDF's bookmarks, inside `lo`–`hi`: [first,
+ * last], or null where no one bookmark names it there. It ends before the
+ * next bookmark of its level or above, or the next exhibit's start.
+ */
+export function bookmarkRange(info, exhibit, lo, hi) {
+  const outline = (info && info.outline) || [];
+  const at = outline.map(([lvl, title, page], i) => ({ lvl, page, i, id: markedExhibit(title) })).filter((e) => e.id != null && e.page >= lo && e.page <= hi);
+  let mine = at.filter((e) => e.id === String(exhibit));
+  const top = Math.min(...mine.map((e) => e.lvl));
+  mine = mine.filter((e) => e.lvl === top); // its pages, bookmarked under it
+  if (new Set(mine.map((e) => e.page)).size !== 1) return null;
+  const { page: start, i } = mine[0];
+  let end = hi;
+  const next = outline.slice(i + 1).find(([lvl, , page]) => lvl <= top && page > start);
+  if (next) end = Math.min(end, next[2] - 1);
+  for (const e of at) if (e.id !== String(exhibit) && e.page > start) end = Math.min(end, e.page - 1);
+  for (const ps of Object.values(info.exhibits || {})) for (const p of ps) if (p > start) end = Math.min(end, p - 1);
+  return [start, Math.max(start, end)];
+}
 /**
  * Where `cite` (of the PDF `citing`) goes: { file, page (0-based), exact, how
  * ("match", "auto") }, or null where its source is not known. `exact` false:
@@ -426,6 +459,20 @@ export function place(cite, store, matches, citing, own = {}) {
   const files = (store && store.files) || {};
   const land = (file, rng, how) => {
     const info = files[file];
+    // No cover sheet was read for the exhibit: the PDF's bookmarks (the owner,
+    // 2026-12-30: "if the source pdf has bookmarks, it can try to match the
+    // bookmark as a fallback"), as listed, or as they are now.
+    if (cite.exhibit != null && !rng.exhibit) {
+      const lo = rng.start || 0, hi = rng.end == null ? info.pages - 1 : rng.end;
+      const at = !exhibitRange(info, cite.exhibit, lo, hi) && (bookmarkRange(info, cite.exhibit, lo, hi) || bookmarkRange(own[file], cite.exhibit, lo, hi));
+      if (at) {
+        // Its first page is a cover sheet where next to nothing was read on
+        // it, else "p. 1" is that page itself.
+        const cover = !own[file] || (own[file].sparse || []).includes(at[0]);
+        const got = land(file, { ...rng, start: at[0], end: at[1], exhibit: true, cover }, how);
+        return own[file] || cite.kind === "exhibit" ? got : { ...got, unsure: true };
+      }
+    }
     // Not found: where the exhibit starts, else the source.
     const begin = () => {
       const at = cite.exhibit != null && !rng.exhibit && [info, own[file]].map((i) => i && exhibitRange(i, cite.exhibit, rng.start || 0, rng.end == null ? i.pages - 1 : rng.end)).find(Boolean);
@@ -472,6 +519,8 @@ export function place(cite, store, matches, citing, own = {}) {
     return all.exact || all.unsure ? all : at;
   }
   const holders = (but) => Object.keys(files).filter((f) => !but.includes(f) && has(files[f].exhibits || {}, String(cite.exhibit)));
+  const marked = (f) => !!files[f] && !!bookmarkRange(files[f], cite.exhibit, 0, files[f].pages - 1);
+  const markers = (but) => Object.keys(files).filter((f) => !but.includes(f) && marked(f));
   const whole = (file) => ({ start: 0, end: files[file].pages - 1, numbering: "auto" });
   if (cite.key === "ex") {
     if (cite.exhibit == null) return null;
@@ -479,6 +528,11 @@ export function place(cite, store, matches, citing, own = {}) {
     if (got.length === 1) return land(got[0], whole(got[0]), "auto");
     // None apart, and the brief's own PDF carries it behind the brief.
     if (!got.length && files[citing] && has(files[citing].exhibits || {}, String(cite.exhibit))) return land(citing, whole(citing), "auto");
+    // No cover sheet anywhere: the one PDF bookmarked with it, the same way.
+    if (got.length) return null;
+    const by = markers([citing]);
+    if (by.length === 1) return land(by[0], whole(by[0]), "auto");
+    if (!by.length && marked(citing)) return land(citing, whole(citing), "auto");
     return null;
   }
   const src = autoRange(cite.key, files);
@@ -486,7 +540,8 @@ export function place(cite, store, matches, citing, own = {}) {
   const at = land(src.file, src.rng, "auto");
   if (at.exact || cite.exhibit == null) return at;
   // The declaration holds no such exhibit: exhibits filed apart.
-  const apart = holders([citing, src.file]);
+  let apart = holders([citing, src.file]);
+  if (!apart.length) apart = markers([citing, src.file]);
   if (apart.length === 1) { const other = land(apart[0], whole(apart[0]), "auto"); if (other.exact) return other; }
   return at;
 }
