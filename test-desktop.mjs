@@ -826,7 +826,7 @@ try {
   }
 
   // ── 12. updates ───────────────────────────────────────────────────────────
-  console.log("12. Home's Check for updates: up to date, then a newer release shown, downloaded, and the restart to install it counted down and cancelled");
+  console.log("12. Home's Check for updates: up to date, then a newer release shown, downloaded, and installed at once with nothing unsaved");
   {
     await win.evaluate(() => document.getElementById("home-tab").click());
     await until(() => win.evaluate(() => !document.getElementById("dropzone").hidden));
@@ -850,19 +850,26 @@ try {
       notes: "- Screenshot in the text reader\n- A second change",
     });
     check("…and nothing downloaded yet", served.filter((n) => !/\.yml$/.test(n)), []);
-    await win.evaluate(() => document.querySelector(".pdfplus-about .pa-get").click());
-    // Downloaded, the restart is counted down; the button cancels it (or this
-    // test's PDF+ would close to install).
-    const counting = await until(() => win.evaluate(() => {
+    // The install itself is stood in for: it would close this PDF+.
+    await app.evaluate(({ app, dialog }) => {
+      globalThis.__installs = [];
+      globalThis.__updateAsked = 0;
+      globalThis.__updateAnswer = 1; // Cancel
+      const req = process.getBuiltinModule("module").createRequire(app.getAppPath() + "/package.json");
+      req("electron-updater").autoUpdater.quitAndInstall = (...a) => { globalThis.__installs.push(a); };
+      dialog.showMessageBox = async () => { globalThis.__updateAsked++; return { response: globalThis.__updateAnswer }; };
+    });
+    await win.evaluate(() => {
       const b = document.querySelector(".pdfplus-about .pa-get");
-      const t = b.textContent + document.querySelector(".pdfplus-about .pa-hint").textContent;
-      if (/^Restarting in \d s — Cancel$/.test(b.textContent)) { b.click(); return "counting"; }
-      return /failed/.test(t) && document.querySelector(".pdfplus-about .pa-hint").textContent;
-    }), 30000);
-    check("downloaded and checked: the restart counted down on the button", counting, "counting");
-    check("…a click cancels it, and the button offers the restart", await win.evaluate(() => document.querySelector(".pdfplus-about .pa-get").textContent), "Restart and install");
-    await sleep(6000);
-    truthy("…and PDF+ stays open past the count", await win.evaluate(() => document.querySelector(".pdfplus-about .pa-get").textContent === "Restart and install"));
+      window.__said = [];
+      new MutationObserver(() => window.__said.push(b.textContent)).observe(b, { childList: true, characterData: true, subtree: true });
+      b.click();
+    });
+    check("one click: downloaded, checked, and PDF+ closed to install it and open again", await until(() => app.evaluate(() => globalThis.__installs.length && globalThis.__installs), 30000), [[true, true]]);
+    const said = await win.evaluate(() => window.__said.filter((t) => !/^Downloading…/.test(t)));
+    check("…with no count and no second click in between", said, ["Installing…"]);
+    check("…and nothing asked, since nothing is unsaved", await app.evaluate(() => globalThis.__updateAsked), 0);
+    check("…the button back where the installer did not start", await until(() => win.evaluate(() => { const t = document.querySelector(".pdfplus-about .pa-get").textContent; return t === "Restart and install" && t; }), 12000), "Restart and install");
     truthy("…the installer was fetched", served.some((n) => /^PDFPlus-.*9\.9\.9/.test(n)));
     await win.evaluate(() => document.getElementById("home-tab").click()); // back to the documents
   }
@@ -893,6 +900,21 @@ try {
     const box = await app.evaluate(() => globalThis.__unloadSaid || {});
     truthy("…naming the document", /changes that are not saved:/.test(box.message) && /•  .*Exhibit B/.test(box.detail), JSON.stringify(box));
     check("…and Cancel kept the window open", await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1);
+
+    // The update downloaded in 12: asked about before the installer starts,
+    // which it would do before any window is asked to close.
+    const button = () => win.evaluate(() => document.querySelector(".pdfplus-about .pa-get").textContent);
+    const press = () => win.evaluate(() => document.querySelector(".pdfplus-about .pa-get").click());
+    await app.evaluate(() => { globalThis.__installs = []; });
+    await press();
+    await until(() => app.evaluate(() => globalThis.__updateAsked === 1));
+    check("Restart and install over unsaved changes: asked, and Cancel gives the button back", await until(async () => (await button()) === "Restart and install"), true);
+    await sleep(500);
+    check("…with nothing installed", await app.evaluate(() => globalThis.__installs), []);
+    await app.evaluate(() => { globalThis.__updateAnswer = 0; }); // Restart without saving
+    await press();
+    check("…and Restart without saving installs it", await until(() => app.evaluate(() => globalThis.__installs.length && globalThis.__installs)), [[true, true]]);
+    check("…asked once each time", await app.evaluate(() => globalThis.__updateAsked), 2);
   }
 
   // ── 14. app files from a folder ───────────────────────────────────────────

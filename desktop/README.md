@@ -60,11 +60,10 @@ app files). Nothing is
 asked of GitHub until you click it. When a newer release exists, Home shows
 its version and what changed, and **Download and install** fetches it. The
 installer is checked against the SHA-512 published with the release before
-it runs. Once it is downloaded the button counts down, **Restarting in 5 s —
-Cancel**, and then closes PDF+ (asking first about any document with unsaved
-changes), installs the update and opens PDF+ again. Click the button during
-the count to wait: it then reads **Restart and install**, and if you keep
-PDF+ open the update installs the next time it closes.
+it runs. Once it is downloaded PDF+ closes at once, installs the update and
+opens again. If a document has unsaved changes it asks first: **Cancel**
+keeps PDF+ open with nothing lost, the button then reads **Restart and
+install**, and the update otherwise installs the next time PDF+ closes.
 
 The button reads this repository's newest release, through GitHub's own
 "latest release" link, so it works only while the repository is public. A

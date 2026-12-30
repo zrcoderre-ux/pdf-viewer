@@ -276,7 +276,15 @@ The installer's file name has no spaces or `+`
 
 `autoInstallOnAppQuit` stays on: a downloaded update that was not installed
 at once (Cancel on the unsaved-changes question) installs when PDF+ next
-closes. `PDFPLUS_UPDATE_CONFIG` points the updater at another
+closes. The restart follows the download at once (the owner, 2026-12-30; a
+five-second count on the button came first until then), and unsaved changes
+are asked about once for every window by `pdfplus:update-install`, before
+`quitAndInstall`: electron-updater starts the installer first and closes the
+windows after, so a Cancel on a window's own close question could not stop
+it. `installingUpdate` keeps that question from coming again as the windows
+close. `anythingUnsaved` looks into frames inside a tab too, since the
+reader's flag leaves out a PDF open in its PDF mode.
+`PDFPLUS_UPDATE_CONFIG` points the updater at another
 `app-update.yml` (tests; the unpackaged app has none and says so). The
 Linux updater wants an AppImage, so the test hands it a stand-in path in
 `APPIMAGE`; Windows CI runs the real Windows updater against the test's
@@ -322,7 +330,8 @@ bridge refusing a file it was not given; no network; links; a handle sent by
 `postMessage`; a tab moved to a new window and saved there; OCR under the
 CSP; the reader's screenshot in Downloads (and a camera still refused); the
 update button against a local stand-in for the releases (up to date, then a
-newer release shown with its notes and downloaded, never installed); the
+newer release shown with its notes, downloaded and the install, stood in for,
+asked about only over unsaved changes); the
 unsaved-changes question on close; file dialogs starting where the last one
 finished, in every tab and after a restart; and app files from a copy of the
 repository (a wrong folder refused, Restart held over unsaved work, the

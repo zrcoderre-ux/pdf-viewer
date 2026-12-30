@@ -723,7 +723,9 @@ function guardContents(contents) {
 
   // Chromium shows no dialog for beforeunload in Electron: the close is just
   // refused. Ask, as Chrome does for the PWA when a tab has unsaved changes.
+  // Not while an update installs: that was asked before the installer started.
   contents.on("will-prevent-unload", (e) => {
+    if (installingUpdate) { e.preventDefault(); return; }
     const win = BrowserWindow.fromWebContents(contents);
     // What is unsaved, by name, where the page said (pdfplus:closing-with):
     // it may be nowhere on screen.
@@ -952,6 +954,7 @@ function registerIpc() {
 // (test-desktop.mjs) and for the unpackaged app, which has none.
 
 let updater = null;
+let installingUpdate = false; // the windows are closing for an update, already asked about
 
 function getUpdater() {
   if (updater) return updater;
@@ -1138,11 +1141,29 @@ function registerUpdateIpc() {
     }
   });
 
-  // Closes every window (a window with unsaved changes asks first, and
-  // Cancel keeps PDF+ open: the update then installs when it next closes),
-  // installs without the installer's own window, and opens PDF+ again.
-  ipcMain.handle("pdfplus:update-install", (event) => {
-    if (!fromApp(event) || !updater) return false;
+  // Closes every window, installs without the installer's own window, and
+  // opens PDF+ again. Unsaved changes are asked about HERE, once for every
+  // window, and before anything starts: quitAndInstall runs the installer
+  // first and closes the windows after, so a Cancel on a window's own
+  // question came too late to stop it. On Cancel nothing has happened, and
+  // the update installs when PDF+ next closes. → whether it is going ahead
+  ipcMain.handle("pdfplus:update-install", async (event) => {
+    if (!fromApp(event) || !updater || installingUpdate) return false;
+    if (await anythingUnsaved()) {
+      const { response } = await dialog.showMessageBox(BrowserWindow.fromWebContents(event.sender), {
+        type: "warning",
+        buttons: ["Restart without saving", "Cancel"],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+        title: APP_NAME,
+        message: "Some documents have changes that are not saved.",
+        detail: "Restart PDF+ to install the update anyway? The changes will be lost.",
+      });
+      if (response !== 0) return false;
+    }
+    installingUpdate = true;
+    setTimeout(() => { installingUpdate = false; }, 8000); // still open by then: it did not start
     setImmediate(() => updater.quitAndInstall(true, true));
     return true;
   });
@@ -1150,14 +1171,16 @@ function registerUpdateIpc() {
 
 // ---- App files and restarting (Home) ----------------------------------------
 
-/** Whether any window has a document with unsaved changes. */
+/** Whether any window has a document with unsaved changes: in a tab, or in a
+ *  frame inside one (a PDF open in the text reader's PDF mode, or beside
+ *  another), which the reader's own flag does not count. */
 async function anythingUnsaved() {
-  const probe = `[...document.querySelectorAll("#tab-views iframe")].some((f) => {
+  const probe = `(function unsaved(w) {
     try {
-      const w = f.contentWindow;
-      return !!((w.__pdfViewerHasUnsaved && w.__pdfViewerHasUnsaved()) || (w.__textReaderHasUnsaved && w.__textReaderHasUnsaved()));
-    } catch { return false; }
-  })`;
+      if ((w.__pdfViewerHasUnsaved && w.__pdfViewerHasUnsaved()) || (w.__textReaderHasUnsaved && w.__textReaderHasUnsaved())) return true;
+    } catch { /* not ready */ }
+    try { return [...w.document.querySelectorAll("iframe")].some((f) => unsaved(f.contentWindow)); } catch { return false; }
+  })(window)`;
   for (const win of BrowserWindow.getAllWindows()) {
     try { if (await win.webContents.executeJavaScript(probe)) return true; } catch { /* not a shell */ }
   }
