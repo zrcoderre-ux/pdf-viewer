@@ -17,6 +17,8 @@
 //   6. the switch turns one PDF's links off and on, kept over a reload;
 //  7b. one cite corrected by hand moves alone (owner, 2026-12-30: "changing
 //      specific links that are incorrect corrupts the rest");
+//  7c. "opens at PDF page" follows the page turned to in that PDF, and a page
+//      typed stands (owner, 2026-12-30);
 //   8. a PDF renamed in the viewer or outside PDF+ keeps its links, now and
 //      on the next opening (owner, 2026-12-30: "links need to update when a
 //      pdf name is changed");
@@ -269,6 +271,29 @@ try {
   const fixed = all.map((l) => (/¶ 3/.test(l) ? l.replace("PDF page 2", "PDF page 4") : l));
   check("it moves, and no other link does", await links(brief), fixed);
   all.splice(0, all.length, ...fixed);
+
+  console.log("7c. the page follows the PDF being looked through");
+  const pageBox = page.locator("#record-pop .cp-start");
+  const turn = async (n) => { await (await second()).evaluate((n) => window.__pdfViewerGoToPage(n), n); await page.waitForTimeout(700); return pageBox.inputValue(); };
+  await click(brief, "Marsh Decl., ¶ 5", { button: "right" });
+  await brief.getByText("Open side by side", { exact: true }).click();
+  await second();
+  await (await second()).evaluate(() => window.__pdfViewerGoToPage(4));
+  await page.waitForTimeout(500);
+  await click(brief, "Marsh Decl., ¶ 5", { button: "right" });
+  await brief.getByText("Choose another PDF for this cite…").click();
+  check("the page the PDF beside is on", await pageBox.inputValue(), "4");
+  check("…and each one turned to", [await turn(2), await turn(5)], ["2", "5"]);
+  await brief.evaluate(() => window.__pdfViewerGoToPage(2));
+  await page.waitForTimeout(500);
+  check("the brief's own pages are not taken", await pageBox.inputValue(), "5");
+  await pageBox.fill("3");
+  check("a page typed stands", await turn(1), "3");
+  await pageBox.fill("");
+  check("…until the box is emptied", await turn(4), "4");
+  await page.locator("#record-pop input[value=source]").check();
+  check("the whole source's first page is never filled in so", await turn(2), "");
+  await page.locator("#record-pop button", { hasText: "Cancel" }).click();
 
   console.log("8. a PDF renamed: its links follow");
   await click(brief, "Marsh Decl., ¶ 5", { button: "right" });

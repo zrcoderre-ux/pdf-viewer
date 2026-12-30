@@ -54,6 +54,11 @@ don't want to accidentally link references in exhibits themselves)".
   `decl|marsh@para 3` (`placeKey`), links only. A source matched from too late
   a page heals by itself: where its PDF is named for it, a cite outside the
   match's pages is looked for in the whole PDF.
+- **"Opens at PDF page" follows the page turned to** in the PDF chosen, beside
+  the brief, in its own window or in PDF mode (`followPage`; owner,
+  2026-12-30). A page typed stands until the box is emptied or another PDF is
+  chosen. Only for one cite: a source's first page filled in so is what broke
+  the other links.
 - **A paragraph PDF-Linker's list leaves unsettled** is asked of PDF+'s own
   reading of the PDF (`paraPage`, `readOwn`, `paraTops`). PDF-Linker lists no
   paragraphs for a page that starts fewer than three unless they carry on from
