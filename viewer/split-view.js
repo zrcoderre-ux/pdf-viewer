@@ -741,7 +741,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     try { w.addEventListener("scroll", () => onScroll(w), { passive: true }); } catch { /* gone */ }
     try { w.__pdfViewerSplitShown && w.__pdfViewerSplitShown(open, w === secondWin(), secondSide()); } catch { /* not started */ }
   }
-  function begin() {
+  function openSide() {
     if (open) return;
     open = true;
     at = savedAt();
@@ -749,7 +749,25 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     applyAt();
     applyShown();
     notify();
+  }
+  function begin() {
+    if (open) return;
+    openSide();
     showCard();
+  }
+  /**
+   * `src` shown beside at `page`, with no card (a record cite followed): the
+   * PDF already there is only turned to the page. False where it could not be,
+   * or its unsaved changes were kept.
+   */
+  async function show(src, page) {
+    openSide();
+    const here = shown && shown.name === src.name && (!src.handle || (shown.handle && await shown.handle.isSameEntry(src.handle)));
+    if (here) hideCard();
+    else if (!(await load(src))) return false;
+    const w = secondWin();
+    try { w.__pdfViewerGoToPage(page || 1); frame.focus(); w.focus(); } catch { return false; }
+    return true;
   }
   function hasUnsaved() {
     const w = secondWin();
@@ -793,6 +811,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     begin,
     close,
     load,
+    show,
     swap,
     /** Swapped: the host's PDF on the right. */
     swapped: () => flipped,

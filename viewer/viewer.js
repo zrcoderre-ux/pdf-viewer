@@ -12,6 +12,8 @@ import {
   ingestPage,
   runDetection,
   placeLinksForPage,
+  documentPages,
+  rectsForSpans,
   getAuthorities,
   findAllCitations,
   hasCaseCitation,
@@ -34,11 +36,13 @@ import { toggleMenu, closeMenus, contextMenu, toast, dialogOpen, menuIsOpen, pro
 import { documentKey } from "./ocr-store.js";
 import { createFind, barsBottom } from "./find.js";
 import { createCompare } from "./compare-marks.js";
+import { createRecordLinks } from "./record-links.js";
 import { printDocument } from "./print.js";
 import { createFeatures } from "./features.js";
 import { pickSignature, pickImage } from "./signature.js";
 
 // Built at the end of this module, once everything they reach is defined.
+let RecordLinks = null;
 let Find = null;
 let Compare = null;       // Side by side's Compare, this viewer's half (compare-marks.js)
 let pagesTextReady = false; // every page's text is in its layer (its own, or recognized)
@@ -2455,6 +2459,7 @@ async function renderAllPages() {
   pageStructures.clear();
 
   resetDocument({ repo: citationRepo, provider });
+  if (RecordLinks) RecordLinks.reset();
 
   // Pass 1a: every page, in place and sized, drawn as it nears the screen.
   // We hold per-page DOM refs so the passes below can fill the right divs.
@@ -2649,6 +2654,8 @@ async function renderAllPages() {
   }
 
   if (signal.aborted) return;
+  // The record cites of a party's brief, where a host reads them.
+  if (RecordLinks) RecordLinks.place(pageRefs);
 
   // (The selection handlers, comments and redaction boxes were attached with
   // each page in pass 1a. After a zoom every layer is rebuilt from scratch,
@@ -4226,6 +4233,7 @@ document.addEventListener("contextmenu", (e) => {
     { label: "Add note to selection", icon: "message", action: commentOnSelection },
     "-",
     { label: "Mark for redaction", icon: "redact", action: () => { if (redactCurrentSelection()) { updateRedactState(); if (!redactMode) setRedactMode(true); } } },
+    ...(RecordLinks && RecordLinks.canConnect() ? [{ label: "Link this record cite to a PDF…", icon: "link", action: () => RecordLinks.connect(text) }] : []),
     { label: "Find in document", icon: "search", action: () => Find.open(text.replace(/\s+/g, " ").trim().slice(0, 200)) },
   ]);
 }, true);
@@ -7410,6 +7418,11 @@ Find = createFind({
 // text is in (a scan still being recognized is not), `read` the pages for
 // text-diff.js, `paint`/`show`/`clear` the marks.
 Compare = createCompare({ pagesEl, scrollToPage, barsBottom });
+RecordLinks = createRecordLinks({ documentPages, rectsForSpans });
+// The host asks for the links to be read again: a cite matched to its PDF,
+// the links switched on or off for this one (text-reader.js, "RECORD LINKS").
+window.__pdfViewerRecordLinks = { refresh: () => RecordLinks.refresh() };
+
 window.__pdfViewerCompare = {
   ready: () => !!pdfDoc && pagesTextReady,
   read: () => Compare.read(),

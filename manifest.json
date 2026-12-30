@@ -112,6 +112,7 @@
         "viewer/annot-pdf.js",
         "viewer/features.js",
         "viewer/find.js",
+        "viewer/record-links.js",
         "viewer/compare-marks.js",
         "viewer/text-diff.js",
         "viewer/print.js",

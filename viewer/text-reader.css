@@ -1623,12 +1623,24 @@ li:hover > .reorder-btns, li:focus-within > .reorder-btns, .pm-order-panel .reor
   background: var(--chrome); color: var(--text); border: 1px solid var(--btn-border); border-radius: 6px; padding: 10px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); font-size: 12px; box-sizing: border-box;
 }
-#cited-pop[hidden], #cited-pop [hidden] { display: none; }
+#cited-pop[hidden], #cited-pop [hidden], #record-pop[hidden], #record-pop [hidden] { display: none; }
+/* A record cite's own box (RECORD LINKS): over the PDF in PDF mode. */
+#record-pop {
+  position: fixed; z-index: 60; top: 90px; left: 50%; transform: translateX(-50%); width: 620px; max-width: calc(100vw - 16px); max-height: calc(100vh - 110px); overflow: auto;
+  display: flex; flex-direction: column; gap: 10px; background: var(--chrome-2); color: var(--text); border: 1px solid var(--accent); border-radius: 8px;
+  padding: 14px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55); font-size: 12px; box-sizing: border-box;
+}
+#record-pop b { font-size: 14px; }
+#record-pop .cp-group { border-top: 0; padding-top: 0; }
+#record-pop label.rp-pick { display: flex; align-items: center; gap: 6px; line-height: 1.5; }
+#record-pop .rp-form { display: flex; align-items: center; gap: 6px; }
+#record-pop .rp-form input { flex: 1; min-width: 0; }
+.pm-controls #pm-record[aria-pressed="true"] { border-color: var(--accent); }
 #cited-pop .cp-body { overflow: auto; display: flex; flex-direction: column; gap: 10px; min-height: 40px; }
-#cited-pop .cp-group { border-top: 1px solid var(--btn-border); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
-#cited-pop .cp-name { font-weight: 600; word-break: break-word; }
-#cited-pop .cp-sub, #cited-pop .cp-word, #cited-pop .cp-empty { color: var(--text-muted); line-height: 1.4; word-break: break-word; margin: 0; }
-#cited-pop .cp-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+:is(#cited-pop, #record-pop) .cp-group { border-top: 1px solid var(--btn-border); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+:is(#cited-pop, #record-pop) .cp-name { font-weight: 600; word-break: break-word; }
+:is(#cited-pop, #record-pop) :is(.cp-sub, .cp-word, .cp-empty) { color: var(--text-muted); line-height: 1.4; word-break: break-word; margin: 0; }
+:is(#cited-pop, #record-pop) .cp-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #cited-pop .cp-section { border-top: 1px solid var(--btn-border); padding-top: 8px; font-weight: 600; }
 #cited-pop .cp-match { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 #cited-pop .cp-missing { border-left: 3px solid #e53935; padding-left: 8px; display: flex; flex-direction: column; gap: 2px; }
@@ -1637,16 +1649,16 @@ li:hover > .reorder-btns, li:focus-within > .reorder-btns, .pm-order-panel .reor
 #cited-pop .cp-missing.unsure .cp-name { font-weight: 500; }
 #cited-pop .cp-by a { color: var(--accent); }
 :root:not([data-theme="light"]) #cited-pop .cp-by a { color: #8fb4f5; }
-#cited-pop select, #cited-pop input[type="number"] { font: inherit; font-size: 12px; background: var(--btn); color: var(--text); border: 1px solid var(--btn-border); border-radius: 4px; padding: 3px 5px; }
-#cited-pop .cp-file { flex: 1 1 220px; min-width: 160px; max-width: 100%; }
-#cited-pop input[type="number"] { width: 58px; }
-#cited-pop .cp-cover { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); }
-#cited-pop .cp-actions { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
-#cited-pop .cp-note { margin: 0; flex: 1; color: var(--text-muted); line-height: 1.4; word-break: break-word; }
-#cited-pop .cp-note.error { color: #e53935; }
-#cited-pop button { background: var(--btn); color: var(--text); border: 1px solid var(--btn-border); border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 12px; flex: none; }
-#cited-pop button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-#cited-pop button.secondary { background: transparent; border-color: transparent; color: var(--text-muted); }
+:is(#cited-pop, #record-pop) :is(select, input[type="number"], input[type="text"]) { font: inherit; font-size: 12px; background: var(--btn); color: var(--text); border: 1px solid var(--btn-border); border-radius: 4px; padding: 3px 5px; }
+:is(#cited-pop, #record-pop) .cp-file { flex: 1 1 220px; min-width: 160px; max-width: 100%; }
+:is(#cited-pop, #record-pop) input[type="number"] { width: 58px; }
+:is(#cited-pop, #record-pop) .cp-cover { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); }
+:is(#cited-pop, #record-pop) .cp-actions { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+:is(#cited-pop, #record-pop) .cp-note { margin: 0; flex: 1; color: var(--text-muted); line-height: 1.4; word-break: break-word; }
+:is(#cited-pop, #record-pop) .cp-note.error { color: #e53935; }
+:is(#cited-pop, #record-pop) button { background: var(--btn); color: var(--text); border: 1px solid var(--btn-border); border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 12px; flex: none; }
+:is(#cited-pop, #record-pop) button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+:is(#cited-pop, #record-pop) button.secondary { background: transparent; border-color: transparent; color: var(--text-muted); }
 
 /* ATTORNEY FEES (text-reader.js): the billing entries and the objections
    matched to them, laid out as the Objections popup is. */

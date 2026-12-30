@@ -262,6 +262,8 @@ viewer/roster.js                     The party roster: parties and roles read of
 viewer/cite-list.js                  The authorities list for a Lexis check: Style Manual form, pin pages, the copied list (pure; test-cite-list.mjs)
 viewer/duplicate-exhibits.js         Text reader's Duplicate exhibits: exports cut into exhibits, compared by their words (pure; test-duplicate-exhibits.mjs)
 viewer/cited-pages.js                Text reader's Cited pages: a cite's source matched to a PDF, the Cited bookmark branch (pure; test-cited-pages.mjs)
+viewer/record-cites.js               A brief's record cites: which PDFs are briefs, the cites on them, where each goes (pure; test-record-cites.mjs)
+viewer/record-links.js               Record cites drawn as links over a brief's pages in PDF mode (test-record-links-screen.mjs)
 viewer/cite-check.js                 Text reader's Cited pages: cites to an exhibit, paragraph or page the evidence does not have (pure; test-cite-check.mjs)
 viewer/separate-statement.js         Text reader's Fact table: a separate statement's rows, evidence, status, filter and sort (pure; test-separate-statement.mjs)
 viewer/fact-cites.js                 Fact table's Briefs column: the brief pages that cite each fact by number (pure; test-fact-cites.mjs)
