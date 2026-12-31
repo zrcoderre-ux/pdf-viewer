@@ -54,6 +54,20 @@ don't want to accidentally link references in exhibits themselves)".
   `decl|marsh@para 3` (`placeKey`), links only. A source matched from too late
   a page heals by itself: where its PDF is named for it, a cite outside the
   match's pages is looked for in the whole PDF.
+- **"(Decl. O’Quarle, Exh. G.)" is two links** (owner, 2026-12-31: "only the
+  Exh. G. part had any link. So I manually added the link to "Decl. O’Bryan"
+  but that broke the link to "Exh. G.""). The grammar had no form with the kind
+  first and no "of", so the exhibit was read as a bare one; the name linked by
+  hand then took the exhibit in as its own, on one link, and looked for it in
+  the declaration's pages alone. Now a source's words before its exhibit are a
+  link of their own for every form (`whole`), and an exhibit not found by a
+  source named by hand or written kind first (`loose`) goes where it goes with
+  no source named. "Marsh Decl., Ex. C" with no Marsh known still asks.
+- **A declaration behind the brief, with no bookmark**, is found by its title
+  or its "I, …, declare" (`declarationsIn`), in the brief's own PDF only: one
+  behind another PDF needs a bookmark or a match. Its exhibits are looked for
+  past its bookmark's or its match's end, up to the next declaration
+  (`behind`).
 - **"Opens at PDF page" follows the page turned to** in the PDF chosen, beside
   the brief, in its own window or in PDF mode (`followPage`; owner,
   2026-12-30). A page typed stands until the box is emptied or another PDF is
