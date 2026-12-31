@@ -14,6 +14,7 @@
 // Pure: no DOM.
 
 import { autoRange, titleNames } from "./cite-check.js";
+import { OPP_KEY, oppositionOf } from "./record-cites.js";
 
 const EXHIBIT_RE = /^\W*(?:(?:PLAINTIFF|DEFENDANT|PETITIONER|RESPONDENT)\S{0,3}\s+)?(?:EXHIBIT|EXH?\.)\s*(?:NO\.?\s*)?["“”'‘’]*(\d{1,3}|[A-Z]{1,2})["“”'‘’]*\s*(?:$|[—–:-])/i;
 const STAMP_RE = /^[\s\-–—]*(?:page\s+)?(\d{1,4})(?:\s+of\s+\d{1,4})?[\s\-–—]*$/i;
@@ -115,6 +116,7 @@ export function pinnedByRename(keys, files, matches, was, now) {
   const stem = now.replace(/\.pdf$/i, "");
   const naming = /\b(?:declaration|decl|dec|deposition|depo|dep|transcript)\b/i.test(stem.replace(/_/g, " "));
   for (const key of new Set(keys)) {
+    if (key === OPP_KEY && !matches[key] && oppositionOf(files) === was && oppositionOf(after) !== now) out[key] = { file: now, start: 1, numbering: "auto" };
     if (!/^(?:decl|depo)\|/.test(key) || Object.prototype.hasOwnProperty.call(matches, key)) continue;
     const src = autoRange(key, files);
     if (!src || src.file !== was || !titleNames(was.replace(/\.pdf$/i, ""), key)) continue;

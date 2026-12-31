@@ -6,6 +6,7 @@
 // Run: node test-record-cites.mjs   (from the repo root). Every name is invented.
 
 import * as R from "./viewer/record-cites.js";
+import { pinnedByRename } from "./viewer/pdf-facts.js";
 
 let fails = 0, passes = 0;
 function check(label, got, want) {
@@ -138,6 +139,38 @@ console.log("10. a declaration named with its exhibit, both links (owner, 2026-1
   check("the declaration not found: its name asks, its exhibit goes where it did", at(s, { i: [] }), [null, [4, true]]);
   const hand = (start, end) => ({ "text|decl. o’quarle": { file: "Opposition.pdf", start, end, text: "Decl. O’Quarle", bare: true } });
   check("its name linked by hand, whatever pages were given: the exhibit's link stays", [at(s, { m: hand(3, 4) }), at(s, { m: hand(3) }), at(s, { m: hand(6), i: [] })], [[[2, true], [4, true]], [[2, true], [4, true]], [[5, true], [4, true]]]);
+}
+
+console.log("11. one declaration, however the brief writes it (owner, 2026-12-31)");
+{ const forms = ["Decl. O’Quarle¶ 5", "Decl. O’Quarle ¶ 5", "Decl. O'Quarle, ¶5", "O’Quarle Decl. 5", "O’Quarle Decl., 5", "O'Quarle Decl. ¶ 5", "Decl. O’Quarle 5", "Decl. of Sean O’Quarle, ¶ 5", "O’QUARLE DECL. 5", "Declaration of O’Quarle, par. 5"];
+  check("the same paragraph", forms.filter((s) => { const c = R.findRecordCites("(" + s + ".)"); return !(c.length === 1 && c[0].key === "decl|o quarle" && c[0].kind === "para" && c[0].n === 5); }), []);
+  check("mixed in one brief", read("(Decl. O’Quarle¶ 5.) It leaked. (O’Quarle Decl. 7-9, 12.) (Id., ¶ 13.)"), ["Decl. O’Quarle¶ 5 → decl|o quarle para 5", "O’Quarle Decl. 7-9 → decl|o quarle para 7", "12 → decl|o quarle para 12", "Id., ¶ 13 → decl|o quarle para 13"]);
+  check("a page said to be one, a line and an exhibit's page stay pages", [read("Marsh Decl. at 5"), read("Marsh Decl., p. 5"), read("Marsh Decl. 5:3-6"), read("Marsh Decl., Ex. A, 5").slice(1), read("Okafor Depo. 45")], [["Marsh Decl. at 5 → decl|marsh page 5"], ["Marsh Decl., p. 5 → decl|marsh page 5"], ["Marsh Decl. 5:3-6 → decl|marsh page 5"], ["Ex. A, 5 → decl|marsh#A page 5"], ["Okafor Depo. 45 → depo|okafor page 45"]]);
+  check("a year is neither", read("Marsh Decl. 2019"), []);
+}
+
+console.log("12. “Opp.” in parentheses is the Opposition (owner, 2026-12-31)");
+{ check("its forms", read("(Opp. at 5:3-10.) (See Opp., p. 6; Marsh Decl., ¶ 2.) (Opp. 7.) (Opp’n at 8.) (Opposition, p. 9.) (Opp., Exh. G.)"), ["Opp. at 5:3-10 → brief|opp page 5", "Opp., p. 6 → brief|opp page 6", "Marsh Decl., ¶ 2 → decl|marsh para 2", "Opp. 7 → brief|opp page 7", "Opp’n at 8 → brief|opp page 8", "Opposition, p. 9 → brief|opp page 9", "Opp. → brief|opp whole", "Exh. G → brief|opp#G exhibit"]);
+  check("an Id. after it", read("(Opp. at 5.) (Id. at 6.)"), ["Opp. at 5 → brief|opp page 5", "Id. at 6 → brief|opp page 6"]);
+  check("not outside parentheses, nor with no page", read("The Opp. at 5 says so (truly). Opposition 5. (Opp.)"), []);
+  check("which PDF", ["Opposition to Motion.pdf", "Pltf Opp to MSJ.pdf", "Memorandum in Opposition to Demurrer.pdf", "Oppo.pdf", "Doc No 3 Opposition.pdf", "Reply to Opposition.pdf", "Motion.pdf", "Opposition Separate Statement.pdf", "Notice of Non-Opposition.pdf", "Marsh Decl ISO Opposition.pdf", "Opposition Declaration of Marsh.pdf"].filter(R.isOpposition), ["Opposition to Motion.pdf", "Pltf Opp to MSJ.pdf", "Memorandum in Opposition to Demurrer.pdf", "Oppo.pdf", "Doc No 3 Opposition.pdf"]);
+  const opp = { pages: 12, printed: [[], [1], [2], [3], [], [1], [2], [3]], paragraphs: [], exhibits: { G: [8] }, outline: [[1, "Declaration of Sean O’Quarle", 4]] };
+  const files = { "Reply.pdf": { pages: 4, printed: [], exhibits: {}, outline: [] }, "Opposition to MSJ.pdf": opp };
+  const at = (s, f = files, m = {}) => { const p = R.place(cited(s), { files: f }, m, "Reply.pdf"); return p && [p.file, p.page, p.exact]; };
+  check("its own page, not the declaration's behind it; its exhibit past the declaration", [at("(Opp. at 2.)"), at("(Opp., Exh. G.)")], [["Opposition to MSJ.pdf", 2, true], ["Opposition to MSJ.pdf", 8, true]]);
+  check("two oppositions: asked, and the one chosen", [at("(Opp. at 2.)", { ...files, "Opp to MSA.pdf": opp }), at("(Opp. at 2.)", { ...files, "Opp to MSA.pdf": opp }, { "brief|opp": { file: "Opp to MSA.pdf", start: 1 } })], [null, ["Opp to MSA.pdf", 2, true]]);
+  check("renamed to a name that does not say so: kept", pinnedByRename(["brief|opp"], files, {}, "Opposition to MSJ.pdf", "Tab 2.pdf"), { "brief|opp": { file: "Tab 2.pdf", start: 1, numbering: "auto" } });
+}
+
+console.log("13. “Opp.” linked by hand takes the page after it (owner, 2026-12-31)");
+{ const s = "Opp. 13:20-22. They concede it (Opp. at 2:1-5; Opp., p. 13). The Opp. is late.";
+  const named = (text) => ({ ["text|" + text.toLowerCase()]: { file: "Opposition.pdf", start: 1, text, bare: true } });
+  const got = (text) => read(s, { phrases: R.phrasesOf(named(text)) }).map((l) => l.replace(/text\|opp\.?/, "opp"));
+  const want = ["Opp. 13:20-22 → opp page 13", "Opp. at 2:1-5 → opp page 2", "Opp., p. 13 → opp page 13", "Opp. → opp whole"];
+  check("named with its period or without", [got("Opp."), got("Opp")], [want, want]);
+  const printed = [[], ...Array.from({ length: 13 }, (_, i) => [i + 1]), [], ...Array.from({ length: 13 }, (_, i) => [i + 1])];
+  const files = { "Opposition.pdf": { pages: 28, printed, paragraphs: [], exhibits: { A: [14] }, outline: [] } };
+  check("each goes to its own page of the brief, not of its exhibit", R.findRecordCites(s, { phrases: R.phrasesOf(named("Opp")) }).map((c) => { const p = R.place(c, { files }, named("Opp"), "Reply.pdf"); return [p.page, p.exact]; }), [[13, true], [2, true], [13, true], [0, true]]);
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);

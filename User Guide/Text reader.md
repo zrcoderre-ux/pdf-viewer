@@ -2709,6 +2709,8 @@ PDF-Linker bookmarks each PDF at the pages the folder's separate statements and 
 In PDF mode, the record cites in a party's brief or separate statement ("Marsh Decl., ¶ 5", "Ex. 3, p. 12", "Okafor Depo. 45:3-10") are links. Click one and the cited page opens **side by side**; Ctrl+click opens it in a **new window**. Right-click a link to pick either, or to change what a plain click does.
 
 - A **solid** underline goes to the cited page. A **dashed** one goes to the right PDF, but the cited page was not found in it. A **dotted** one has no PDF yet: click it, choose the PDF, and every cite to that source is linked, now and later.
+- "Decl. Marsh¶ 5", "Marsh Decl. ¶ 5" and "Marsh Decl. 5" are the same cite, even mixed in one brief. "Marsh Decl. at 5" is page 5.
+- "Opp." in parentheses ("(Opp. at 5.)") is the folder's Opposition. With more than one opposition in the folder, click the link once to choose.
 - In "(Decl. Marsh, Exh. G.)" the declaration and the exhibit are separate links. A declaration attached behind the brief is found there.
 - An exhibit with no cover sheet PDF+ can read is found by its bookmark, if the PDF has one ("Exhibit A", "Ex. 3 - Lease").
 - To correct one link, right-click it, choose **Choose another PDF for this cite…**, and turn to the right page in that PDF: its number is filled in for you, or type one. **Only Marsh Decl., ¶ 3** changes that cite alone; **Every cite to Marsh Decl.** changes the whole source, and asks for all of its pages.

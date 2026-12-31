@@ -31,7 +31,7 @@ export const squash = (s) => String(s || "").replace(/\s+/g, " ").trim();
 
 // ── which documents, and which of their pages ───────────────────────────────
 
-const BRIEF_RE = /separate\s+statement|\bssuf\b|\bsumf\b|memorandum|points\s+and\s+authorities|\bmpa\b|\bp\s*&\s*a\b|\bmotions?\b|\bmsj\b|\bmsa\b|\bopposition\b|\bopp\b|\breply\b|\bbrief\b|\bdemurrer\b|\bresponse\b|\bpetition\b/i;
+const BRIEF_RE = /separate\s+statement|\bssuf\b|\bsumf\b|memorandum|points\s+and\s+authorities|\bmpa\b|\bp\s*&\s*a\b|\bmotions?\b|\bmsj\b|\bmsa\b|\bopposition\b|\bopp[on]?\b|\breply\b|\bbrief\b|\bdemurrer\b|\bresponse\b|\bpetition\b/i;
 const EVIDENCE_RE = /\bdeclarations?\b|\bdecls?\b|\bdec\b|\baffidavit\b|proof\s+of\s+service|\bexhibits?\b|\bexs?\b|compendium|appendix|\bdepo(?:sition)?\b|transcript|\bnotice\s+of\s+(?:lodg|ruling|entry|errata)|request\s+for\s+judicial|\brjn\b|proposed\s+order|\border\b|\bevidence\b|\bobjections?\b|\bruling\b|\bjudgment\b|\bcomplaint\b|\banswer\b/i;
 // "Reply Declaration of …", "Motion Exhibits": evidence, whatever leads.
 const EVIDENCE_PAIR_RE = /\b(?:reply|opposition|opp|motion|response|supplemental|msj|msa)\s+(?:declarations?|decls?|dec|affidavit|exhibits?|exs?|compendium|appendix|evidence|transcript|rjn)\b/i;
@@ -47,6 +47,27 @@ export function isPartyBrief(name) {
   if (!yes || EVIDENCE_PAIR_RE.test(s)) return false;
   const not = EVIDENCE_RE.exec(s);
   return !not || yes.index < not.index;
+}
+
+/** The key of "(Opp. at 5)": the opposition brief. PDF-Linker reads no such cite. */
+export const OPP_KEY = "brief|opp";
+/** Whether a file's name says it is an opposition brief, not a reply to one, its separate statement or a notice that there is none. */
+export function isOpposition(name) {
+  if (!isPartyBrief(name)) return false;
+  const s = String(name).replace(/\.pdf$/i, "").replace(/[_\-–—]+/g, " ");
+  const m = /\b(?:opposition|opp[on]?)\b/i.exec(s);
+  return !!m && !/\b(?:motions?|msj|msa|reply|demurrer|petition|response)\b|\bnon?\s+$/i.test(s.slice(0, m.index)) && !/separate\s+statement|\bss?u?m?f\b/i.test(s);
+}
+/** The folder's one opposition, or null: two are the reader's to choose between. */
+export function oppositionOf(files) {
+  const all = Object.keys(files).filter(isOpposition);
+  return all.length === 1 ? all[0] : null;
+}
+// The last page of the brief itself, before what is attached to it, so its
+// "p. 5" is not an exhibit's.
+function briefEnd(info) {
+  const at = [...Object.values(info.exhibits || {}).flat(), ...(info.outline || []).filter(([, title]) => /^(?:exhibit|declaration)$/.test(outlineKind(title))).map(([, , page]) => page)].filter((p) => p > 0);
+  return at.length ? Math.min(...at) - 1 : info.pages - 1;
 }
 
 const COVER_RE = /^\W*(?:PLAINTIFF|DEFENDANT|PETITIONER|RESPONDENT)?\S{0,3}\s*(?:EXHIBIT|ATTACHMENT)\s+(?:NO\.?\s*)?["“'‘]?(?:\d{1,3}|[A-Z]{1,2})\b/i;
@@ -140,6 +161,16 @@ const KIND = `(?:(?<decl>${DECL})|(?<depo>${DEPO})${DEPO_TAIL})`;
 // A name after its kind stops before the word that opens the place cited.
 const NOT_NAME = "(?!(?:[Ee]xh?s?|EXH?S?|[Ee]xhibits?|EXHIBITS?|Tr|Trans|Transcript|Vol|Volume|Paras?|Paragraphs?|Pages?|Pgs?|Lines?|Sections?|Attachment|Tab|At)\\b)";
 const NAME_AFTER = `${NOT_NAME}(?:${NAME_WORD}|[A-Z]\\.)(?:${WS}+${NOT_NAME}(?:${NAME_WORD}|[A-Z]\\.|de|del|la|van|von|der)){0,3}`;
+const OPP_RE = /(?<![A-Za-z.])(?:Opposition|OPPOSITION|(?:Opp|OPP)(?:o|O|['’]?n|['’]?N)?\b\.?)(?![A-Za-z'’])/g;
+/** Whether `at` stands inside parentheses opened on the text just before it. */
+function inParens(text, at) {
+  let depth = 0;
+  for (let i = at - 1; i >= 0 && at - i < 600; i--) {
+    if (text[i] === ")") depth++;
+    else if (text[i] === "(" && depth-- === 0) return true;
+  }
+  return false;
+}
 const EX_WORD = "(?:[Ee]xhibits?|EXHIBITS?|Exhs?\\.?|Exs?\\.?)";
 const IDENT = "[\"“‘']?(?<ident>\\d{1,3}|[A-Z]{1,2})\\b[\"”’']?";
 const rx = (src, flags = "") => new RegExp(src, flags);
@@ -150,7 +181,7 @@ const INVERTED_RE = rx(`(?<![A-Za-z])${SUPP}(?:(?<decl>Decl\\.?|DECL\\.?|Dec\\.|
 const BARE_EX_RE = rx(`(?<![A-Za-z])${EX_WORD}${WS}*${IDENT}`, "g");
 const ABBR_RE = rx(`(?<![A-Za-z.])(?<abbr>[A-Z]{2,5})(?=,?[ \\t]+(?:${EX_WORD}[ \\t]*["“]?[A-Z0-9]|¶|pp?\\.[ \\t]*\\d)|[ \\t]+\\d)`, "g");
 // Capitals a filing writes before a number that are no record of the case.
-const ABBR_STOP = new Set(("UMF AMF UF AUF SS SSUF SSUMF SUF SUMF UMFS PUF DUF PAF PMF DMF RSS CCP CRC CACI BAJI USC CFR ID NO NOS DOES "
+const ABBR_STOP = new Set(("OPP OPPO OPPN UMF AMF UF AUF SS SSUF SSUMF SUF SUMF UMFS PUF DUF PAF PMF DMF RSS CCP CRC CACI BAJI USC CFR ID NO NOS DOES "
   + "ROES MSJ MSA TAC FAC SAC AND OR THE OF TO IN AT ON BY FOR PP EX EXH LLC LLP INC APP CAL SUPP FED CIV CODE PEN EVID SEC CEB WL LOC "
   + "RULE CA LA SBN DEPT VS PM AM PST PDT PAGE LINE LINES PART").split(" "));
 const LEAD_STOP = new Set(("See Also Cf Compare The And But In At On By Of For To Per Id Ibid Exhibit Exhibits Ex Exh Plaintiff Defendant "
@@ -166,6 +197,8 @@ const LOC_PARA_RE = rx(`(?:¶{1,2}|(?:paragraphs?|paras?\\.?|pars?\\.)(?![A-Za-z
 const LOC_LINE_RE = /(?:pp?\.\s*)?(?<n>\d{1,4}):\d{1,2}(?:\s*[-–—]\s*(?:(?<to>\d{1,4}):)?\d{1,2})?/y;
 const LOC_PAGE_RE = rx(`(?:pp?\\.|pages?(?![A-Za-z])|pgs?\\.)\\s*${NUM_LIST}`, "iy");
 const LOC_BARE_RE = /(?<n>\d{1,4})(?![:\dA-Za-z])(?!\.\d)/y;
+// "Marsh Decl. 5", "Marsh Decl. 5, 7-9": a declaration's bare numbers.
+const LOC_NUMS_RE = rx(`${NUM_LIST}(?![:\\dA-Za-z])(?!\\.\\d)`, "y");
 const MORE_NUM_RE = /(?<sep>[-–—]|,|&|and)\s*(?<n>\d{1,4})/g;
 const OF_LEAD = "\\s*,?\\s*(?:to|of|attached\\s+to)\\s+(?:the\\s+)?";
 const OF_LEADING_RE = rx(`${OF_LEAD}${SUPP}${KIND}\\s+of\\s+(?<name>${NAME})`, "y");
@@ -202,7 +235,11 @@ function sourcesOf(text, phrases) {
   const found = [];
   for (const p of phrases || []) {
     const re = phraseRe(p.text);
-    if (re) for (const m of text.matchAll(re)) found.push({ key: p.key, source: p.text, exhibit: null, start: m.index, end: m.index + m[0].length, bare: !!p.bare, hand: true, loose: true });
+    // "Opp" named by a double-click on "Opp. 13:20-22": the period is the
+    // short form's own, and the page comes after it (the owner, 2026-12-31:
+    // "currently it does not include the page").
+    const short = /(?:^|[^A-Za-z])[A-Za-z'’]{1,5}$/.test(p.text);
+    if (re) for (const m of text.matchAll(re)) found.push({ key: p.key, source: p.text, exhibit: null, start: m.index, end: m.index + m[0].length + (short && text[m.index + m[0].length] === "." ? 1 : 0), bare: !!p.bare, hand: true, loose: true });
   }
   for (const re of [TRAILING_RE, LEADING_RE, INVERTED_RE]) {
     for (const m of text.matchAll(re)) {
@@ -215,6 +252,11 @@ function sourcesOf(text, phrases) {
   }
   for (const m of text.matchAll(BARE_EX_RE)) {
     found.push({ key: "ex", source: "Ex.", exhibit: m.groups.ident.toUpperCase(), start: m.index, end: m.index + m[0].length, plural: /^(?:exhibits|exhs|exs)/i.test(m[0]) });
+  }
+  // The owner, 2026-12-31: "recognize Opp. inside a parenthesis as an
+  // abbreviation for Opposition".
+  for (const m of text.matchAll(OPP_RE)) {
+    if (inParens(text, m.index)) found.push({ key: OPP_KEY, source: "Opp.", exhibit: null, start: m.index, end: m.index + m[0].length });
   }
   for (const m of text.matchAll(ABBR_RE)) {
     if (!ABBR_STOP.has(m.groups.abbr)) found.push({ key: "abbr|" + m.groups.abbr.toLowerCase(), source: m.groups.abbr, exhibit: null, start: m.index, end: m.index + m[0].length });
@@ -234,7 +276,7 @@ function sourcesOf(text, phrases) {
  * end }], end, exhibit }. A place's span is its own words; the caller gives
  * the first one the source's.
  */
-function locatorsFrom(text, pos, limit, exhibit, { plural = false, open = null } = {}) {
+function locatorsFrom(text, pos, limit, exhibit, { plural = false, open = null, paras = false } = {}) {
   const got = [];
   let exAt = open; // where an exhibit named and not yet pushed starts
   let near = null; // the pages just cited, where a paragraph after them is
@@ -299,9 +341,13 @@ function locatorsFrom(text, pos, limit, exhibit, { plural = false, open = null }
     // A bare number is a page only straight after the source, an exhibit or a
     // comma or "at", never past a bracket, a year, a line's own number
     // ("12." opening the next row) or a number alone on its line (the page's).
+    // Straight after a declaration's name it is a paragraph, "at 5" aside (the
+    // owner, 2026-12-31: "(Decl. [Name]¶ [paragraph number]) and ([Name] Decl.
+    // [paragraph number]) as equivalents").
     m = sticky(LOC_BARE_RE, text, at);
     const straight = !got.length ? /^(?:\s+|\s*,\s*|\s*,?\s*at\s+)$/.test(gap) : got[got.length - 1].kind === "page" && /^(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*,?\s*at\s+)$/.test(gap);
     if (m && straight && !/^(?:19|20)\d\d$/.test(m[0]) && !(/\n/.test(gap) && /^(?:\.(?:\s|$)|[ \t]*(?:\n|$))/.test(text.slice(at + m[0].length, at + m[0].length + 40)))) {
+      if (paras && !got.length && exhibit == null && !/at/.test(gap) && list("para", LOC_NUMS_RE)) continue;
       push("page", Number(m.groups.n), at, at + m[0].length);
       pos = at + m[0].length;
       continue;
@@ -353,7 +399,7 @@ export function findRecordCites(text, { phrases = [], others = [], known = null 
           r.end = more.got.length ? more.end : at;
         }
       }
-    } else r = locatorsFrom(text, src.end, limit, null);
+    } else r = locatorsFrom(text, src.end, limit, null, { paras: src.key.startsWith("decl|") });
     const got = r.got;
     if (!got.length) {
       if (!src.bare) return;
@@ -554,7 +600,7 @@ function placeBySource(cite, store, matches, citing, own, inside) {
   const behind = (file, rng, how) => {
     const info = files[file];
     if (cite.exhibit == null || rng.exhibit || rng.end == null || rng.end >= info.pages - 1) return null;
-    const starts = [...(info.outline || []).filter(([, title]) => outlineKind(title) === "declaration").map(([, , page]) => page), ...(file === citing ? inside.map(([page]) => page) : [])].filter((p) => p > rng.end);
+    const starts = cite.key === OPP_KEY ? [] : [...(info.outline || []).filter(([, title]) => outlineKind(title) === "declaration").map(([, , page]) => page), ...(file === citing ? inside.map(([page]) => page) : [])].filter((p) => p > rng.end);
     const got = land(file, { ...rng, end: starts.length ? Math.min(...starts) - 1 : info.pages - 1 }, how);
     return got.exact || got.unsure ? got : null;
   };
@@ -567,6 +613,12 @@ function placeBySource(cite, store, matches, citing, own, inside) {
   if (key) {
     const got = matchRange(matches[key], files);
     if (!got) return null;
+    // A brief's own page 13 before one of an exhibit attached to it.
+    if (key.startsWith("text|") && !matches[key].end && cite.kind === "page" && isPartyBrief(got.file)) {
+      const its = land(got.file, { ...got.rng, end: Math.max(got.rng.start, briefEnd(files[got.file])) }, "match");
+      if (its.exact) return its;
+    }
+    if (key === OPP_KEY && !matches[key].end) got.rng.end = Math.max(got.rng.start, briefEnd(files[got.file]));
     const at = land(got.file, key.includes("#") ? { ...got.rng, exhibit: true } : got.rng, "match");
     // The match's pages leave this cite out, and the whole PDF is the source
     // by its name: a match made to reach one paragraph must not lose the rest
@@ -595,7 +647,8 @@ function placeBySource(cite, store, matches, citing, own, inside) {
     if (!by.length && marked(citing)) return land(citing, whole(citing), "auto");
     return null;
   }
-  let src = autoRange(cite.key, files);
+  const opp = cite.key === OPP_KEY && oppositionOf(files);
+  let src = opp ? { file: opp, rng: { start: 0, end: briefEnd(files[opp]), numbering: "auto" } } : autoRange(cite.key, files);
   if (!src && files[citing]) {
     const mine = inside.filter(([, title]) => titleNames(title, cite.key));
     if (mine.length === 1) {

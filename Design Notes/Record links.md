@@ -63,6 +63,17 @@ don't want to accidentally link references in exhibits themselves)".
   link of their own for every form (`whole`), and an exhibit not found by a
   source named by hand or written kind first (`loose`) goes where it goes with
   no source named. "Marsh Decl., Ex. C" with no Marsh known still asks.
+- **A declaration's bare number is a paragraph** ("Marsh Decl. 5" is "Decl.
+  Marsh¶ 5"; owner, 2026-12-31, "even when used inconsistently in the same
+  brief"); "at 5", "p. 5" and "5:3" stay pages. PDF-Linker still reads the bare
+  number as a page and does not read the kind-first form, so its `Cited`
+  bookmarks can differ from the link.
+- **"Opp." inside parentheses is the Opposition** (owner, 2026-12-31;
+  `OPP_KEY`, `oppositionOf`), with "Opp’n" and "Opposition", where a page or an
+  exhibit follows. It goes to the one PDF named as an opposition brief, not a
+  reply to one or its separate statement; with two it asks. Its pages end
+  where its declarations and exhibits begin (`briefEnd`), so "Opp. at 5" is
+  not an exhibit's page 5. Links only.
 - **A declaration behind the brief, with no bookmark**, is found by its title
   or its "I, …, declare" (`declarationsIn`), in the brief's own PDF only: one
   behind another PDF needs a bookmark or a match. Its exhibits are looked for
@@ -119,6 +130,10 @@ don't want to accidentally link references in exhibits themselves)".
 - **A form named by hand** is a match under `text|<its words>` with `text` and
   `bare` beside the usual fields in `Cite Matches.json`. PDF-Linker reads no
   cite with that key, so it gets links and no bookmarks.
+  Its last word's period is taken in where the words were named without it
+  ("Opp" for "Opp. 13:20-22", as a double-click selects it; owner, 2026-12-31),
+  or the page after it was never read. In a PDF named as a brief, its page is
+  looked for before its exhibits'.
 - **The boxes** (`rectsForSpans`, citation-linker.js) are found by the
   characters alone, spaces dropped, since the text layer and the joined text
   hold the same ones in the same order. Pleading line numbers are blanked in
