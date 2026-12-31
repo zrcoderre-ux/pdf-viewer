@@ -698,10 +698,13 @@ try {
     watch(picker);
     await picker.waitForSelector("#list .item");
     check("the picker is the app's own page", picker.url(), "pdfplus://app/viewer/snippets.html");
-    const state = await app.evaluate(({ BrowserWindow }) => {
+    const read = () => app.evaluate(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows().find((x) => /snippets\.html$/.test(x.webContents.getURL()));
       return w ? { top: w.isAlwaysOnTop(), max: w.isMaximized(), small: w.getBounds().width <= 860 } : null;
     });
+    // On Linux the window manager reports "on top" a moment after the show.
+    await until(async () => (await read())?.top, 3000);
+    const state = await read();
     check("…a small window on top, not a maximized one", state, { top: true, max: false, small: true });
     check("…with the placeholders and the tentative skeletons", await picker.$$eval("#list .item .n", (els) => [els.filter((e) => /placeholder/.test(e.textContent)).length, els.length]), [5, 15]);
     await picker.click("#settings");
@@ -743,10 +746,13 @@ try {
     watch(checker);
     await checker.waitForSelector("#finds .find");
     check("the window is the app's own page", checker.url(), "pdfplus://app/viewer/markers.html");
-    const state = await app.evaluate(({ BrowserWindow }) => {
+    const read = () => app.evaluate(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows().find((x) => /markers\.html$/.test(x.webContents.getURL()));
       return w ? { top: w.isAlwaysOnTop(), max: w.isMaximized(), narrow: w.getBounds().width <= 480 } : null;
     });
+    // On Linux the window manager reports "on top" a moment after the show.
+    await until(async () => (await read())?.top, 3000);
+    const state = await read();
     check("…a narrow window on top", state, { top: true, max: false, narrow: true });
     check("it lists what the copied draft still holds, the highlight from Word's HTML", await checker.$$eval("#finds .find", (rows) => rows.map((r) => [r.querySelector(".kind").textContent, r.querySelector("mark").textContent])),
       [["Bracketed note", "[DATE CHECK]"], ["XX", "XX"], ["TK / TBD", "TK"], ["Highlighted", "fee request"]]);
