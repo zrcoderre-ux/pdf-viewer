@@ -65,9 +65,9 @@ don't want to accidentally link references in exhibits themselves)".
   no source named. "Marsh Decl., Ex. C" with no Marsh known still asks.
 - **A declaration's bare number is a paragraph** ("Marsh Decl. 5" is "Decl.
   Marsh¶ 5"; owner, 2026-12-31, "even when used inconsistently in the same
-  brief"); "at 5", "p. 5" and "5:3" stay pages. PDF-Linker still reads the bare
-  number as a page and does not read the kind-first form, so its `Cited`
-  bookmarks can differ from the link.
+  brief"); "at 5", "p. 5" and "5:3" stay pages. PDF-Linker reads
+  both forms the same way since its export version 71, so its `Cited`
+  bookmarks match; "Decl. Marsh, Exh. G" is still a bare exhibit there.
 - **"Opp." inside parentheses is the Opposition** (owner, 2026-12-31;
   `OPP_KEY`, `oppositionOf`), with "Opp’n" and "Opposition", where a page or an
   exhibit follows. It goes to the one PDF named as an opposition brief, not a
