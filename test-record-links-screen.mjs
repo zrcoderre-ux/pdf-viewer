@@ -65,7 +65,7 @@ for (let k = 0; k < 80; k++) {
 }
 
 const SUB = "Original Text (real names - do not share)";
-const MOTION = "A Motion for Summary Judgment.pdf", DECL = "B Marsh Decl ISO Motion.pdf", DEPO = "C Lodged Transcript.pdf", LATE = "D Wexley Decl.pdf";
+const MOTION = "A Motion for Summary Judgment.pdf", DECL = "B Marsh Decl ISO Motion.pdf", DEPO = "C Lodged Transcript.pdf", LATE = "D Wexley Decl.pdf", OPP = "E Opposition to MSJ.pdf";
 // The declaration as the run knew it, renamed since; LATE was added since.
 const OLD = "Doc 17.pdf";
 const STORE = {
@@ -79,12 +79,13 @@ const STORE = {
 const PAGES = {
   [MOTION]: [
     ["MEMORANDUM OF POINTS AND AUTHORITIES", "The notice was sent in March. (Marsh Decl., ¶ 5.) It was", "received the same week. (Id., Ex. C, p. 1; Okafor Depo.", "45:3-10.) See Aguilar v. Atlantic Richfield Co. (2001)", "25 Cal.4th 826, 850. (Pltf. Lodging at 46.) The roof was", "never finished. (Marsh Decl.,", "¶ 3; Ex. Z.)", "", "", ""],
-    ["Again, the notice is not disputed. (Pltf. Lodging at 44.)", "Okafor agrees. (Okafor Depo. 46:1-9.)", "So does Wexley. (Wexley Decl., ¶ 2.)", "The bid was late. (Decl. Quistrell, Exh. 1.)", "", "", "", "", "", ""],
+    ["Again, the notice is not disputed. (Pltf. Lodging at 44.)", "Okafor agrees. (Okafor Depo. 46:1-9.)", "So does Wexley. (Wexley Decl., ¶ 2.)", "The bid was late. (Decl. Quistrell, Exh. 1.)", "Nobody says it was not. (Opp. at 2; Decl. Marsh¶ 5; Marsh Decl. 6.)", "", "", "", "", "", ""],
     ["DECLARATION OF LEE QUISTRELL", "I, Lee Quistrell, declare:", "1. I have read the Marsh Decl., ¶ 5.", "", "", "", "", "", "", ""],
     ["EXHIBIT 1", "Marsh Decl., ¶ 6"],
   ],
   [DECL]: [["DECLARATION OF DANA MARSH", "1. As I say in the Marsh Decl., ¶ 5."], ["3. Third"], ["5. Fifth"], ["EXHIBIT C"], ["Exhibit C page two"]],
   [LATE]: [["DECLARATION OF LEE WEXLEY", "1. I am a roofer."], ["2. It leaked."]],
+  [OPP]: [["OPPOSITION"], ["2"]],
   [DEPO]: [["1"], ["44"], ["45"], ["46"]],
 };
 
@@ -176,6 +177,9 @@ try {
     `2 placed Wexley Decl., ¶ 2: ${LATE}, PDF page 2`,
     `2 placed Quistrell Decl.: ${MOTION}, PDF page 3`,
     `2 placed Quistrell Decl., Ex. 1: ${MOTION}, PDF page 4`,
+    `2 placed Opp., p. 2: ${OPP}, PDF page 2`,
+    `2 placed Marsh Decl., ¶ 5: ${DECL}, PDF page 3`,
+    `2 placed Marsh Decl., ¶ 6: ${DECL}, PDF page 3`,
   ]);
   check("a wrapped cite: a box a line, none on the line number", (await under(brief, "Marsh Decl., ¶ 3")).map(([a, b]) => [a.slice(0, 5), b.slice(0, 5)]), [["never", "never"], ["¶ 3; ", "¶ 3; "]]);
   check("the case cited keeps its own link", await brief.locator('a.citation-link[data-kind="case"]').count() > 0, true);
@@ -205,7 +209,7 @@ try {
   console.log("4. a cite with no PDF");
   await click(brief, "Okafor Depo., p. 45");
   check("asks which", await page.locator("#record-pop b").first().textContent(), "Which PDF is Okafor Depo.?");
-  check("every PDF of the folder is offered", await page.locator("#record-pop .cp-file option").allTextContents(), ["Choose its PDF…", MOTION, DECL, DEPO, LATE]);
+  check("every PDF of the folder is offered", await page.locator("#record-pop .cp-file option").allTextContents(), ["Choose its PDF…", MOTION, DECL, DEPO, LATE, OPP]);
   await shot("choose");
   await page.locator("#record-pop .cp-file").selectOption(DEPO);
   await page.locator("#record-pop button.primary").click();
@@ -303,6 +307,22 @@ try {
   await page.waitForFunction(() => document.getElementById("record-pop").hidden, null, { timeout: 15000 });
   await page.waitForTimeout(500);
   check("the name linked by hand leaves its exhibit's link", (await links(brief)).filter((l) => /Quistrell/.test(l)), [`2 placed Decl. Quistrell: ${MOTION}, PDF page 3`, `2 placed Decl. Quistrell, Ex. 1: ${MOTION}, PDF page 4`]);
+  all.splice(0, all.length, ...await links(brief));
+
+  await brief.evaluate(() => {
+    const span = [...document.querySelectorAll(".textLayer span")].find((s) => /Opp\. at 2/.test(s.textContent));
+    const t = span.firstChild, i = t.data.indexOf("Opp");
+    const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 3);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    const b = r.getBoundingClientRect();
+    span.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 5, clientY: b.top + 5, button: 2 }));
+  });
+  await brief.getByText("Link this record cite to a PDF…").click();
+  await page.locator("#record-pop .cp-file").selectOption(OPP);
+  await page.locator("#record-pop button.primary").click();
+  await page.waitForFunction(() => document.getElementById("record-pop").hidden, null, { timeout: 15000 });
+  await page.waitForTimeout(500);
+  check("“Opp” linked by hand takes in the page after it", (await links(brief)).filter((l) => /Opp\b/.test(l) && !/Quistrell/.test(l)), [`2 placed Opp, p. 2: ${OPP}, PDF page 2`]);
   all.splice(0, all.length, ...await links(brief));
 
   console.log("7c. the page follows the PDF being looked through");
