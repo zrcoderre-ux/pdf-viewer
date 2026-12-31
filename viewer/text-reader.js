@@ -5309,6 +5309,23 @@ async function saveAllForRun() {
   return false;
 }
 /**
+ * Everything unsavedList names, saved, for PDF+'s Save and close: the
+ * documents and decisions as Save writes them, and every PDF open in PDF mode
+ * or beside it. One that fails says so itself and the rest are still saved;
+ * what is left, the shell reads off unsavedList. With no case folder open the
+ * flagged list and the worksheet have nowhere of their own, so each asks where.
+ */
+async function saveAllToClose() {
+  if (hasUnsaved() && (doc || unsavedDocs.size)) await saveDocument();
+  if (valuesDirty() && (!dirHandle || !doc)) await saveValuesFile();
+  if (leaksDirty() && (!dirHandle || !doc)) await saveLeaks();
+  const wins = pdfModeUnsaved().map((n) => pmWin(n));
+  if (pmSplit.hasUnsaved()) wins.push(pmSplit.win());
+  for (const w of wins) {
+    try { await w.__pdfViewerSave(); } catch (e) { console.warn("[Text Reader] a PDF was not saved:", e); }
+  }
+}
+/**
  * The folder closed once its run has started: the app's tab with it (the
  * shell closes it and says why), the extension's tab, else — a page that
  * cannot close itself — the folder let go of, here.
@@ -32438,6 +32455,7 @@ window.__textReaderHasUnsaved = () => hasUnsaved();
 // it named, for PDF+'s closing box.
 window.__textReaderPdfUnsaved = () => [...new Set([...pdfModeUnsaved(), ...pmSplitUnsaved()])];
 window.__textReaderUnsavedList = () => unsavedList();
+window.__textReaderSaveAll = () => saveAllToClose();
 // For the tests: a name off the screen marked as a save that could not write it marks it.
 window.__textReaderTriedUnwritten = (name, doc) => {
   const r = sweep.rows.find((x) => x.doc && x.doc.name === doc);
