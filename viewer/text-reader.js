@@ -13751,7 +13751,7 @@ function numberPage(i) {
       if (!txt || !pos) return null;
       // The nearest number, a tie (within a twentieth of a line either side
       // of halfway, PDF-Linker's _GUTTER_TIE_SHARE) to the upper one.
-      const f = (pos.top - geom.y1) / geom.pitch;
+      const f = PS.lineAt(geom, pos.top) - 1;
       let s = Math.floor(f) + (f - Math.floor(f) > 0.525 ? 1 : 0) + 1;
       if (pos.top < at(1) - geom.pitch / 2) s = 0;            // above line 1
       else if (pos.top > at(last) + geom.pitch / 2) s = last + 1; // below the last
@@ -28395,8 +28395,8 @@ function autoLayPage(i) {
   // the rows the file's numbered lines were matched to.
   let slot = null;
   if (numbered) {
-    const fit = geom ? { y1: PS.lineTop(geom, 1), pitch: geom.pitch } : PS.slotFit(data.filter((d) => d.num != null && d.top != null).map((d) => ({ n: d.num, top: d.top })));
-    if (fit) slot = (top) => (top - fit.y1) / fit.pitch + 1;
+    const fit = geom || PS.slotFit(data.filter((d) => d.num != null && d.top != null).map((d) => ({ n: d.num, top: d.top })));
+    if (fit) slot = (top) => PS.lineAt(fit, top);
   }
   if (numbered && !slot) return false; // nowhere to put the lines: the page stays as it stands
   const out = PS.fileLayout(data, { slot, last, x0: grid ? grid.x0 : 0, unit: grid ? grid.unit : 1, gap: TD.COLUMN_GAP });

@@ -948,6 +948,19 @@ const RESTORE_MIN = 8;      // margin numbers read on a page, at least, before a
 const RESTORE_SHARE = 0.5;  // …and at least this share of the numbers the page should carry
 const RESTORE_BARE = 4;     // …and at most this many put back as bare lines where no line stands for them
 
+// Whether a page's text ends on the numbered line `foot`: that line has text,
+// and under it stands nothing but blank lines and the printed page number.
+function textEndsAt(lines, foot) {
+  const g = gutterPrefix(lines[foot]);
+  if (!g || !g.rest.trim()) return false;
+  for (let i = foot + 1; i < lines.length; i++) {
+    const l = String(lines[i]);
+    if (TRAILER_RE.test(l)) break;
+    if (l.trim() && !/^\s*(?:page\s+)?[-–—]?\s*\d{1,3}\s*[-–—]?(?:\s+of\s+\d{1,3})?\s*$/i.test(l)) return false;
+  }
+  return true;
+}
+
 /**
  * The number the document's pleading pages run to — 28 on California
  * pleading paper — read off its pages: the highest last number that two or
@@ -956,20 +969,32 @@ const RESTORE_BARE = 4;     // …and at most this many put back as bare lines w
  * highest is the paper's; two pages, so that one number misread high at the
  * foot of one page is not. Null where no two pages can say, and then nothing
  * is put back at the foot of a page.
+ *
+ * Null too where a WORD PROCESSOR numbered the pages: it counts the lines of
+ * text each page prints, so the pages end at 22, 30, 31, 36, and the highest
+ * is no paper's (a self-represented party's opposition; Zach, 2026-12-31:
+ * pages of 30 were given a 31 to 35). Known by the pages running past
+ * pleading paper's 28 while two or more, every number from 1 read, end lower
+ * at their last line of text, no line of text left unnumbered under it.
  */
 export function pleadingLast(pages) {
-  const tops = [];
+  const tops = [], ends = [];
   for (const p of pages || []) {
     if (!p || p.header == null || headerSaysCondensed(p)) continue;
     const nums = (p.lines || []).map(marginNumber);
     const chain = numberChain(nums);
     let count = 0, top = 0;
-    chain.forEach((on, i) => { if (on) { count++; top = nums[i]; } });
+    let foot = -1;
+    chain.forEach((on, i) => { if (on) { count++; top = nums[i]; foot = i; } });
     if (count < RESTORE_MIN || count < top * RESTORE_SHARE) continue;
     tops.push(top);
+    if (count === top && textEndsAt(p.lines, foot)) ends.push(top);
   }
   tops.sort((a, b) => b - a);
-  return tops.length >= 2 ? tops[1] : null;
+  if (tops.length < 2) return null;
+  const last = tops[1];
+  if (last > MARGIN_LAST && ends.filter((n) => n < last).length >= 2) return null;
+  return last;
 }
 
 /**
