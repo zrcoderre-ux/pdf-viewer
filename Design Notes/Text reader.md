@@ -3442,7 +3442,7 @@ ones end lower on their own last line of text (`textEndsAt`); paper of 32 lines
 whose OCR lost the foot leaves text unnumbered under the last number, and is
 still filled. A document so numbered whose pages all stop at 28 or under is
 not told apart from pleading paper. PDF-Linker's side is `_gutter_counts_lines`
-(export version 70). Beside the PDF, uneven numbers are their own grid
+(export version 72). Beside the PDF, uneven numbers are their own grid
 (`pdfsync.unevenTops`, `geom.tops`, read by `lineTop` and its inverse
 `lineAt`), and `numberRight` leaves out the space printed after a number, which
 had put the body's left at the paragraph indent.
