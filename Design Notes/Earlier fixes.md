@@ -143,3 +143,17 @@ the carry-over or fallback set each number would get on its own). A case cite
 behind a comma ("rules 3.1300, 3 Cal.4th 1") and a unit word ("… 5 days") end
 the list. PDF-Linker's `find_rule_citations` has the same chain for a named
 set. Tests in `test-bare-rule.mjs`.
+
+## A comma after the year, and pin-only cites (2026-12-31)
+
+"Ford Motor Warranty Cases (2017), 11 Cal.App.5th 626" and "City of Sacramento
+v. Drew (1989), 207 Cal.App.3d at 1303" were not linked, on claude.ai or by
+PDF-Linker. Every pattern wanted the volume straight after "(year)". A "v."
+case with a comma there still linked, through the yearless tail, with
+"(2000)" read as the end of the defendant's name; a title with no "v." has no
+such fallback. The comma is now read (`CSM_YEAR_GAP`). A cite giving a volume
+and an "at" page alone (`PIN_TAIL_RE`) takes the key of the same case cited in
+full in the text, else is searched by name (`westlawCaseNameUrl`). A name
+wrapped at its hyphen is joined in the key (`cleanParty`). Test:
+`test-comma-after-year.mjs`. PDF-Linker reads the same forms; a change to what
+either reads as a citation is made in both.

@@ -215,6 +215,7 @@ test-shift-space-open.mjs            Node-runnable Shift+Space tests (stubbed DO
 test-italic-short-names.mjs          Node-runnable italic short-name linking tests
 test-toa-position.mjs                Node-runnable TOA panel position-clamp tests
 test-bare-rule.mjs                   Node-runnable bare-rule + rule-set carry-over tests
+test-comma-after-year.mjs            Node-runnable: a comma between a case's year and volume, and a cite with an "at" page and no first page
 test-page-plan.mjs                   Node-runnable: the page-plan writer keeps the document's bookmarks, page labels and links through a rotation, a reorder, a deletion and a page listed twice
 test-page-rotation.mjs               Node-runnable page-rotation geometry + scope tests, text layers turned in both pages
 test-rotate-range.mjs                Browser: the rotate tool's Pages… range, and the reader kept on their page through a rotate
