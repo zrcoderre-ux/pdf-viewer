@@ -168,6 +168,8 @@ try {
   const span = v.locator("#pages .textLayer span", { hasText: "Lease page 2 term 1" }).first();
   await span.scrollIntoViewIfNeeded();
   await v.evaluate(() => getSelection().removeAllRanges());
+  await v.bringToFront();
+  await v.waitForTimeout(600); // the page scrolled to is drawn, and its text layer in place
   const b = await span.boundingBox();
   await v.mouse.move(b.x + 1, b.y + b.height / 2);
   await v.mouse.down();
@@ -184,6 +186,8 @@ try {
   check("a declaration inside a motion's PDF is named", await cite(m, "Lease page 2 term 1"), "(Marsh Decl., Ex. A, at p. 2.)");
   const plain = await open("Reed Decl.pdf", false);
   check("a declaration without exhibits, as before", await cite(plain, "paid no rent"), "(Reed Decl. ¶ 3.)");
+  const opp = await open("Opposition to RJN.pdf", false);
+  check("an Opposition", await cite(opp, "paid no rent"), "(Opp. ¶ 3.)");
   check("no page errors", errors, []);
 } catch (e) {
   fails++; console.log("  FAIL  " + (e.stack || e));

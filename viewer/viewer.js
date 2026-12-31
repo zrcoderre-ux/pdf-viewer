@@ -4507,7 +4507,14 @@ function buildCitationReference() {
   if (bands.size === 0) return null;
   const pages = [...bands.keys()].sort((a, b) => a - b);
 
-  const shortForm = citationShortForm(filenameEl.textContent || sourceDisplayName || "");
+  const shownName = (filenameEl.textContent || sourceDisplayName || "").trim();
+  let shortForm = citationShortForm(shownName);
+  // A name that says nothing of what the paper is ("20260114 filing"): what
+  // its own footer or caption says.
+  if (shortForm === shownName && footerExtraction && footerExtraction.canonical) {
+    const own = citationShortForm(footerExtraction.canonical);
+    if (own !== footerExtraction.canonical) shortForm = own;
+  }
 
   // The passage's pages by exhibit (null: the paper's own pages).
   const plan = planExhibits(/\bDecl\.$/.test(shortForm));
