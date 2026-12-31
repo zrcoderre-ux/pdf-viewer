@@ -892,13 +892,14 @@ try {
     await until(() => viewer.evaluate(() => window.__pdfViewerHasUnsaved()));
     await app.evaluate(({ dialog }) => {
       globalThis.__unload = 0;
-      dialog.showMessageBoxSync = (_w, o) => { globalThis.__unload++; globalThis.__unloadSaid = o; return 1; }; // Cancel
+      dialog.showMessageBoxSync = (_w, o) => { globalThis.__unload++; globalThis.__unloadSaid = o; return o.buttons.indexOf("Cancel"); };
     });
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
     await sleep(1500);
     check("asked", await app.evaluate(() => globalThis.__unload), 1);
     const box = await app.evaluate(() => globalThis.__unloadSaid || {});
     truthy("…naming the document", /changes that are not saved:/.test(box.message) && /•  .*Exhibit B/.test(box.detail), JSON.stringify(box));
+    check("…offering Save and close beside Close without saving", box.buttons, ["Save and close", "Close without saving", "Cancel"]);
     check("…and Cancel kept the window open", await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1);
 
     // The update downloaded in 12: asked about before the installer starts,
@@ -1036,8 +1037,32 @@ try {
   // ── 15. the next start runs the folder's files ───────────────────────────
   console.log("15. The next start runs the folder's files; a pull is taken up at the start after; a broken folder falls back");
   {
-    await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 0; }); // close without saving
-    await app.close();
+    // Save and close. First with a save that fails: the window stays, and
+    // says what is left. Then for real: the note is in the file, and the
+    // window, the last one, takes PDF+ with it.
+    // (13's Restart without saving holds the box off for 8 s, main.js installingUpdate.)
+    await sleep(8500);
+    const kept = await win.evaluate(() => window.__shellUnsavedList());
+    truthy("Exhibit B still holds its unsaved note", kept.some((x) => /Exhibit B/.test(x)), JSON.stringify(kept));
+    const exhibit = path.join(files, "Exhibit B.pdf");
+    const notesBefore = await notesIn(fs.readFileSync(exhibit));
+    await app.evaluate(({ dialog }) => {
+      globalThis.__left = null;
+      dialog.showMessageBoxSync = (_w, o) => o.buttons.indexOf("Save and close");
+      dialog.showMessageBox = async (_w, o) => { globalThis.__left = o; return { response: 0 }; };
+    });
+    const exhibitTab = () => win.evaluate(() => [...document.querySelectorAll("#tab-views iframe")].findIndex((f) => f.contentWindow.__pdfViewerHasUnsaved?.()));
+    const at = await exhibitTab();
+    await win.evaluate((i) => { const w = document.querySelectorAll("#tab-views iframe")[i].contentWindow; w.__realSave = w.__pdfViewerSave; w.__pdfViewerSave = async () => false; }, at);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+    const left = await until(() => app.evaluate(() => globalThis.__left));
+    truthy("Save and close with a save that fails: said, by name", left && /kept open/.test(left.message) && /Exhibit B/.test(left.detail), JSON.stringify(left));
+    check("…and the window is still open", await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1);
+    await win.evaluate((i) => { const w = document.querySelectorAll("#tab-views iframe")[i].contentWindow; w.__pdfViewerSave = w.__realSave; }, at);
+    const gone = new Promise((r) => app.once("close", () => r(true)));
+    await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].close(); });
+    check("Save and close: PDF+ closed", await Promise.race([gone, sleep(15000).then(() => false)]), true);
+    check("…with the note in the file", await notesIn(fs.readFileSync(exhibit)), notesBefore + 1);
     const start = async () => {
       app = await electron.launch({ executablePath: ELECTRON, args: [DESKTOP, ...SWITCHES], cwd: DESKTOP, env: ENV });
       const w = await app.firstWindow();

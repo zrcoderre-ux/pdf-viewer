@@ -249,6 +249,22 @@ function tabUnsavedList(tab) {
   if (tab.split && tab.split.hasUnsaved()) out.push(((tab.split.shown() || {}).name || "The PDF beside") + ` (beside ${label})`);
   return out.length ? out : [label];
 }
+// Save and close, from PDF+'s closing box (desktop/main.js, saveThenClose).
+window.__shellUnsavedTabs = () => tabs.filter(tabHasUnsaved).map((t) => t.id);
+window.__shellUnsavedList = () => tabs.filter(tabHasUnsaved).flatMap(tabUnsavedList);
+/** Everything a tab holds unsaved, saved, with the tab in front: a save can have a question to ask. */
+window.__shellSaveTab = async (id) => {
+  const tab = tabs.find((t) => t.id === id);
+  if (!tab) return;
+  activate(id);
+  try {
+    const w = tab.iframe.contentWindow;
+    if (tab.text) await w.__textReaderSaveAll();
+    else if (w.__pdfViewerHasUnsaved()) await w.__pdfViewerSave();
+  } catch (e) { console.warn("[app] not saved:", e); }
+  try { if (tab.split && tab.split.hasUnsaved()) await tab.split.win().__pdfViewerSave(); }
+  catch (e) { console.warn("[app] the PDF beside was not saved:", e); }
+};
 
 // ⫴ Side by side (the viewer's button, viewer/split-view.js): a second PDF
 // to the right of a tab's own, in a viewer of its own, one split per tab. It

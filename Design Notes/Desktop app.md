@@ -242,7 +242,7 @@ a window of its own.
 New window and a tab pulled out of the strip use `window.open` with the
 opener kept; `setWindowOpenHandler` allows app URLs as a window like the
 first. Electron shows no dialog for `beforeunload`: the close is simply
-refused. `will-prevent-unload` asks instead ("Close without saving" /
+refused. `will-prevent-unload` asks instead ("Save and close" / "Close without saving" /
 "Cancel"). There is no menu; F12 opens the developer tools.
 
 ## Updates

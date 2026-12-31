@@ -392,6 +392,13 @@ walk on the document, its toast in front of the save's own
   about PDFs edited in PDF mode (`__textReaderPdfUnsaved`), which it dropped
   without a word.
 
+- **Save and close** (the owner, 2026-12-31: "a save and close option next to
+  close without saving"). The box offers it where the shell named what is
+  unsaved. main.js refuses that close, has the shell save each tab
+  (`__shellSaveTab`; a reader's is `saveAllToClose`), and closes the window
+  only when `__shellUnsavedList()` is empty; otherwise the window stays and a
+  box names what is left. Closing one tab still asks with OK and Cancel.
+
 ### The journal and the marker
 
 A folder replace is one step of the history wherever its documents go:

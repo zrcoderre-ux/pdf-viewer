@@ -355,6 +355,14 @@ async function run() {
       check("nothing left unsaved", await p.evaluate(() => window.__textReaderUnsavedList()), []);
       check("…closing asks nothing", await asks(), false);
       truthy("…and the flag is in the case folder's file", await p.evaluate(async (CASE) => /^declaration$/m.test(await (await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle(CASE)).getFileHandle("New Real Values.txt")).getFile()).text()), CASE));
+      // PDF+'s Save and close: the reader saves it all.
+      await f.evaluate(async () => { const X = await import(new URL("annotations.js", location.href).href); X.setBookmarkEdits({ titles: {}, gone: { 9: { was: "none" } } }); });
+      await p.evaluate(() => document.querySelector("#flags-list li .x").click());
+      await p.waitForTimeout(200);
+      check("a PDF edit and a flag withdrawn: both unsaved", (await p.evaluate(() => window.__textReaderUnsavedList())).length, 2);
+      await p.evaluate(() => window.__textReaderSaveAll());
+      check("Save and close leaves nothing unsaved", await p.evaluate(() => window.__textReaderUnsavedList()), []);
+      check("…closing asks nothing", await asks(), false);
       await ctx.close();
     }
 

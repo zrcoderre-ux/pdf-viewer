@@ -735,17 +735,21 @@ function guardContents(contents) {
     closingWith.delete(contents);
     const lines = list.slice(0, 8).map((x) => "•  " + x);
     if (list.length > 8) lines.push(`•  …and ${list.length - 8} more`);
-    const choice = dialog.showMessageBoxSync(win, {
+    // Save and close only where the page said what it holds: it is the page
+    // that saves (saveThenClose).
+    const buttons = [...(list.length ? ["Save and close"] : []), "Close without saving", "Cancel"];
+    const choice = buttons[dialog.showMessageBoxSync(win, {
       type: "warning",
-      buttons: ["Close without saving", "Cancel"],
-      defaultId: 1,
-      cancelId: 1,
+      buttons,
+      defaultId: list.length ? 0 : 1,
+      cancelId: buttons.length - 1,
       noLink: true,
       title: APP_NAME,
       message: list.length ? "These have changes that are not saved:" : "Some documents in this window have changes that are not saved.",
-      detail: (lines.length ? lines.join("\n") + "\n\n" : "") + "Close the window anyway? The changes will be lost.",
-    });
-    if (choice === 0) e.preventDefault();
+      detail: (lines.length ? lines.join("\n") + "\n\n" : "") + (list.length ? "Closing without saving loses the changes." : "Close the window anyway? The changes will be lost."),
+    })];
+    if (choice === "Close without saving") e.preventDefault();
+    else if (choice === "Save and close") saveThenClose(win).catch((err) => console.error("[PDF+] save and close:", err));
   });
 
   // Developer tools (F12), for finding out what went wrong. There is no menu.
@@ -759,6 +763,42 @@ function guardContents(contents) {
 
 /** A window's contents → what it said it holds unsaved, as it was asked to close. */
 const closingWith = new WeakMap();
+const savingToClose = new WeakSet(); // windows whose Save and close is still saving
+
+/**
+ * Save and close (the owner, 2026-12-31): every tab with unsaved changes
+ * saved, one at a time, then the window closed. This close has been refused by
+ * then, since a save takes longer than the box can wait. Each tab is asked in
+ * a call of its own that counts as a click: a document with no file yet opens
+ * a Save dialog, which Chromium allows only on one. Where anything is still
+ * unsaved after it, the window stays open and says what.
+ */
+async function saveThenClose(win) {
+  if (!win || win.isDestroyed() || savingToClose.has(win)) return;
+  savingToClose.add(win);
+  try {
+    const page = (code, gesture = false) => win.webContents.executeJavaScript(code, gesture);
+    let left;
+    try {
+      for (const id of await page("window.__shellUnsavedTabs()")) await page(`window.__shellSaveTab(${JSON.stringify(id)})`, true);
+      left = await page("window.__shellUnsavedList()");
+    } catch (err) {
+      if (win.isDestroyed()) return;
+      console.error("[PDF+] save and close:", err);
+      left = ["The save did not finish."];
+    }
+    if (win.isDestroyed()) return;
+    if (!left.length) { win.close(); return; }
+    await dialog.showMessageBox(win, {
+      type: "warning",
+      buttons: ["OK"],
+      noLink: true,
+      title: APP_NAME,
+      message: "The window was kept open: not everything was saved.",
+      detail: left.slice(0, 8).map((x) => "•  " + x).join("\n") + (left.length > 8 ? `\n•  …and ${left.length - 8} more` : ""),
+    });
+  } finally { savingToClose.delete(win); }
+}
 
 // ---- The bridge (preload.js) ------------------------------------------------
 
