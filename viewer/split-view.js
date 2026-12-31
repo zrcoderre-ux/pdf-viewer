@@ -78,16 +78,6 @@ const CSS = `
   width: calc(100% - var(--pdf-split-at, 50%) - ${GAP / 2}px) !important; height: 100% !important;
   border: 0; margin: 0; box-sizing: border-box;
 }
-/* Swapped (the divider's ⇄): the left's frames on the right, the second
-   viewer and its card on the left. --pdf-split-at is still the divider's
-   place from the left. */
-.pdf-split-on.pdf-split-flip > iframe:not(.pdf-split-second), iframe.pdf-split-on.pdf-split-flip {
-  left: calc(var(--pdf-split-at, 50%) + ${GAP / 2}px) !important; right: auto !important;
-  width: calc(100% - var(--pdf-split-at, 50%) - ${GAP / 2}px) !important;
-}
-.pdf-split-second.pdf-split-flip, .pdf-split-pick.pdf-split-flip {
-  left: 0 !important; right: auto !important; width: calc(var(--pdf-split-at, 50%) - ${GAP / 2}px) !important;
-}
 .pdf-split-second { display: block !important; z-index: 1; visibility: visible; pointer-events: auto; }
 .pdf-split-pick { z-index: 3; display: flex; align-items: flex-start; justify-content: center; overflow: auto;
   padding: 72px 20px 20px; background: #16181c; color: #e6e8eb; font: 13px/1.4 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -116,7 +106,8 @@ const CSS = `
   gap: 2px; cursor: default; }
 .pdf-split-tools button { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center;
   background: transparent; color: #e6e8eb; cursor: pointer; }
-.pdf-split-tools button:hover { background: rgba(255,255,255,.12); }
+.pdf-split-tools button:hover:not(:disabled) { background: rgba(255,255,255,.12); }
+.pdf-split-tools button:disabled { opacity: .4; cursor: default; }
 .pdf-split-tools button[aria-pressed="true"] { background: #2563eb; color: #fff; }
 /* Over the foot of the wider half (applyAt), clear of both scroll bars. */
 .pdf-split-compare { --half: calc(100% - var(--pdf-split-at, 50%) - ${GAP / 2}px);
@@ -198,8 +189,12 @@ function savedAt() {
  *   wire     (w) → the host's own hooks on the second viewer's window
  *   onLoad   (src, file) → told what the second viewer has just opened
  *   onChange (open) → told when the side opens or closes
+ *   exchange ({ frame, win, src }, { frame, win }) → Swap sides: the host takes the
+ *            second viewer (the first argument) as its own and says what the
+ *            one it had (the other) shows, { name, file?, handle? }, which is
+ *            the second from then on; null to leave the two as they are
  */
-export function createSplit({ stage, scope = stage, primary, choices = () => [], choicesLabel = "Open", wire = null, onLoad = null, onChange = null }) {
+export function createSplit({ stage, scope = stage, primary, choices = () => [], choicesLabel = "Open", wire = null, onLoad = null, onChange = null, exchange = null }) {
   const doc = stage.ownerDocument;
   const win = doc.defaultView;
   addStyle(doc);
@@ -211,7 +206,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
   let frame = null;      // the second viewer
   let ready = null;      // …its load
   let shown = null;      // what it shows: { name, file?, handle? }
-  let bar = null, pick = null, linkBtn = null, folderBtn = null;
+  let bar = null, pick = null, linkBtn = null, swapBtn = null;
   let cmpBtn = null;     // the divider's Compare button
   let cmpEl = null;      // …its bar at the foot of the split, and the list over it
   let cmp = null;        // the comparison shown: { left, right, changes, stats, at }
@@ -221,35 +216,48 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
   const last = new WeakMap();            // window → its last scrollY
   const expect = new WeakMap();          // window → the scrollY this moved it to
   let lastLeft = null;
-  let flipped = false;   // swapped: the host's PDF on the right, the second on the left
-  const secondSide = () => (flipped ? "left" : "right");
+  let busy = 0;          // a PDF being read into the second viewer, or the two trading places
 
   function applyAt() {
     const v = `${(at * 100).toFixed(3)}%`;
     for (const el of [scope, frame, bar, pick, cmpEl]) if (el) el.style.setProperty("--pdf-split-at", v);
     if (cmpEl) cmpEl.classList.toggle("pdf-split-cmp-left", at > 0.5);
   }
-  function applyFlip() {
-    for (const el of [scope, frame, bar, pick]) if (el) el.classList.toggle("pdf-split-flip", flipped);
-    if (folderBtn) {
-      const t = `Show another PDF on the ${secondSide()}`;
-      folderBtn.title = t;
-      folderBtn.setAttribute("aria-label", t);
-    }
-  }
-  // The divider's ⇄: the two PDFs trade sides. Only where each stands moves:
-  // the frames are not reloaded, so each keeps its page, zoom, sideways place,
-  // tools and unsaved changes, and each keeps its width (the divider moves to
-  // the mirror place). A comparison is made again, so red is still on the
-  // left and green on the right.
-  function swap() {
-    if (!open) return;
-    flipped = !flipped;
+  // The divider's ⇄: the two PDFs trade sides, and with the side goes what the
+  // side has (the owner, 2026-12-31: "it should be a complete flip, with the
+  // controls for the original pdf now controlling the pdf on the left side").
+  // The second viewer becomes the host's own (`exchange`: its PDF mode's name,
+  // ‹ ›, list and Find, its tab) and the host's becomes the second. The frames
+  // are not reloaded or moved in the page, so each PDF keeps its page, zoom,
+  // sideways place, tools and unsaved changes, and its width (the divider
+  // moves to the mirror place). A comparison is made again, so red is still on
+  // the left and green on the right.
+  const swappable = () => {
+    try { return !!(open && exchange && frame && shown && !busy && left() && left().__pdfViewerPageCount() && secondWin().__pdfViewerPageCount()); } catch { return false; }
+  };
+  async function swap() {
+    if (!swappable()) return false;
+    const now = { frame, win: secondWin(), src: shown };
+    const was = { win: left(), frame: left().frameElement };
+    busy++;
+    let src = null;
+    try { src = await exchange(now, was); } catch (e) { console.warn("[pdf-viewer] side by side:", e); } finally { busy--; }
+    if (!src) return false;
+    hideCard();
+    now.frame.classList.remove("pdf-split-second");
+    was.frame.classList.add("pdf-split-second");
+    if (scope === was.frame) { scope.classList.remove("pdf-split-on"); scope = now.frame; }
+    frame = was.frame;
+    ready = Promise.resolve(was.win);
+    shown = src;
     at = clampAt(1 - at);
-    applyFlip();
     applyAt();
+    applyShown();
+    setLinked(linked);
     notify();
     if (cmpEl) compare();
+    try { now.frame.focus(); now.win.focus(); } catch { /* ok */ }
+    return true;
   }
   function applyShown() {
     const on = open && visible;
@@ -259,7 +267,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
   function notify() {
     for (const w of [...attached]) {
       if (w.closed) { attached.delete(w); continue; }
-      try { w.__pdfViewerSplitShown && w.__pdfViewerSplitShown(open, w === secondWin(), secondSide()); } catch { attached.delete(w); }
+      try { w.__pdfViewerSplitShown && w.__pdfViewerSplitShown(open); } catch { attached.delete(w); }
     }
     if (onChange) { try { onChange(open); } catch { /* the host's */ } }
   }
@@ -288,8 +296,9 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     linkBtn.setAttribute("aria-pressed", String(linked));
     cmpBtn = btn("compare", COMPARE_TITLE, () => (cmpEl ? endCompare() : compare()));
     cmpBtn.setAttribute("aria-pressed", "false");
-    btn("swap", "Swap sides — put the PDF on the left on the right, and the right on the left", () => swap());
-    folderBtn = btn("folder", "Show another PDF on the right", () => showCard());
+    swapBtn = btn("swap", "Swap sides — put the PDF on the left on the right, and the right on the left", () => swap());
+    swapBtn.disabled = true;   // until there are two
+    btn("folder", "Show another PDF on the right", () => showCard());
     btn("x", "Close side by side", () => close());
     tools.addEventListener("pointerdown", (e) => e.stopPropagation());
     tools.addEventListener("dblclick", (e) => e.stopPropagation());
@@ -329,7 +338,6 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelCard(); }
       });
       stage.appendChild(pick);
-      applyFlip();
     }
     pick.innerHTML = "";
     const card = doc.createElement("div");
@@ -349,7 +357,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
       again.type = "button";
       again.className = "pdf-split-again";
       again.innerHTML = `${icon("copy", { size: 15 })}<span>This PDF again</span><small></small>`;
-      again.querySelector("small").textContent = twinned() ? `on the ${secondSide()} now` : "two parts of it at once";
+      again.querySelector("small").textContent = twinned() ? "on the right now" : "two parts of it at once";
       again.title = "Open a second copy of this PDF beside it. Comments and edits made on either side show on both, and one Save saves them.";
       again.addEventListener("click", () => loadCopy());
       card.append(again);
@@ -369,7 +377,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
         s.textContent = label(c.name);
         b.appendChild(s);
         const now = frame && shown && shown.name === c.name;
-        const note = now ? `on the ${secondSide()} now` : c.note;
+        const note = now ? "on the right now" : c.note;
         if (note) { const sm = doc.createElement("small"); sm.textContent = note; b.appendChild(sm); }
         b.title = c.name;
         b.addEventListener("click", () => load(c));
@@ -443,7 +451,6 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     frame.title = "Side by side";
     frame.src = VIEWER_SRC;
     stage.appendChild(frame);
-    applyFlip();
     const f = frame;
     ready = (async () => {
       await new Promise((res) => f.addEventListener("load", res, { once: true }));
@@ -507,6 +514,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     try { win.top.dispatchEvent(new win.top.CustomEvent("pdf-side-by-side")); } catch { /* another site's page around it */ }
     endCompare();
     let w;
+    busy++;
     try {
       w = await ready;
       const file = src.file || (src.handle && (await src.handle.getFile()));
@@ -516,12 +524,13 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
       await w.__pdfViewerLoadLocal(file, src.handle || null);
       // (A copy's file is the other viewer's bytes: the host is told of the one on disk.)
       const disk = src.file && src.handle ? await src.handle.getFile().catch(() => file) : file;
-      if (onLoad) { try { onLoad(shown, disk); } catch { /* the host's */ } }
+      if (onLoad) { try { await onLoad(shown, disk); } catch { /* the host's */ } }
     } catch (e) {
       win.alert(`Could not open ${src.name || "the PDF"} side by side: ${e.message || e}`);
       if (!shown) close({ force: true });
       return false;
-    }
+    } finally { busy--; }
+    if (swapBtn) swapBtn.disabled = !exchange;
     try { frame.focus(); w.focus(); } catch { /* ok */ }
     return true;
   }
@@ -634,12 +643,10 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     dropMarks();
     if (!cmpEl) makeCompareBar();
     if (cmpBtn) cmpBtn.setAttribute("aria-pressed", "true");
-    let host = null;
-    try { host = primary(); } catch { host = null; }
-    const second = shown ? secondWin() : null;
-    // Red on the left, green on the right, whichever PDF stands there.
-    const [left, right] = flipped ? [second, host] : [host, second];
-    if (!left || !right || !api(left) || !api(right)) { say(`Open a PDF on the ${secondSide()}, then compare.`); return false; }
+    let left = null;
+    try { left = primary(); } catch { left = null; }
+    const right = shown ? secondWin() : null;
+    if (!left || !right || !api(left) || !api(right)) { say("Open a PDF on the right, then compare."); return false; }
     say("Reading both PDFs…", { busy: true });
     // Every page's text has to be in: a scan still being recognized is waited for.
     for (let t = 0; !(api(left).ready() && api(right).ready()); t++) {
@@ -704,15 +711,12 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
   // The two viewers this comparison was made of are still the two on screen
   // (PDF mode's ‹ › put another PDF on the left).
   function stillThese() {
-    let host = null;
-    try { host = primary(); } catch { host = null; }
-    const [left, right] = flipped ? [secondWin(), host] : [host, secondWin()];
-    return !!cmp && cmp.left === left && cmp.right === right;
+    return !!cmp && cmp.left === left() && cmp.right === secondWin();
   }
   /** Stand on change `i`: both sides brought to it, the scroll link not set off by it. */
   function go(i) {
     if (!cmp || !cmp.changes[i]) return;
-    if (!stillThese()) { dropMarks(); say(`The PDF on the ${flipped ? "right" : "left"} changed. Compare again.`); return; }
+    if (!stillThese()) { dropMarks(); say("The PDF on the left changed. Compare again."); return; }
     cmp.at = i;
     for (const w of [cmp.left, cmp.right]) {
       try {
@@ -809,7 +813,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
         relink(w);
       });
     } catch { /* gone */ }
-    try { w.__pdfViewerSplitShown && w.__pdfViewerSplitShown(open, w === secondWin(), secondSide()); } catch { /* not started */ }
+    try { w.__pdfViewerSplitShown && w.__pdfViewerSplitShown(open); } catch { /* not started */ }
   }
   function openSide() {
     if (open) return;
@@ -853,9 +857,7 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     if (w) { attached.delete(w); try { w.__pdfTwin && w.__pdfTwin.unlink(); } catch { /* gone */ } try { w.__pdfViewerUnregister && w.__pdfViewerUnregister(); } catch { /* gone */ } }
     endCompare();
     for (const el of [frame, bar, pick]) if (el) el.remove();
-    frame = bar = pick = linkBtn = cmpBtn = folderBtn = null;
-    flipped = false;
-    applyFlip();
+    frame = bar = pick = linkBtn = cmpBtn = swapBtn = null;
     ready = null;
     shown = null;
     open = false;
@@ -886,8 +888,6 @@ export function createSplit({ stage, scope = stage, primary, choices = () => [],
     loadCopy,
     show,
     swap,
-    /** Swapped: the host's PDF on the right. */
-    swapped: () => flipped,
     hasUnsaved,
     compare,
     /** The comparison on screen: { changes, stats, at }, or null. */

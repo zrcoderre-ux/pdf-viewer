@@ -210,8 +210,9 @@ function setLabel(tab, text) {
 // whatever was open in it.
 function watchTitle(tab) {
   try {
-    const doc = tab.iframe.contentDocument;
+    const frame = tab.iframe, doc = frame.contentDocument;
     const apply = () => {
+      if (tab.iframe !== frame) return; // on the other side now (Swap sides)
       setLabel(tab, cleanTitle(doc.title));
       if (tab.id === activeId) syncShellTitle();
     };
@@ -280,6 +281,19 @@ function splitFor(tab) {
       choices: () => tabs.filter((t) => t !== tab && !t.text).map(tabChoice).filter(Boolean),
       choicesLabel: "Open in other tabs",
       wire: (w) => { w.addEventListener("keydown", newWindowKey, true); w.addEventListener("keydown", caseSwitchKey, true); },
+      // Swap sides: the PDF now on the left is the tab's — its name, what a
+      // print, a move to another window or another tab's card takes — and the
+      // one that was is the PDF beside.
+      exchange: (now, was) => {
+        const mine = tabChoice(tab);
+        for (const c of ["tab-view", "active"]) { now.frame.classList.toggle(c, was.frame.classList.contains(c)); was.frame.classList.remove(c); }
+        tab.iframe = now.frame;
+        tab.handle = now.src.handle || null;
+        tab.file = now.src.file || null;
+        tab.reflowed = true;
+        watchTitle(tab);
+        return mine || { name: "PDF" };
+      },
     });
     tab.split.setVisible(tab.id === activeId && !homeOpen);
   }

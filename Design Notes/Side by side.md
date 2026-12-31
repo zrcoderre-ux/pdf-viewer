@@ -16,13 +16,13 @@ in one viewer would mean undoing all of that. So each side is `viewer.html`
 in a frame of its own, with every tool, its own Save and its own unsaved
 changes, and the page that holds the frames lays them out. The viewer knows
 only two things: `window.__pdfSplitHost`, which its host sets and the button
-calls (`toggle()`), and `window.__pdfViewerSplitShown(open, second)`, which
+calls (`toggle()`), and `window.__pdfViewerSplitShown(open)`, which
 the host calls to press the button and say what it does.
 
 ## The hosts
 
 `createSplit({ stage, scope, primary, choices, choicesLabel, wire, onLoad,
-onChange })` makes one split. `attach(w)` hands a viewer window the host hook
+onChange, exchange })` makes one split. `attach(w)` hands a viewer window the host hook
 and a scroll listener; the host calls it for every viewer it puts on the left.
 
 - **PDF mode** (`text-reader.js`, `pmSplit`). `stage` and `scope` are
@@ -146,7 +146,8 @@ already shown, the card says which one it replaces, marks it in the list
 ("on the right now"), and carries **Close side by side** (`.pdf-split-end`);
 a second press puts the card away (`cancelCard`). The divider's × still
 closes at once. The left side is not switched here: PDF mode's ‹ › do that,
-and in the app and `split.html` the left is the tab's own PDF.
+and in the app and `split.html` the left is the tab's own PDF. (Swap sides puts
+either PDF on the right, where the card can replace it.)
 
 A record cite opens its PDF beside with no card (`show`; "Record links.md").
 
@@ -193,24 +194,39 @@ The tests are parts D and E of `test-side-by-side.mjs`.
 ## Swap sides
 
 The owner, 2026-12-17: "Add a button that flops the right and left
-positionining of the two pdfs open side by side." The divider's ⇄ (`swap()`,
-between Compare and the folder button) moves only where each frame stands:
-`pdf-split-flip` on `scope`, the second frame, the divider and the card puts
-the host's frames right of the divider and the second viewer (and its card)
-left of it. Nothing is reloaded or reparented (a moved iframe reloads), so
-each side keeps its page, zoom, sideways place (`sidewaysStart`, `inkFit`),
-tools, Find and unsaved changes; `at` becomes `1 - at`, so each keeps its
-width too and neither refits. `--pdf-split-at` is still the divider's place
-from the left, so the drag and the saved fraction are unchanged. The words
-that name a side follow it: the folder button's title, the card's "on the
-left now", and the viewers' Side by side title (`__pdfViewerSplitShown`'s
-third argument). Compare goes by the screen, not by which viewer is the
-host's: red on whatever is on the left, green on the right, so a comparison
-on screen is made again on a swap. Every host gets it (PDF mode, the app's
-tab, `split.html`); closing the split forgets the swap. In PDF mode ‹ › still
-change the folder's PDF, on whichever side it now stands. My reading, not
-confirmed: "flop" meant trading the two places, not choosing which PDF the
-card replaces.
+positionining of the two pdfs open side by side." And on 2026-12-31, of that
+button moving only where each stood: "it should be a complete flip, with the
+controls for the origianl pdf now controling the pdf on the left side." So the
+divider's ⇄ (`swap()`) trades the two sides' ROLES, and nothing on screen or
+in the code is "flipped" afterwards: the left is always the host's PDF, the
+right always the second viewer, whatever swaps came before.
+
+- **What moves.** The two frames keep their places in the page (a moved
+  iframe reloads) and trade the class `pdf-split-second`, so each PDF keeps
+  its page, zoom, sideways place, tools, Find and unsaved changes; `at`
+  becomes `1 - at`, so each keeps its width too. The card is put away. A
+  comparison on screen is made again (red is the left, green the right).
+- **The host's `exchange(now, was)`** takes the second viewer as its own and
+  answers what the one it had shows. No answer, no swap. The button is off
+  until there are two PDFs, and does nothing while either is loading.
+  - *PDF mode* (`pmExchange`): the frame goes into `pmFrames` under its
+    folder name and `pmAt` stands on it, so the bar's name and count, ‹ ›, the
+    list, Find through the folder, scrolling on, 🔗 Record cites and the page
+    notes are the left PDF's. `pmWire` and `recordHostOn` are on both
+    viewers and ask which side they are on as they are used. The PDF may be
+    open already in a frame out of sight: that one goes, its unsaved changes
+    first handed over (`__pdfTwin.link`); where both hold changes the swap is
+    refused with a message.
+  - *A PDF from outside the folder* is stood in `pmList` after the one it
+    changed places with (`guest`): ‹ › step off it and back, the list names it
+    after the folder's own and it cannot be ordered. It takes no page notes,
+    and Re-run PDF-Linker does not save it. It leaves the list when it is
+    swapped back, or with the folder.
+  - *The app's tab*: `tab.iframe`, `handle` and `file` change, so the tab's
+    name, a print's name, a move to a new window and closing the split (which
+    leaves the PDF on the left) all follow. *`split.html`*: the page's title.
+- One PDF on both sides swaps the same way; the link between the two
+  (`twin-view.js`) does not change.
 
 ## Scroll together
 

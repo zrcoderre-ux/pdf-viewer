@@ -11,18 +11,31 @@ import { createSplit, takeStash } from "./split-view.js";
 
 const params = new URLSearchParams(location.search);
 const stage = document.getElementById("stage");
-const left = document.createElement("iframe");
+let left = document.createElement("iframe");
 left.title = "PDF";
 const file = params.get("file");
 left.src = file ? `viewer.html?file=${encodeURIComponent(file)}` : "viewer.html";
 stage.appendChild(left);
 
-const split = createSplit({ stage, scope: left, primary: () => left.contentWindow });
+const split = createSplit({
+  stage,
+  scope: left,
+  primary: () => left.contentWindow,
+  // Swap sides: the PDF now on the left is this page's, its name the page's.
+  exchange: (now, was) => {
+    const src = was.win.__pdfViewerCopy();
+    left = now.frame;
+    left.title = "PDF";
+    was.frame.title = "Side by side";
+    watchTitle(now.win);
+    return src && { name: src.name, handle: src.handle || null, file: src.handle ? null : src.file };
+  },
+});
 
 // The page wears the left document's name, as the viewer's own tab did: a
 // print is named after the top document's title.
 function watchTitle(w) {
-  const apply = () => { document.title = w.document.title || "PDF Viewer"; };
+  const apply = () => { if (w === left.contentWindow) document.title = w.document.title || "PDF Viewer"; };
   apply();
   const t = w.document.querySelector("title");
   if (t) new MutationObserver(apply).observe(t, { childList: true });

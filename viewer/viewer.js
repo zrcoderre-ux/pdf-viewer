@@ -2444,7 +2444,7 @@ if (splitToggleEl) splitToggleEl.addEventListener("click", toggleSideBySide);
 // A half too narrow for the numbers and the whole line is zoomed out to fit
 // them (fitInkSoon).
 const inkLeft = { split: false, numbered: new Map(), text: new Map() };
-window.__pdfViewerSplitShown = (on, second, side = "right") => {
+window.__pdfViewerSplitShown = (on) => {
   if (inkLeft.split !== !!on) {
     inkLeft.split = !!on;
     // The viewer may be told before the hold below it has been set up.
@@ -2453,7 +2453,7 @@ window.__pdfViewerSplitShown = (on, second, side = "right") => {
   if (!splitToggleEl) return;
   splitToggleEl.setAttribute("aria-pressed", String(!!on));
   splitToggleEl.title = !on ? "Side by side — open a second PDF beside this one"
-    : `Side by side — show another PDF on the ${side === "left" ? "left" : "right"}, or close side by side`;
+    : "Side by side — show another PDF on the right, or close side by side";
 };
 
 async function renderAllPages() {

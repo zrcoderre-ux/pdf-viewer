@@ -5273,6 +5273,8 @@ async function saveAllForRun() {
     }
   }
   for (const name of pdfModeUnsaved()) {
+    // (One from outside the folder, brought here by Swap sides, is not the run's.)
+    if (pmList.some((p) => p.guest && p.name === name)) continue;
     const w = pmWin(name);
     let ok = false;
     try { ok = !!(w && w.__pdfViewerSave && (await w.__pdfViewerSave())); } catch { ok = false; }
@@ -24007,7 +24009,7 @@ function noteHere() {
     const src = pmList[pmAt];
     let page = 0;
     try { page = pmWin().__pdfViewerVisiblePage(); } catch { page = 0; }
-    return src && page ? { key: noteKeyOfPdf(src.name), page } : null;
+    return src && !src.guest && page ? { key: noteKeyOfPdf(src.name), page } : null;
   }
   return noteAtIndex(readingPage());
 }
@@ -29980,7 +29982,8 @@ let pmBusy = false;          // a PDF being brought up: the edge waits for it
 let pmEdge = { dir: 0, px: 0, t: 0 };
 let pmQuietUntil = 0;        // the wheel is spent, not obeyed, until then (Date.now)
 // ⫴ Side by side (the viewer's button, split-view.js): a second PDF to the
-// right of the one shown — another of the folder's, or any file. It stays
+// right of the one shown — another of the folder's, or any file (Swap sides
+// trades the two whole, pmExchange). It stays
 // while ‹ › change the PDF on the left and while the text is back, with its
 // own unsaved changes, and goes only when it is closed. It is not one of the
 // folder's frames: scrolling past its end, its auto-scroll and its Find stay
@@ -29993,12 +29996,13 @@ const pmSplit = createSplit({
   choices: () => pmList.filter((p, i) => i !== pmAt),
   choicesLabel: "This case folder's PDFs",
   wire: (w) => {
-    w.addEventListener("keydown", (e) => { if (pmKey(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
+    pmWire(w);
     w.addEventListener("pdfviewer:saved", pmSavedPdf);
     // A brief shown on this side has its record cites linked too, where it is
     // the folder's own file (RECORD LINKS).
-    recordHostOn(w, () => pmSplitFolderPdf, true);
+    recordHostOn(w);
   },
+  exchange: pmExchange,
   onLoad: async (src, file) => {
     pmSplitRec = { name: src.name, stamp: `${file.size}:${file.lastModified}` };
     pmSplitFolderPdf = "";
@@ -30007,6 +30011,57 @@ const pmSplit = createSplit({
     refreshRecordLinks();
   },
 });
+/**
+ * Swap sides: the PDF beside becomes PDF mode's own, so the bar's name, ‹ ›,
+ * list, Find through the folder and scrolling on are its, and the one that was
+ * goes beside. A PDF from outside the folder is stood in the list after the
+ * one it changes places with (`guest`), and leaves it when it goes back.
+ */
+async function pmExchange(now, was) {
+  const src = pmList[pmAt], f = src && pmFrames.get(src.name);
+  if (!f || f.frame !== was.frame || pmBusy) return null;
+  let to = null;
+  if (now.win.__pdfTwin.window() === was.win) to = src; // one PDF, both sides
+  else {
+    to = pmList.find((p) => !p.guest && (pmSplitFolderPdf ? p.name === pmSplitFolderPdf
+      : p.name === now.src.name && ((p.handle && p.handle === now.src.handle) || (p.file && p.file === now.src.file)))) || null;
+    // It may be open here already, out of sight: one PDF, one viewer.
+    const had = to && pmFrames.get(to.name);
+    if (had) {
+      let v = null;
+      try { await had.ready; v = had.frame.contentWindow; } catch { v = null; }
+      if (v && v.__pdfViewerHasUnsaved()) {
+        if (!(await v.__pdfTwin.link(now.win, { newest: v }))) {
+          toast(`Not swapped: ${pmLabel(to.name)} is open twice, each with changes of its own. Save one of them first.`, { error: true, ms: 8000 });
+          return null;
+        }
+        v.__pdfTwin.unlink();
+      }
+      if (pmFrames.get(to.name) === had) pmDropFrame(to.name);
+      if (!pdfModeOn || pmList[pmAt] !== src) return null;
+    }
+  }
+  pmFrames.delete(src.name);
+  if (!to) {
+    let name = now.src.name;
+    const taken = (n) => n !== src.name || !src.guest ? pmList.some((p) => p.name === n) : false;
+    for (let k = 2; taken(name); k++) name = now.src.name.replace(/(\.pdf)?$/i, ` (${k})$1`);
+    to = { name, handle: now.src.handle || null, file: now.src.file || null, guest: true };
+    pmList.splice(pmAt + 1, 0, to);
+  }
+  if (src.guest) pmList.splice(pmList.indexOf(src), 1);
+  pmFrames.set(to.name, { frame: now.frame, stamp: (pmSplitRec && pmSplitRec.stamp) || "", used: ++pmUse, ready: Promise.resolve() });
+  now.frame.title = to.name;
+  was.frame.title = "Side by side";
+  pmSplitRec = { name: src.name, stamp: f.stamp };
+  pmSplitFolderPdf = src.guest ? "" : src.name;
+  pmAt = pmList.indexOf(to);
+  pmRenderOrder();
+  pmSyncBar();
+  pmEdgeHint(0);
+  setTimeout(() => pmFindSummary(), 0);
+  return { name: src.name, handle: src.handle || null, file: src.handle ? null : src.file || null };
+}
 /**
  * A PDF saved in PDF mode: the flagged values and the LEAKS answers are
  * written with it, as Save writes them with the text. The Save on screen
@@ -30073,15 +30128,19 @@ function pmDropFrame(name) {
 function pmTakeList({ sameFolder = false } = {}) {
   const list = pdfModeList();
   if (list === pmListOf && pmList.length) return true;
-  const same = list.length === pmList.length && list.every((p, i) => p.name === pmList[i].name);
+  const own = pmList.filter((p) => !p.guest);
+  const same = list.length === own.length && list.every((p, i) => p.name === own[i].name);
+  // A PDF from elsewhere that Swap sides put here stays while the folder does.
+  const guests = same || sameFolder ? pmList.map((p, i) => [i, p]).filter(([, p]) => p.guest) : [];
   if (!same) {
-    const keep = sameFolder ? new Set(list.map((p) => p.name)) : new Set();
+    const keep = sameFolder ? new Set([...list, ...guests.map(([, p]) => p)].map((p) => p.name)) : new Set();
     const unsaved = pdfModeUnsaved().filter((n) => !keep.has(n));
     if (unsaved.length && !confirm(`${unsaved.join(", ")} ${unsaved.length === 1 ? "has" : "have"} unsaved changes in PDF mode from the last folder. Discard them?`)) return false;
     for (const name of [...pmFrames.keys()]) if (!keep.has(name)) pmDropFrame(name);
     for (const name of [...pmText.keys()]) if (!keep.has(name)) pmText.delete(name);
   }
   pmList = list.slice();
+  for (const [i, p] of guests) pmList.splice(Math.min(i, pmList.length), 0, p);
   pmListOf = list;
   pmRenderOrder();
   return true;
@@ -30123,7 +30182,7 @@ function pmRenderOrder() {
   const list = movable ? folderPdfs : pmList;
   pmOrderPanel.querySelector(".pm-order-hint").hidden = !movable;
   ul.innerHTML = "";
-  list.forEach((p) => {
+  const row = (p) => {
     const li = document.createElement("li");
     const name = document.createElement("span");
     name.className = "pm-order-name";
@@ -30133,9 +30192,12 @@ function pmRenderOrder() {
     li.tabIndex = -1;
     li.addEventListener("click", () => pmPickRow(p.name));
     ul.appendChild(li);
-  });
-  pmMarkRow();
+  };
+  list.forEach(row);
   if (movable) DO.wireReorder(ul, { onMove: (from, to) => moveFolderPdf(from, to), label: (i) => pmLabel(folderPdfs[i].name) });
+  // One from outside the folder, brought here by Swap sides: picked, not ordered.
+  if (movable) pmList.filter((p) => p.guest).forEach(row);
+  pmMarkRow();
   if (held) pmFocusRow([...ul.children].find((li) => li.dataset.name === held));
 }
 function pmMarkRow() {
@@ -30224,8 +30286,7 @@ function pmMakeFrame(src) {
     f.stamp = `${file.size}:${file.lastModified}`;
     pmWire(w);
     w.addEventListener("pdfviewer:saved", pmSavedPdf);
-    // By the frame, not the name it opened under: a PDF can be renamed.
-    recordHostOn(w, () => frame.title, false);
+    recordHostOn(w);
     pmSplit.attach(w);
     await w.__pdfViewerLoadLocal(file, src.handle || null);
   })();
@@ -30326,13 +30387,19 @@ async function goToExportPage(d, i, pages = null) {
   toast(`${TD.docLabel(shownDocName(d.name))} has no PDF in this case folder: 📝 Text mode shows it in the text.`, { error: true });
   return false;
 }
-/** Hooks into a viewer frame: the folder find, scrolling on past either end, auto-scroll, keys. */
+/**
+ * Hooks into a viewer frame: the folder find, scrolling on past either end,
+ * auto-scroll, keys. The PDF beside has them too, and all but the keys stand
+ * down for it: Swap sides can make it PDF mode's own.
+ */
 function pmWire(w) {
-  w.__pdfFolderFind = (dir, q) => { pmFolderFind(dir, q); return true; };
+  const mine = () => pmWin() === w;
+  w.__pdfFolderFind = (dir, q) => { if (!mine()) return false; pmFolderFind(dir, q); return true; };
   // …and only while the folder is read on (↕ Read folder on): off, each PDF
   // ends where it ends, for scrolling and for Find.
-  w.__pdfFolderFindOn = pmFolderOn;
+  w.__pdfFolderFindOn = () => mine() && pmFolderOn();
   w.addEventListener("wheel", (e) => {
+    if (!mine()) return;
     // The wheel that carried the reading into this PDF is still turning:
     // spent here rather than scrolling straight back out of where it landed.
     if (Date.now() < pmQuietUntil && !e.ctrlKey) { e.preventDefault(); return; }
@@ -30350,7 +30417,7 @@ function pmWire(w) {
   // What the viewer's Find is looking for, counted through the folder.
   const input = w.document.getElementById("find-input");
   if (input) {
-    const recount = () => { clearTimeout(pmSumTimer); pmSumTimer = setTimeout(() => pmFindSummary(), 400); };
+    const recount = () => { if (!mine()) return; clearTimeout(pmSumTimer); pmSumTimer = setTimeout(() => pmFindSummary(), 400); };
     input.addEventListener("input", recount);
     for (const id of ["find-case", "find-word"]) { const el = w.document.getElementById(id); if (el) el.addEventListener("change", recount); }
     const close = w.document.getElementById("find-close");
@@ -30610,18 +30677,23 @@ async function readOwn(mine, names) {
   }
   if (cited === mine) refreshRecordLinks();
 }
-/** Give a viewer's window its host. `nameOf` → the folder's PDF it shows; `second`: it is the Side by side's own. */
-function recordHostOn(w, nameOf, second) {
+/** Give a viewer's window its host. */
+function recordHostOn(w) {
+  // Which side it is on, and the folder's PDF it shows, as things stand: Swap
+  // sides changes the one, and a rename the other (so by its frame, not the
+  // name it opened under).
+  const second = () => pmSplit.win() === w;
+  const nameOf = () => { try { return second() ? pmSplitFolderPdf : w.frameElement.title; } catch { return ""; } };
   recordHosts.add(w);
   w.__pdfRecordHost = {
     read: (pages) => readRecordLinks(nameOf(), pages),
     linked: () => recordOn(nameOf()).on,
-    open: (l, how) => openRecordLink(l, how, second),
+    open: (l, how) => openRecordLink(l, how, second()),
     connect: (text) => connectRecordText(text, nameOf()),
     menu: (l) => {
       const items = l.dest ? [
-        { label: second ? "Open on the other side" : "Open side by side", icon: "columns", action: () => openRecordLink(l, "side", second) },
-        { label: "Open in a new window", icon: "external", action: () => openRecordLink(l, "window", second) },
+        { label: second() ? "Open on the other side" : "Open side by side", icon: "columns", action: () => openRecordLink(l, "side", second()) },
+        { label: "Open in a new window", icon: "external", action: () => openRecordLink(l, "window", second()) },
         "-",
         { label: recordHow() === "side" ? "Make a click open a new window" : "Make a click open side by side", icon: "link", action: () => { lsSet(RECORD_HOW_KEY, recordHow() === "side" ? "window" : "side"); syncRecordBtn(); } },
       ] : [];
