@@ -14,6 +14,7 @@
 import { enrich } from "./cite-list.js";
 import {
   westlawCaseUrl,
+  westlawCaseNameUrl,
   westlawStatuteUrl,
   westlawRuleUrl,
   westlawUccUrl,
@@ -62,8 +63,26 @@ const REPORTER_PART =
 // CSM-style format often include a court abbreviation before the year — e.g.
 // "(C.D. Cal. 2012)", "(2d Cir. 1979)", "(N.D.Ga 1983)". Optional pre-year
 // text inside parens uses the same `[^)]*?\b` non-greedy guard as BB_TAIL.
+//
+// A comma may stand between the year and the volume: "Akins v. Enterprise
+// Rent-A-Car Co. (2000), 79 Cal.App.4th 1127". Read without it, that cite was
+// taken as yearless, its year part of the defendant's name.
+const CSM_YEAR_GAP = String.raw`\s*,?\s+`;
 const CSM_TAIL_RE = new RegExp(
-  String.raw`\s*\((?:[^)]*?\b)?(\d{4})\)\s+${REPORTER_PART}`
+  String.raw`\s*\((?:[^)]*?\b)?(\d{4})\)${CSM_YEAR_GAP}${REPORTER_PART}`
+);
+
+// Pin-only tail: "(1989), 207 Cal.App.3d at 1303", ", 71 Cal.App.5th at p. 362"
+// -- a case named by both parties whose cite gives the volume and the page
+// relied on, never the first page. It takes the key of the same case cited in
+// full where the text has one, else it is searched by name (owner,
+// 2026-12-31: "City of Sacramento v. Drew (1989), 207 Cal.App.3d at 1303").
+// Group layout: (year or undefined, volume, reporter). Mirrors PIN_TAIL in
+// pdf_linker.py.
+const PIN_TAIL_RE = new RegExp(
+  String.raw`(?:\s*,?\s*\((?:[^()]*?\b)?(\d{4})\)${CSM_YEAR_GAP}|\s*,\s+|\s+)` +
+  String.raw`(\d{1,4})\s+(${REPORTER_PATTERN})\s*,?\s+at\s+(?:pp?\.\s*)?` +
+  String.raw`\d{1,5}(?:\s*[\-\u2012\u2013\u2014\u2212]\s*\d{1,5})?`
 );
 
 // Bluebook tail: ", REPORTER (court year)" — (...) may include a court
@@ -170,7 +189,7 @@ const INRE_RE = new RegExp(
   String.raw`\b(?:${NONV_PREFIX})\s+([A-Z][A-Za-z0-9.\-'\u2019&, ]+?)\s*` +
   String.raw`(?:` +
     // CSM form
-    String.raw`\((?:[^)]*?\b)?(\d{4})\)\s+(\d{1,4})\s+(${REPORTER_PATTERN})\s+(\d{1,5})` +
+    String.raw`\((?:[^)]*?\b)?(\d{4})\)${CSM_YEAR_GAP}(\d{1,4})\s+(${REPORTER_PATTERN})\s+(\d{1,5})` +
   String.raw`|` +
     // Bluebook/flat form (allow optional comma)
     String.raw`,?\s+(\d{1,4})\s+(${REPORTER_PATTERN})\s+(\d{1,5})\s*\((?:[^)]*?\b)?(\d{4})\)` +
@@ -196,7 +215,7 @@ const _CASES_FIRST = String.raw`(?!The\b|In\b|See\b|Cf\b|But\b)` + _TITLE_WORD;
 const CASES_RE = new RegExp(
   String.raw`\b(${_CASES_FIRST}(?:\s+${_TITLE_WORD}){1,5}\s+Cases)\s*` +
   String.raw`(?:` +
-    String.raw`\((?:[^)]*?\b)?(\d{4})\)\s+(\d{1,4})\s+(${REPORTER_PATTERN})\s+(\d{1,5})` +
+    String.raw`\((?:[^)]*?\b)?(\d{4})\)${CSM_YEAR_GAP}(\d{1,4})\s+(${REPORTER_PATTERN})\s+(\d{1,5})` +
     String.raw`|` +
     String.raw`,?\s+(\d{1,4})\s+(${REPORTER_PATTERN})\s+(\d{1,5})\s*\((?:[^)]*?\b)?(\d{4})\)` +
   String.raw`)`,
@@ -1237,6 +1256,22 @@ function looksLikePartyName(s) {
   });
 }
 
+// A party's name as its key writes it: blanks collapsed, and a hyphenated name
+// wrapped at its hyphen joined ("Enterprise Rent-" / "A-Car Co.").
+const cleanParty = (s) =>
+  s.replace(/\s+/g, " ").replace(/([A-Za-z])- (?=[A-Z])/g, "$1-").trim();
+
+// A full stop inside a pin-only cite's defendant may close only an
+// abbreviation: "Smith v. Jones. Greenspan, 191 Cal.App.4th at 511" is
+// Greenspan's pin, not Smith's.
+function crossesSentence(name) {
+  const words = name.split(/\s+/);
+  return words.slice(0, -1).some((w) => {
+    const m = /^([A-Za-z'\u2019]{5,})\.[,)]?$/.exec(w);
+    return m && !CORP_SUFFIX_LOWER.has(m[1].toLowerCase()) && !/^assoc$/i.test(m[1]);
+  });
+}
+
 function findCaseCitations(text) {
   const results = [];
 
@@ -1288,6 +1323,17 @@ function findCaseCitations(text) {
       if (noYearHit && noYearHit.index <= MAX_DIST) candidates.push(["noyear", noYearHit]);
     }
 
+    // The pin-only tail competes with the full ones: left out, a pin-only cite
+    // took the tail of the "In re" cite strung after it.
+    const pinHit = PIN_TAIL_RE.exec(rest);
+    if (pinHit && pinHit.index <= MAX_DIST) {
+      const name = rest.slice(0, pinHit.index).replace(/[,\s]+$/, "").trim();
+      if (looksLikePartyName(name) && !crossesSentence(name) &&
+          (!/[()]/.test(name) || realPartyName(name))) {
+        candidates.push(["pin", pinHit]);
+      }
+    }
+
     // Slip cite is a *fallback*: only consider it if no reporter-shaped tail
     // matched. Slip cites have no reporter to anchor a strong match, so
     // they're vulnerable to misreading "Case No." references in body text
@@ -1336,6 +1382,9 @@ function findCaseCitations(text) {
       const [, vol, reporter, page] = mm;
       reporterCite = `${vol} ${reporter.replace(/\s+/g, "")} ${page}`;
       tailForKey = reporterCite;
+    } else if (kind === "pin") {
+      const [, year, vol, reporter] = mm;
+      tailForKey = `${year ? `(${year}) ` : ""}${vol} ${reporter.replace(/\s+/g, "")}`;
     } else if (kind === "bb" || kind === "flat") {
       // Group layout is identical: (vol, reporter, page, year). The only
       // structural difference is the comma at the start of BB, which both
@@ -1356,8 +1405,8 @@ function findCaseCitations(text) {
       tailForKey = `Case No. ${docket} (${courtParen})`;
     }
 
-    const plaintiffClean = plaintiff.replace(/\s+/g, " ").trim();
-    const defendantClean = defendantText.replace(/\s+/g, " ").trim();
+    const plaintiffClean = cleanParty(plaintiff);
+    const defendantClean = cleanParty(defendantText);
     const key = `${plaintiffClean} v. ${defendantClean} ${tailForKey}`;
 
     const matchEnd = vEnd + mm.index + mm[0].length;
@@ -1378,8 +1427,10 @@ function findCaseCitations(text) {
       wlOnly:    kind === "wl",
       // U.S. Dist. LEXIS database numbers are Lexis-only.
       lexisOnly: kind === "lexis",
-      // Slip cites have no reporter cite — fall back to name search.
-      slipOnly:  kind === "slip",
+      // Slip cites have no reporter cite — fall back to name search. So does
+      // a pin-only cite, until the same case is found cited in full below.
+      slipOnly:  kind === "slip" || kind === "pin",
+      pinOnly:   kind === "pin",
       // A cite the document gave without a year. Kept so the same case cited
       // in full elsewhere can lend this one its key (see below).
       yearless:  kind === "noyear",
@@ -1409,6 +1460,27 @@ function findCaseCitations(text) {
       c.plaintiff = full.plaintiff;
       c.defendant = full.defendant;
     }
+  }
+
+  // A pin-only cite takes the key of the case it names where that is cited in
+  // full: the same volume, reporter and plaintiff.
+  const volumeOf = (c) => {
+    const cite = c.pinOnly ? c.key : c.reporterCite;
+    const at = cite && (c.pinOnly ? /(\d+ \S+)$/ : /^(\d+ .*?)\s*\d+$/).exec(cite);
+    return at ? at[1].trim() : null;
+  };
+  for (const c of results) {
+    if (!c.pinOnly) continue;
+    const vol = volumeOf(c);
+    const name = normalizeParty(c.plaintiff);
+    const full = results.find((f) => !f.pinOnly && f.reporterCite && volumeOf(f) === vol &&
+      (wordPrefix(normalizeParty(f.plaintiff), name) || wordPrefix(name, normalizeParty(f.plaintiff))));
+    if (!full) continue;
+    Object.assign(c, {
+      key: full.key, caseName: full.caseName, short: full.short,
+      plaintiff: full.plaintiff, defendant: full.defendant,
+      reporterCite: full.reporterCite, slipOnly: false,
+    });
   }
 
   // In re / Estate of / Guardianship of / Conservatorship of / Adoption of /
@@ -1989,7 +2061,7 @@ function findSupraCitations(text, fullCitesInOrder) {
 // ("Studio 1220, Inc.") isn't mistaken for the volume.
 const CASE_KEY_RE = new RegExp(
   String.raw`^(.+?)\s+v\.\s+(.+?)\s+(?:\(\d{4}\)|\d{4}\s+WL|\d{4}\s+U\.S\.\s*Dist\.\s*LEXIS` +
-  String.raw`|Case\s+No\.|\d{1,4}\s+(?:${REPORTER_PATTERN})\s+\d{1,5}\s*$)`
+  String.raw`|Case\s+No\.|\d{1,4}\s+(?:${REPORTER_PATTERN})(?:\s+\d{1,5})?\s*$)`
 );
 
 function normalizeParty(s) {
@@ -2576,7 +2648,7 @@ export function resolveUrl(cite, repo, provider) {
       const term = slipSearchTerm(cite.key);
       return effectiveProvider === "lexis"
         ? lexisSearchUrl(term)
-        : westlawCaseUrl(term);
+        : westlawCaseNameUrl(term);
     }
     if (effectiveProvider === "lexis") {
       // Use the disambiguated form ("Miranda 384 U.S. 346") so a nearby

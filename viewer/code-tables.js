@@ -136,7 +136,19 @@ export function disambiguatedLexisTerm(caseKey) {
 export function slipSearchTerm(caseKey) {
   const m = /,?\s*Case\s+No\.\s+/i.exec(caseKey);
   if (m) return caseKey.slice(0, m.index).trim();
-  return caseKey;
+  // A pin-only key, "<name> (1989) 207 Cal.App.3d": no first page to look up.
+  const pin = /\s+(?:\(\d{4}\)\s+)?\d{1,4}\s+[A-Z][\w.'\u2019]*\s*$/.exec(caseKey);
+  return pin ? caseKey.slice(0, pin.index).trim() : caseKey;
+}
+
+// A case searched by name (a slip cite, a pin-only cite): there is no reporter
+// cite for findType=Y to open.
+export function westlawCaseNameUrl(name) {
+  return (
+    "https://1.next.westlaw.com/Search/Results.html" +
+    "?query=" + encodeURIComponent(name) +
+    "&jurisdiction=CA&contentType=CASE"
+  );
 }
 
 export function westlawCaseUrl(cite) {
