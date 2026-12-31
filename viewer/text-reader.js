@@ -30553,6 +30553,7 @@ function readRecordLinks(name, pages) {
   });
   const has = (k) => Object.prototype.hasOwnProperty.call(cited.matches, k);
   const cites = RC.findRecordCites(text, { phrases: RC.phrasesOf(cited.matches), others, known: (key) => has(key) });
+  const inside = RC.declarationsIn(pages.map((p) => p.text));
   const links = [];
   const wanted = new Set(); // PDFs whose paragraphs or covers the list leaves unsettled
   let pi = 0;
@@ -30561,7 +30562,7 @@ function readRecordLinks(name, pages) {
     while (pi + 1 < at.length && at[pi + 1] <= c.start) pi++;
     const base = at[pi], len = pages[pi].text.length;
     recordSources.add(c.key);
-    const to = RC.place(c, cited.store, cited.matches, name, cited.own);
+    const to = RC.place(c, cited.store, cited.matches, name, cited.own, inside);
     if (to && to.unsure) wanted.add(to.file);
     const state = !to ? "open" : to.exact ? "placed" : "partial";
     const what = RC.citeName(c);

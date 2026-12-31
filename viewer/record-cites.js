@@ -51,6 +51,7 @@ export function isPartyBrief(name) {
 
 const COVER_RE = /^\W*(?:PLAINTIFF|DEFENDANT|PETITIONER|RESPONDENT)?\S{0,3}\s*(?:EXHIBIT|ATTACHMENT)\s+(?:NO\.?\s*)?["“'‘]?(?:\d{1,3}|[A-Z]{1,2})\b/i;
 const DECLARES_RE = /(?:^|\n)[ \t]*(?:\d{1,2}[ \t]+)?I,[ \t]+[A-Z][\w.'’\- \t]{2,60},[\s\d]+(?:hereby\s+)?(?:declare|state|certify)\b/;
+const HEADED_RE = /(?:^|\n)[ \t]*(?:\d{1,2}[ \t]+)?(?:(SUPPLEMENTAL|REPLY|FURTHER)\s+)?DECLARATION\s+OF\s+([A-Z][A-Za-z.'’\-]*(?:[ \t]+[A-Z][A-Za-z.'’\-]*){0,3})/;
 const SENTENCE_RE = /\b(?:is|are|was|were|be|does|do|did|should|must|cannot|can|may|fails?|lacks?|shows?|establish(?:es)?|contradicts?|supports?|has|have)\b/i;
 const words = (s) => s.split(/\s+/).filter(Boolean).length;
 /** What a bookmark says starts at its page: "exhibit", "declaration", "brief", or "". A brief's own heading about a declaration says none. */
@@ -100,6 +101,30 @@ export function attachedPages(texts, info = null, { forced = false } = {}) {
   return out;
 }
 
+/**
+ * The declarations standing in a brief's own PDF, off its pages' words, for
+ * one with no bookmark: [[page, "Declaration of Sean Quarle"]]. The page is the
+ * one titled so at its top, or where "I, Sean Quarle, declare" opens a line;
+ * the two on facing pages are one.
+ */
+export function declarationsIn(texts) {
+  const out = [];
+  texts.forEach((t, p) => {
+    t = String(t || "");
+    const top = HEADED_RE.exec(t.slice(0, 600));
+    const says = DECLARES_RE.exec(t);
+    const name = says ? /I,\s+([^,]+),/.exec(says[0])[1] : top && p ? top[2] : "";
+    if (!name) return;
+    const supp = (top && top[1]) || "";
+    const title = squash(`${supp} Declaration of ${name}`);
+    const last = out[out.length - 1];
+    const sur = (s) => foldKey(s).split(" ").pop();
+    if (last && last[0] >= p - 1 && sur(last[1]) === sur(title)) return;
+    out.push([p, title]);
+  });
+  return out;
+}
+
 // ── the grammar ─────────────────────────────────────────────────────────────
 
 // Space between a source's own words: a line's end included (a brief wraps its
@@ -112,11 +137,16 @@ const DECL = "(?:Declaration|DECLARATION|Decl\\.?|DECL\\.?|Dec\\.|Affidavit|Aff\
 const DEPO = "(?:Deposition|DEPOSITION|Depo\\.?|DEPO\\.?|Dep\\.)";
 const DEPO_TAIL = `(?:${WS}+(?:Transcript|Trans\\.|Tr\\.))?(?:,?${WS}+Vol(?:ume|\\.)?${WS}*(?:\\d{1,2}|[IVX]{1,4})\\b)?`;
 const KIND = `(?:(?<decl>${DECL})|(?<depo>${DEPO})${DEPO_TAIL})`;
+// A name after its kind stops before the word that opens the place cited.
+const NOT_NAME = "(?!(?:[Ee]xh?s?|EXH?S?|[Ee]xhibits?|EXHIBITS?|Tr|Trans|Transcript|Vol|Volume|Paras?|Paragraphs?|Pages?|Pgs?|Lines?|Sections?|Attachment|Tab|At)\\b)";
+const NAME_AFTER = `${NOT_NAME}(?:${NAME_WORD}|[A-Z]\\.)(?:${WS}+${NOT_NAME}(?:${NAME_WORD}|[A-Z]\\.|de|del|la|van|von|der)){0,3}`;
 const EX_WORD = "(?:[Ee]xhibits?|EXHIBITS?|Exhs?\\.?|Exs?\\.?)";
 const IDENT = "[\"“‘']?(?<ident>\\d{1,3}|[A-Z]{1,2})\\b[\"”’']?";
 const rx = (src, flags = "") => new RegExp(src, flags);
 const TRAILING_RE = rx(`(?<![A-Za-z])(?<name>${NAME})${WS}+${SUPP}${KIND}(?![A-Za-z])`, "g");
-const LEADING_RE = rx(`(?<![A-Za-z])${SUPP}${KIND}${WS}+(?:of|OF)${WS}+(?<name>${NAME})`, "g");
+const LEADING_RE = rx(`(?<![A-Za-z])${SUPP}${KIND}${WS}+(?:of|OF)${WS}+(?<name>${NAME_AFTER})`, "g");
+// "Decl. Quarle, Exh. G": the kind first and no "of", so only shortened.
+const INVERTED_RE = rx(`(?<![A-Za-z])${SUPP}(?:(?<decl>Decl\\.?|DECL\\.?|Dec\\.|Aff\\.)|(?<depo>Depo\\.?|DEPO\\.?|Dep\\.))${WS}+(?<name>${NAME_AFTER})`, "g");
 const BARE_EX_RE = rx(`(?<![A-Za-z])${EX_WORD}${WS}*${IDENT}`, "g");
 const ABBR_RE = rx(`(?<![A-Za-z.])(?<abbr>[A-Z]{2,5})(?=,?[ \\t]+(?:${EX_WORD}[ \\t]*["“]?[A-Z0-9]|¶|pp?\\.[ \\t]*\\d)|[ \\t]+\\d)`, "g");
 // Capitals a filing writes before a number that are no record of the case.
@@ -172,15 +202,15 @@ function sourcesOf(text, phrases) {
   const found = [];
   for (const p of phrases || []) {
     const re = phraseRe(p.text);
-    if (re) for (const m of text.matchAll(re)) found.push({ key: p.key, source: p.text, exhibit: null, start: m.index, end: m.index + m[0].length, bare: !!p.bare, hand: true });
+    if (re) for (const m of text.matchAll(re)) found.push({ key: p.key, source: p.text, exhibit: null, start: m.index, end: m.index + m[0].length, bare: !!p.bare, hand: true, loose: true });
   }
-  for (const re of [TRAILING_RE, LEADING_RE]) {
+  for (const re of [TRAILING_RE, LEADING_RE, INVERTED_RE]) {
     for (const m of text.matchAll(re)) {
       const src = sourceOf(m.groups.name, !!m.groups.decl, m.groups.supp);
       if (!src) continue;
       // The surname's own start: a sentence's opening word is not the cite.
       const start = re === TRAILING_RE ? m.index + m[0].indexOf(m.groups.name) + m.groups.name.lastIndexOf(src.sur) : m.index;
-      found.push({ key: src.key, source: src.source, exhibit: null, start, end: m.index + m[0].length });
+      found.push({ key: src.key, source: src.source, exhibit: null, start, end: m.index + m[0].length, ...(re === INVERTED_RE ? { loose: true } : {}) });
     }
   }
   for (const m of text.matchAll(BARE_EX_RE)) {
@@ -329,12 +359,16 @@ export function findRecordCites(text, { phrases = [], others = [], known = null 
       if (!src.bare) return;
       got.push({ kind: "whole", n: null, exhibit: null, start: src.start, end: src.end });
     }
+    // "Marsh Decl., Ex. C": the declaration and its exhibit are two places,
+    // each its own link (the owner, 2026-12-31: "only the Exh. G. part had any
+    // link").
+    if (src.key !== "ex" && got[0].exhibit != null) got.unshift({ kind: "whole", n: null, exhibit: null, start: src.start, end: src.end });
     got[0].start = src.start;
     const to = Math.max(r.end, src.end);
     taken = to;
     const raw = squash(text.slice(src.start, to));
-    for (const g of got) cites.push({ key, source, exhibit: g.exhibit, kind: g.kind, n: g.n, ...(g.near ? { near: g.near } : {}), raw, start: g.start, end: g.end, from: src.start, to });
-    spans.push({ from: src.start, to, key, source, exhibit: r.exhibit, own: got.some((g) => g.kind === "para" && g.exhibit == null), last: cites[cites.length - 1] });
+    for (const g of got) cites.push({ key, source, exhibit: g.exhibit, kind: g.kind, n: g.n, ...(g.near ? { near: g.near } : {}), ...(src.loose ? { loose: true } : {}), raw, start: g.start, end: g.end, from: src.start, to });
+    spans.push({ loose: src.loose, from: src.start, to, key, source, exhibit: r.exhibit, own: got.some((g) => g.kind === "para" && g.exhibit == null), last: cites[cites.length - 1] });
   });
   const counts = new Map();
   for (const c of cites) if (c.key.startsWith("abbr|")) counts.set(c.key, (counts.get(c.key) || new Set()).add(c.from));
@@ -357,7 +391,7 @@ export function findRecordCites(text, { phrases = [], others = [], known = null 
     const r = locatorsFrom(text, idEnd, next ? next.start : text.length, null);
     const to = Math.max(idEnd, r.end);
     const raw = squash(text.slice(m.index, to));
-    const base = { key: rec.key, source: rec.source, raw, from: m.index, to };
+    const base = { key: rec.key, source: rec.source, ...(rec.loose ? { loose: true } : {}), raw, from: m.index, to };
     if (!r.got.length) ids.push({ ...base, exhibit: rec.last.exhibit, kind: rec.last.kind, n: rec.last.n, start: m.index, end: idEnd });
     // An "Id." for an exhibit is for its paragraphs too (the owner,
     // 2026-12-30: "the latter pilcrows also refer to that exhibit's
@@ -453,9 +487,22 @@ export function bookmarkRange(info, exhibit, lo, hi) {
  * in it; `page` is where the source starts. `own`: { file: PDF+'s own reading of
  * it (pdf-facts.js) }, asked for a paragraph or an exhibit the list does not
  * settle; `unsure` in the answer says one would help. The operator's match is asked
- * first, as PDF-Linker asks it (`_xr_place`); then the folder.
+ * first, as PDF-Linker asks it (`_xr_place`); then the folder. `inside`: the
+ * declarations in the citing PDF itself (`declarationsIn`), for one neither a
+ * PDF's name nor a bookmark gives.
  */
-export function place(cite, store, matches, citing, own = {}) {
+export function place(cite, store, matches, citing, own = {}, inside = []) {
+  const at = placeBySource(cite, store, matches, citing, own, inside);
+  // A source named by hand, or written kind first ("Decl. Quarle, Exh. G"),
+  // where the exhibit is not found by it: as the exhibit is found with no
+  // source named, which is how it was before (the owner, 2026-12-31: "I
+  // manually added the link to "Decl. O’Bryan" but that broke the link to
+  // "Exh. G."").
+  if (!cite.loose || cite.exhibit == null || (at && (at.exact || at.unsure))) return at;
+  const alone = placeBySource({ ...cite, key: "ex" }, store, matches, citing, own, inside);
+  return alone && (alone.exact || alone.unsure || !at) ? alone : at;
+}
+function placeBySource(cite, store, matches, citing, own, inside) {
   const files = (store && store.files) || {};
   const land = (file, rng, how) => {
     const info = files[file];
@@ -501,6 +548,16 @@ export function place(cite, store, matches, citing, own = {}) {
     }
     return page == null ? { file, page: begin(), exact: false, how } : { file, page, exact: true, how };
   };
+  // The exhibits of a declaration standing in a larger PDF come after its own
+  // pages, which its bookmark, or the pages given by hand, may end at: on to
+  // the next declaration.
+  const behind = (file, rng, how) => {
+    const info = files[file];
+    if (cite.exhibit == null || rng.exhibit || rng.end == null || rng.end >= info.pages - 1) return null;
+    const starts = [...(info.outline || []).filter(([, title]) => outlineKind(title) === "declaration").map(([, , page]) => page), ...(file === citing ? inside.map(([page]) => page) : [])].filter((p) => p > rng.end);
+    const got = land(file, { ...rng, end: starts.length ? Math.min(...starts) - 1 : info.pages - 1 }, how);
+    return got.exact || got.unsure ? got : null;
+  };
   const one = placeKey(cite);
   if (one && has(matches || {}, one) && files[matches[one].file]) {
     const m = matches[one];
@@ -514,7 +571,10 @@ export function place(cite, store, matches, citing, own = {}) {
     // The match's pages leave this cite out, and the whole PDF is the source
     // by its name: a match made to reach one paragraph must not lose the rest
     // (the owner, 2026-12-30: "it broke the other links").
-    if (at.exact || key.includes("#") || !titleNames(got.file.replace(/\.pdf$/i, ""), cite.key)) return at;
+    if (at.exact || key.includes("#")) return at;
+    const more = behind(got.file, got.rng, "match");
+    if (more) return more;
+    if (!titleNames(got.file.replace(/\.pdf$/i, ""), cite.key)) return at;
     const all = land(got.file, { ...got.rng, start: 0, end: files[got.file].pages - 1 }, "match");
     return all.exact || all.unsure ? all : at;
   }
@@ -535,10 +595,19 @@ export function place(cite, store, matches, citing, own = {}) {
     if (!by.length && marked(citing)) return land(citing, whole(citing), "auto");
     return null;
   }
-  const src = autoRange(cite.key, files);
+  let src = autoRange(cite.key, files);
+  if (!src && files[citing]) {
+    const mine = inside.filter(([, title]) => titleNames(title, cite.key));
+    if (mine.length === 1) {
+      const next = inside.find(([page]) => page > mine[0][0]);
+      src = { file: citing, rng: { start: mine[0][0], end: next ? next[0] - 1 : files[citing].pages - 1, numbering: "auto" } };
+    }
+  }
   if (!src) return null;
   const at = land(src.file, src.rng, "auto");
   if (at.exact || cite.exhibit == null) return at;
+  const more = behind(src.file, src.rng, "auto");
+  if (more) return more;
   // The declaration holds no such exhibit: exhibits filed apart.
   let apart = holders([citing, src.file]);
   if (!apart.length) apart = markers([citing, src.file]);
