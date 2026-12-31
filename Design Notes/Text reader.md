@@ -3432,6 +3432,21 @@ whether or not it was edited — otherwise a save that wrote only the values
 file left the sum naming text that was never on disk, and PDF-Linker would
 never apply it.
 
+**…but not on pages a word processor numbered** (2026-12-31). Zach, of a
+self-represented party's opposition: "Instead of the typical 28, they vary and
+go as high as 36 and as low as 22." Word's Line Numbers count the lines of text
+a page prints, so nothing is missing under the last, and `pleadingLast`'s
+second-highest number (35) had pages of 30 opened, and saved, with 31 to 35
+added. It answers null where the pages run past 28 and two or more complete
+ones end lower on their own last line of text (`textEndsAt`); paper of 32 lines
+whose OCR lost the foot leaves text unnumbered under the last number, and is
+still filled. A document so numbered whose pages all stop at 28 or under is
+not told apart from pleading paper. PDF-Linker's side is `_gutter_counts_lines`
+(export version 70). Beside the PDF, uneven numbers are their own grid
+(`pdfsync.unevenTops`, `geom.tops`, read by `lineTop` and its inverse
+`lineAt`), and `numberRight` leaves out the space printed after a number, which
+had put the body's left at the paragraph indent.
+
 **The numbered margin is not text** (`.page-body.numbered .gutter` is
 `user-select: none`): a selection across numbered lines paints the text only,
 and Chrome leaves `user-select: none` content out of the clipboard, so a copy

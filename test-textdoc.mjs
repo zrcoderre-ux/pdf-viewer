@@ -1724,6 +1724,13 @@ console.log("margin numbers the OCR missed");
   const tops = (...ns) => ns.map((t) => ({ header: "x", lines: Array.from({ length: t }, (_, k) => num(k + 1, "x")) }));
   check("…the highest that two pages reach: the OCR loses numbers at the foot, never adds them", [pleadingLast(tops(28, 27, 26)), pleadingLast(tops(28, 26, 28))], [27, 28]);
   check("…so one number misread high at the foot of one page is not it", pleadingLast([...tops(28, 28), { header: "x", lines: [...Array.from({ length: 27 }, (_, k) => num(k + 1, "x")), num(88, "x")] }]), 28);
+  // A word processor's line numbers end where each page's text does.
+  const counted = (...ns) => tops(...ns).map((p, k) => ({ ...p, lines: [...p.lines, " ".repeat(60) + (k + 1), ""] }));
+  check("…none where each page is numbered to the end of its own text (22 to 36)", pleadingLast(counted(31, 22, 36, 30, 28, 31)), null);
+  const word = readExport(counted(31, 22, 36, 30).map((p, k) => ["====== Page " + (k + 1) + " ======", ...p.lines].join("\n")).join("\n") + "\n");
+  check("…so nothing is added at the foot of its shorter pages", word.restored.numbers, 0);
+  const lost = (n) => ({ header: "x", lines: [...Array.from({ length: n }, (_, k) => num(k + 1, "x")), ...Array.from({ length: 32 - n }, () => "    a line whose number the OCR lost")] });
+  check("…but paper of 32 lines whose OCR lost the foot is still paper of 32", pleadingLast([...tops(32, 32), lost(30), lost(29)]), 32);
 }
 
 // ---- a document of the folder off the screen: read, counted and saved as the screen would ----

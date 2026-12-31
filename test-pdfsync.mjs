@@ -4,7 +4,7 @@
 import {
   normalizeStem, spaceStem, matchPdf, pdfMatcher, pageSources, pdfPageOf,
   parsePageRanges, formatPageRanges, swapStoreKey, scrollPosition, scrollTopFor, anchorGeometry,
-  pleadingGeometry, lineTop, slotTops, betweenTops, pdfRows, lineSimilarity, alignLines, rowLayout, HAIR_RULE_RE, scanLayout, fitRuns, firstPieceSize, faceCovers, nearRows, fontProgramFace, bodyLeftOf, docBodyLeft, bodyRightOf, docBodyRight, slotFit, paperGrid, fileLayout, standApart, captionAlign,
+  pleadingGeometry, lineTop, lineAt, slotTops, betweenTops, pdfRows, lineSimilarity, alignLines, rowLayout, HAIR_RULE_RE, scanLayout, fitRuns, firstPieceSize, faceCovers, nearRows, fontProgramFace, bodyLeftOf, docBodyLeft, bodyRightOf, docBodyRight, slotFit, paperGrid, fileLayout, standApart, captionAlign,
   matchedScale, spreadTops, evenHalfLines, pageTypeSize, docTypeSize, typeSizes, combinedMembers, pdfsNear,
   offGridTops, holdWithin, rowItemsNear, lineItems, pdfFace, faceKey, numberedRowOf, faceRuns,
 } from "./viewer/pdfsync.js";
@@ -130,6 +130,18 @@ console.log("the PDF page's line grid");
   check("a stray number off the grid is dropped", pleadingGeometry(items.concat([{ str: "5", x: 42, top: 700, w: 8, h: 12 }]), { w: 612, h: 792 }).y1, 60);
   check("fewer than three numbers is no grid", pleadingGeometry(items.slice(0, 2), { w: 612, h: 792 }), null);
   check("numbers all on one line is no grid", pleadingGeometry([{ str: "1", x: 40, top: 60 }, { str: "2", x: 60, top: 60 }, { str: "3", x: 80, top: 60 }], { w: 612, h: 792 }), null);
+  // A word processor's line numbers: one a line of text, however they are spaced.
+  const word = [];
+  const tops = Array.from({ length: 31 }, (_, k) => 60 + Math.min(k, 12) * 13.8 + Math.max(0, k - 12) * 20.7);
+  tops.forEach((top, k) => {
+    word.push({ str: String(k + 1) + " ", x: k < 9 ? 99.3 : 94.4, top, w: k < 9 ? 9.9 : 14.8, h: 8 });
+    word.push({ str: "The motion is opposed", x: 108, top, w: 300, h: 12 });
+  });
+  const wg = pleadingGeometry(word, { w: 612, h: 792 });
+  check("uneven line numbers: each at its own top, 31 of them", wg && [wg.first, wg.last, lineTop(wg, 5), lineTop(wg, 31)], [1, 31, tops[4], tops[30]]);
+  check("…and back", [lineAt(wg, tops[4]), lineAt(wg, (tops[20] + tops[21]) / 2)].map((n) => Math.round(n * 100) / 100), [5, 21.5]);
+  check("…the body starts at the text set close to them, the number's own space not counted", wg && wg.bodyX, 108);
+  check("evenly spaced numbers keep the even grid", [g.tops, lineAt(g, 72)], [undefined, 1.5]);
   const L = (...ns) => ns.map((n) => ({ num: n }));
   check("numbered lines sit at their numbers, an unnumbered one under the line before it", slotTops(L(null, 1, 2, null, 3), g), [36, 60, 84, 108, 108]);
   check("a foot line after 28 sits below 28", slotTops(L(28, null), g), [60 + 27 * 24, 60 + 28 * 24]);

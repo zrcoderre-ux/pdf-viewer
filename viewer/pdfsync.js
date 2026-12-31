@@ -309,6 +309,10 @@ function median(xs) {
  * number, the distance between lines, the numbers seen, and where the body
  * text starts — or null where fewer than three line numbers stand in the
  * margin or they do not fall on one grid.
+ *
+ * A word processor numbers the lines of TEXT, so its numbers step unevenly
+ * wherever the spacing changes: there the numbers' own tops are the grid
+ * (`tops`, a Map of number to top, which lineTop reads; unevenTops).
  */
 export function pleadingGeometry(items, size) {
   const w = (size && size.w) || 612;
@@ -319,7 +323,7 @@ export function pleadingGeometry(items, size) {
     const n = parseInt(m[1], 10);
     if (n < 1 || n > 40 || !(it.x < w * 0.25)) continue;
     if (!cands.has(n)) cands.set(n, []);
-    cands.get(n).push({ n, top: it.top, x: it.x, right: it.x + (it.w || 0) });
+    cands.get(n).push({ n, top: it.top, x: it.x, right: it.x + (it.w || 0) * it.str.trimEnd().length / it.str.length });
   }
   if (cands.size < 3) return null;
   // One per number: the one nearest the left edge (a "3" in the body is not it).
@@ -333,15 +337,17 @@ export function pleadingGeometry(items, size) {
   };
   let { pitch, y1 } = fit(pts);
   if (!(pitch > 0)) return null;
+  const tops = unevenTops(pts, pitch, y1);
+  if (tops) y1 = tops.get(1);
   // Drop what does not sit on the grid (a footnote's "2", an exhibit number), then refit.
-  const kept = pts.filter((q) => Math.abs(q.top - (y1 + (q.n - 1) * pitch)) < pitch / 2);
+  const kept = tops ? pts : pts.filter((q) => Math.abs(q.top - (y1 + (q.n - 1) * pitch)) < pitch / 2);
   if (kept.length < 3) return null;
   pts = kept;
-  ({ pitch, y1 } = fit(pts));
+  if (!tops) ({ pitch, y1 } = fit(pts));
   if (!(pitch > 0)) return null;
   const numberRight = Math.max(...pts.map((q) => q.right));
   const first = pts[0].n, last = pts[pts.length - 1].n;
-  const bandTop = y1 - pitch, bandBottom = y1 + last * pitch;
+  const bandTop = y1 - pitch, bandBottom = (tops ? tops.get(last) + pitch : y1 + last * pitch);
   let bodyX = Infinity;
   for (const it of items || []) {
     if (!it.str || !it.str.trim() || /^\s*\d{1,2}\s*$/.test(it.str)) continue;
@@ -349,7 +355,25 @@ export function pleadingGeometry(items, size) {
     if (it.x < bodyX) bodyX = it.x;
   }
   if (!isFinite(bodyX)) bodyX = numberRight + pitch;
-  return { y1, pitch, first, last, bodyX, numberRight };
+  return tops ? { y1, pitch, first, last, bodyX, numberRight, tops } : { y1, pitch, first, last, bodyX, numberRight };
+}
+
+/**
+ * The tops of a margin whose numbers run 1 to the last with none missing,
+ * each under the one before and all at one right edge, but not at one pitch:
+ * a fifth or more of them stand a quarter pitch off the even grid (`pitch`,
+ * `y1`). Null for any other margin, pleading paper's among them.
+ */
+const UNEVEN_MIN = 10, UNEVEN_SHARE = 0.2, UNEVEN_EDGE = 2.5;
+function unevenTops(pts, pitch, y1) {
+  if (pts.length < UNEVEN_MIN) return null;
+  const right = median(pts.map((q) => q.right));
+  for (let i = 0; i < pts.length; i++) {
+    if (pts[i].n !== i + 1 || Math.abs(pts[i].right - right) > UNEVEN_EDGE) return null;
+    if (i && !(pts[i].top > pts[i - 1].top)) return null;
+  }
+  const off = pts.filter((q) => Math.abs(q.top - (y1 + (q.n - 1) * pitch)) > pitch / 4).length;
+  return off >= UNEVEN_SHARE * pts.length ? new Map(pts.map((q) => [q.n, q.top])) : null;
 }
 
 /**
@@ -407,7 +431,23 @@ export function paperGrid(rows, size, { last = 28 } = {}) {
 
 /** The top of line `n` on the grid. */
 export function lineTop(geom, n) {
+  if (geom.tops) {
+    if (geom.tops.has(n)) return geom.tops.get(n);
+    if (n > geom.last) return geom.tops.get(geom.last) + (n - geom.last) * geom.pitch;
+  }
   return geom.y1 + (n - 1) * geom.pitch;
+}
+
+/** Where `top` stands in the grid's numbers, lineTop undone: 7 on line 7, 7.5 halfway to line 8. */
+export function lineAt(geom, top) {
+  if (geom.tops && top > geom.tops.get(1)) {
+    for (let n = 1; n < geom.last; n++) {
+      const a = geom.tops.get(n), b = geom.tops.get(n + 1);
+      if (top <= b) return n + (top - a) / (b - a);
+    }
+    return geom.last + (top - geom.tops.get(geom.last)) / geom.pitch;
+  }
+  return (top - geom.y1) / geom.pitch + 1;
 }
 
 /**
