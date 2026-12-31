@@ -1059,10 +1059,20 @@ try {
     truthy("Save and close with a save that fails: said, by name", left && /kept open/.test(left.message) && /Exhibit B/.test(left.detail), JSON.stringify(left));
     check("…and the window is still open", await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1);
     await win.evaluate((i) => { const w = document.querySelectorAll("#tab-views iframe")[i].contentWindow; w.__pdfViewerSave = w.__realSave; }, at);
-    const gone = new Promise((r) => app.once("close", () => r(true)));
-    await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].close(); });
-    check("Save and close: PDF+ closed", await Promise.race([gone, sleep(15000).then(() => false)]), true);
+    // PDF+ quitting is read off a file written as it quits, not off its
+    // process ending. Playwright drives the main process as a debugger, and
+    // Node holds the exit until the debugger lets go, which Playwright does
+    // on a line Node writes to stderr. The stand-in installer, run as PDF+
+    // quits, floods stderr, and on some build machines (3 of 14) that line
+    // was lost and the process waited for good. app.close() below lets go.
+    const quit = path.join(tmp, "quit.txt");
+    await app.evaluate(({ app, BrowserWindow }, quit) => {
+      app.once("quit", () => process.getBuiltinModule("node:fs").writeFileSync(quit, `${BrowserWindow.getAllWindows().length} windows`));
+      BrowserWindow.getAllWindows()[0].close();
+    }, quit);
+    check("Save and close: PDF+ closed", await until(() => fs.existsSync(quit) && fs.readFileSync(quit, "utf8")), "0 windows");
     check("…with the note in the file", await notesIn(fs.readFileSync(exhibit)), notesBefore + 1);
+    await app.close();
     const start = async () => {
       app = await electron.launch({ executablePath: ELECTRON, args: [DESKTOP, ...SWITCHES], cwd: DESKTOP, env: ENV });
       const w = await app.firstWindow();
