@@ -1071,6 +1071,22 @@ export function extractTitle(raw) {
 
 // === citation short form ===
 //
+// A name that LEADS with "Opposition" is one whatever it opposes (owner,
+// 2026-12-31: "it should abbreviate Opposition as Opp. when I use copy with
+// citations"): "Opposition to RJN", "Opposition to Motion to Exclude
+// Evidence". Another paper's word before it ("Notice of Opposition", "Doe
+// Decl. ISO Opp.") or behind it ("Opposition Evidence",
+// "Opposition - Doe Decl.") is that paper.
+const OPP_WORD_RE = /\b(?:oppositions?|opp(?:os?|'?n|’n)?s?)(?![a-z'’])\.?/i;
+const OTHER_PAPER_RE = /\b(?:decl|declarations?|affidavit|rjn|request|objs?|objections?|statement|umf|aumf|evidence|compendium|appendix|exhibits?|ex|reply|notice|proof|order|ruling|response|iso|support)\b/i;
+export function leadsWithOpposition(name) {
+  const s = String(name || "").replace(/_+/g, " ");
+  const m = OPP_WORD_RE.exec(s);
+  if (!m || OTHER_PAPER_RE.test(s.slice(0, m.index))) return false;
+  const rest = s.slice(m.index + m[0].length);
+  return /^\s*(?:to|re|and|&)\b/i.test(rest) || !OTHER_PAPER_RE.test(rest);
+}
+
 // Turn a resolved display name (what the toolbar/tab shows — e.g. "Motion",
 // "Opposition to Demurrer", "Doe Decl. ISO Opp.", "Pacific Insurance's
 // Demurrer", "FAC", "Hopkins Complaint") into the abbreviated form a lawyer
@@ -1090,6 +1106,7 @@ export function extractTitle(raw) {
 export function citationShortForm(name) {
   const s = (name || "").trim();
   if (!s) return "Doc.";
+  if (leadsWithOpposition(s)) return "Opp.";
 
   // Response to (evidentiary) objections — before the Objection check, whose
   // keywords its display name contains.
