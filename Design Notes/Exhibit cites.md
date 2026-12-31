@@ -37,3 +37,11 @@ Residual: a label only in a picture is read once OCR has run, or by its
 bookmark; a nested exhibit behind the LAST exhibit, further along the same
 series (Exhibit C behind Exhibit B, with nothing after), reads as the
 filing's. Tested on invented PDFs only.
+
+**An Opposition is "Opp."** (`leadsWithOpposition`, `citationShortForm` in
+`footer-naming.js`; `test-naming.mjs`). The owner, 2026-12-31: "it should
+abbreviate Opposition as Opp. when I use copy with citations from
+Opposition". A name leading with Opposition used to be read for what it
+opposes ("Opposition to RJN" gave "RJN"), and one with underscores or "Oppo"
+was cited whole. Where the shown name says nothing of the paper's kind, the
+kind its own footer or caption gives is used (`buildCitationReference`).

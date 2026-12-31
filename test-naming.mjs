@@ -773,6 +773,14 @@ function ctest(name, input, want) {
   }
 }
 
+// Owner, 2026-12-31: a copy from an Opposition is cited "Opp.", whatever it
+// opposes and however its file is named.
+for (const n of ["Opposition to Demurrer", "Plaintiff's Opposition to MSJ", "Opposition to RJN", "Opposition to Request for Judicial Notice",
+  "Opposition to Motion to Exclude Evidence", "Opposition to Motion to Strike Smith Decl.", "Opposition to Motion re Reply Brief",
+  "Opposition to Separate Statement", "Opposition_to_Motion", "Oppo to MTC", "Oppn to MSJ", "Opp’n to MSJ", "Oppositions to MIL", "MPA in Opposition to MSJ"]) ctest(n, n, "Opp.");
+for (const [n, want] of [["Notice of Opposition", "Notice"], ["Smith Decl. ISO Opp.", "Smith Decl."], ["Opposition - Smith Decl", "Smith Decl."],
+  ["Opposition Evidence", "Evid."], ["Opposition Separate Statement", "Sep. Stmt."], ["Reply to Opposition", "Reply"], ["Opportunity Fund Motion", "Mot."]]) ctest(n, n, want);
+
 ctest("motion",                "Motion",                    "Mot.");
 ctest("motion with party",     "Pacific Insurance's Motion","Mot.");
 ctest("mot to strike",         "Mot. to Strike",            "Mot.");
